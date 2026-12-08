@@ -322,7 +322,7 @@ function tkMakeTemplate() {
   var sh = ss.getSheetByName('👋 開始') || ss.insertSheet('👋 開始', 0);
   sh.clear();
   var rows = [
-    ['🧳 TripKit 旅行網頁'],
+    ['🧳 TripKit 旅遊規劃'],
     [''],
     ['點上方選單「🧳 旅行網頁 → 🚀 建立旅行網頁」，填旅行名稱、日期、城市、成員、編輯密碼，就會拿到分享網址。'],
     ['    • 看不到選單：重新整理這一頁，等幾秒'],

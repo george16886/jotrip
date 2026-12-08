@@ -2121,8 +2121,8 @@ function showLanding() {
   document.body.classList.add('landing');
   document.getElementById('tabs').hidden = true;
   document.querySelector('.hero-actions').hidden = true;
-  document.getElementById('title').replaceChildren('TripKit 旅行網頁', ico('suitcase'));
-  document.title = 'TripKit 旅行網頁';
+  document.getElementById('title').replaceChildren('TripKit 旅遊規劃', ico('suitcase'));
+  document.title = 'TripKit 旅遊規劃';
   document.getElementById('subtitle').replaceChildren(h('span', { class: 'sub-row' },
     h('span', { class: 'badge' }, '全團共用的旅行 App，30 秒建好')));
   const input = h('input', { class: 'in', placeholder: '貼上朋友給的旅行網址', 'aria-label': '旅行網址' });

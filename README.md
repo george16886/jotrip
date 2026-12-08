@@ -1,4 +1,4 @@
-# 🧳 TripKit 旅行網頁
+# 🧳 TripKit 旅遊規劃
 
 [![開始使用](https://img.shields.io/badge/🌐_開始使用-e2574c?style=for-the-badge)](https://george16886.github.io/tripkit/?new)
 [![使用說明](https://img.shields.io/badge/📖_使用說明-2f80c9?style=for-the-badge)](https://george16886.github.io/tripkit/help.html)
