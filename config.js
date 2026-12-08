@@ -1,7 +1,7 @@
 // TripKit 共用設定（網站擁有者才需要改；一般使用者完全不用動）
 window.TRIP_CONFIG = {
   // 範本試算表的「建立副本」連結：https://docs.google.com/spreadsheets/d/<範本 ID>/copy
-  TEMPLATE_COPY_URL: '',
+  TEMPLATE_COPY_URL: 'https://docs.google.com/spreadsheets/d/10skWOV1EtpOV-quebhMIMwnrgTXvdBTGd9nTiXMSAdE/copy',
 
   // 首頁「看範例」用的旅行代號（某一份已部署的試算表的部署 ID），留空就不顯示
   DEMO_TRIP: '',
