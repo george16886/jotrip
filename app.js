@@ -2133,7 +2133,7 @@ function showLanding() {
     h('p', null, '資料存在你自己的 Google 雲端硬碟，也可以直接用試算表編輯。大約 3 分鐘。'),
     h('ol', { class: 'land-steps' },
       h('li', null, h('b', null, '複製範本試算表'), '（按下面的按鈕，選「建立副本」）'),
-      h('li', null, '試算表上方選單 ', h('b', null, '🧳 旅行網頁 → 🚀 建立旅行網頁'), '，填旅行名稱、日期、城市、成員'),
+      h('li', null, '試算表上方選單 ', h('b', null, '🧳 旅行網頁 → 🚀 建立旅行網頁'), '，填目的地、日期、成員'),
       h('li', null, '照畫面到 Apps Script 按一次「部署」，把網址貼回來'),
       h('li', null, '拿到分享網址，傳到 LINE 群組 🎉')),
     copy ? h('a', { class: 'land-go ghost', href: copy, target: '_blank', rel: 'noopener' }, '📄 複製範本試算表') : null,

@@ -53,6 +53,9 @@
     footer .sponsor { margin: 14px 0 0; }
     footer .sponsor a { display: inline-block; background: #fff3d6; color: #8a5a00; text-decoration: none; font-weight: 700; border-radius: 999px; padding: 7px 16px; box-shadow: 0 2px 8px rgba(138, 90, 0, 0.12); }
     footer .sponsor[hidden] { display: none; }
+    .sponsor-btn { display: inline-block; background: #fff3d6; color: #8a5a00; text-decoration: none; font-weight: 700; border-radius: 999px; padding: 7px 16px; margin: 4px 0; }
+    .muted-note { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    #sponsorFaq[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -89,7 +92,7 @@
       <h2>📖 目錄</h2>
       <nav class="toc">
         <a href="#money">記帳</a><a href="#today">今天卡片</a><a href="#plan">行程</a><a href="#places">美食景點</a>
-        <a href="#pack">行李</a><a href="#notes">備註</a><a href="#edit">修改資料</a><a href="#faq">常見問題</a><a href="#own">做自己的旅行網頁</a>
+        <a href="#pack">行李</a><a href="#notes">備註</a><a href="#edit">修改資料</a><a href="#faq">常見問題</a><a href="#faq-free">贊助</a><a href="#own">做自己的旅行網頁</a>
       </nav>
     </section>
 
@@ -183,12 +186,19 @@
       <p>天氣預報只有未來兩週，出發前兩週左右才會出現。另外「行程」每天的<b>區域</b>要寫城市名稱（例如「京都市」），網頁才查得到在哪裡。</p>
       <h3>同時有好幾趟旅行？</h3>
       <p>每趟旅行有自己的網址，點哪個網址就開哪一趟，記帳、行李打勾都分開存。</p>
+      <h3 id="faq-free">TripKit 要錢嗎？</h3>
+      <p>完全免費，沒有廣告，也不用註冊。</p>
+      <div id="sponsorFaq" hidden>
+        <p>如果覺得好用，可以透過每一頁最下方的 <span class="key">☕ 請作者喝杯咖啡</span> 贊助，金額隨意。贊助會用在網站維護和開發新功能，不贊助也能使用所有功能。</p>
+        <a class="sponsor-btn" target="_blank" rel="noopener">☕ 前往贊助頁</a>
+        <p class="muted-note">贊助頁使用 Portaly，可以用信用卡、LINE Pay 等方式付款。</p>
+      </div>
     </section>
 
     <section class="card" id="own">
       <h2><span class="ico" data-ico="suitcase"></span>想幫自己的旅行也做一個？</h2>
       <h3>最快：在 TripKit 首頁直接建立（30 秒）</h3>
-      <p>不用註冊、不用 Google 帳號，手機也能做。填旅行名稱、日期、城市、成員、編輯密碼，按建立就拿到分享網址。</p>
+      <p>不用註冊、不用 Google 帳號，手機也能做。填要去哪裡、點選出發和回程日期（旅行名稱會自動產生，可以改），再填成員和編輯密碼，按建立就拿到分享網址。</p>
       <a class="go" href="./?new" id="cfBtn">🚀 建立新旅行</a>
       <p class="tip">💡 資料存在 TripKit 的伺服器（Cloudflare），<b>旅程最後一天過後 30 天會自動刪除</b>（旅程結束後網頁會提醒）。「備註」頁最下面可以隨時<b>下載備份</b>或<b>刪除這趟旅行</b>。</p>
 
@@ -206,7 +216,7 @@
       <ol>
         <li>在你那份試算表，上方選單選 <span class="key">🧳 旅行網頁</span> → <span class="key">🚀 建立旅行網頁</span>（看不到選單就重新整理，等幾秒）</li>
         <li>第一次會要求授權：選你的帳號 → <span class="key">進階</span> → <span class="key">前往（不安全）</span> → <span class="key">允許</span>（這是你自己那份的程式，Google 沒審核過才會這樣寫，沒關係）</li>
-        <li>填旅行名稱、出發日、天數、要去哪裡、成員、編輯密碼 → <span class="key">🚀 建立我的旅行網頁</span>，等大約 20 秒</li>
+        <li>填要去哪裡、點選出發和回程日期（旅行名稱會自動產生，可以改）、成員、編輯密碼 → <span class="key">🚀 建立我的旅行網頁</span>，等大約 20 秒</li>
       </ol>
 
       <h3>3. 發布成網頁（同一個視窗會帶著做，約 1 分鐘）</h3>
@@ -255,6 +265,8 @@
       if (/^https:\/\//.test(C.SPONSOR_URL || '')) {
         var sp = document.getElementById('sponsor'), sa = sp.querySelector('a');
         sa.href = C.SPONSOR_URL; sa.textContent = C.SPONSOR_TEXT || '☕ 贊助 TripKit'; sp.hidden = false;
+        var faq = document.getElementById('sponsorFaq');
+        faq.querySelector('.sponsor-btn').href = C.SPONSOR_URL; faq.hidden = false;
       }
       else document.getElementById('copyBtn').hidden = true;
       // 場景用：城市座標存在網站的手機暫存裡（網站查過才有）
