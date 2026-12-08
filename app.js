@@ -2000,7 +2000,17 @@ function createTripForm() {
     const a = new Date(form.elements.start.value + 'T00:00');
     if (!isNaN(a)) form.elements.end.value = todayIso(new Date(a.getTime() + (lastDays - 1) * 864e5));
     showDays();
+    if (!isNaN(a)) openEndPicker();
   });
+  // 手機：選好出發日，接著自動打開回程日的日曆（電腦用鍵盤打日期時不跳，免得每打一個數字就彈出來）
+  const openEndPicker = () => {
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    const end = form.elements.end;
+    end.classList.add('flash');
+    setTimeout(() => end.classList.remove('flash'), 1200);
+    // 要在同一個點擊事件裡打開，iPhone 才會接受（延遲之後 Safari 會忽略）
+    try { end.showPicker(); } catch { end.focus(); }
+  };
   form.elements.end.addEventListener('change', () => { if (daysOf() >= 1) lastDays = daysOf(); showDays(); });
   showDays();
   const ts = form.querySelector?.('.ts-box');

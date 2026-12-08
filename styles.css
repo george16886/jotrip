@@ -578,3 +578,5 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .cf-days.bad { color: #c0392b; }
 .expiry-note { font-size: 0.85rem; text-align: center; margin: 0 8px 14px; line-height: 1.6; }
 .cf-note { font-size: 0.85rem; margin: 0; }
+.cf-field .in.flash { animation: flash-in 1.2s ease-out; }
+@keyframes flash-in { 0%, 40% { outline: 3px solid #f6c453; background: #fff4cc; } 100% { outline: 3px solid transparent; } }
