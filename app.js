@@ -1559,13 +1559,31 @@ function addToPlanSheet(p, P, sel) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.addPlace) { state.addPlace = null; document.body.classList.remove('sheet-open'); render(); } });
 
 function addPlaceForm(groups) {
-  const kind = h('select', null, ['吃', '景點'].map((s) => h('option', { value: s }, s)));
-  const cat = h('select');
+  // 分頁名稱還是「吃」，畫面上顯示「美食」
+  const kind = h('select', { 'aria-label': '美食或景點' }, [['吃', '美食'], ['景點', '景點']].map(([v, t]) => h('option', { value: v }, t)));
+  const cat = h('select', { 'aria-label': '分類' });
+  let newCat = ''; // 使用者剛新增、還沒存進試算表的分類
   const fillCats = () => {
     const g = groups[kind.value] || [];
-    cat.replaceChildren(...g.map((x, i) => h('option', { value: i }, x.name)), h('option', { value: '' }, g.length ? '（放最後）' : '（無分類）'));
+    cat.replaceChildren(...g.map((x, i) => h('option', { value: i }, x.name)),
+      newCat ? h('option', { value: 'new' }, newCat) : null,
+      h('option', { value: '' }, g.length ? '（不分類，放最後）' : '（不分類）'),
+      h('option', { value: 'add' }, '＋ 新增分類…'));
+    if (newCat) cat.value = 'new';
   };
-  kind.addEventListener('change', fillCats); fillCats();
+  kind.addEventListener('change', () => { newCat = ''; fillCats(); });
+  fillCats();
+  let lastCat = cat.value;
+  cat.addEventListener('change', async () => {
+    if (cat.value !== 'add') { lastCat = cat.value; return; }
+    cat.value = lastCat;
+    const g = groups[kind.value] || [];
+    const name = ((await askText(`新增${kind.value === '吃' ? '美食' : '景點'}分類`, { placeholder: kind.value === '吃' ? '例如：拉麵、甜點、居酒屋' : '例如：必去、雨天備案' })) || '').trim();
+    if (!name) return;
+    const i = g.findIndex((x) => x.name === name);
+    if (i >= 0) { cat.value = String(i); lastCat = cat.value; return; }
+    newCat = name; fillCats(); lastCat = cat.value;
+  });
   const name = h('input', { class: 'in', placeholder: '名稱' });
   const link = h('input', { class: 'in', placeholder: 'Google 地圖連結（選填）', inputmode: 'url' });
   const local = h('input', { class: 'in', placeholder: '當地語言名稱（選填）' });
@@ -1575,12 +1593,22 @@ function addPlaceForm(groups) {
     if (!name.value.trim()) return toast('請填名稱');
     if (!ensureToken(submit)) return;
     const S = kind.value, g = groups[S] || [], C = g.C || { name: 1, region: 0, local: 2, addr: 3 };
-    const grp = cat.value === '' ? null : g[+cat.value];
+    const grp = cat.value === '' || cat.value === 'new' ? null : g[+cat.value];
     const cols = {};
     const put = (c, v, l) => { if (c >= 0 && v.trim()) cols[c + 1] = { v: v.trim(), ...(l ? { l } : {}) }; };
     put(C.name, name.value, link.value.trim());
     put(C.region, region.value); put(C.local, local.value); put(C.addr, addr.value);
-    queueOps([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }], { now: true, reload: true });
+    if (cat.value === 'new' && newCat) {
+      // 新分類：在最後面加一列分類標題（只有 A 欄有字），下一列放這個地點
+      const last = sheet(S).rows.length;
+      queueOps([
+        { op: 'insert', sheet: S, startRow: last + 2, cols: { 1: { v: newCat } } },
+        { op: 'insert', sheet: S, startRow: last + 3, cols },
+      ], { now: true, reload: true });
+      newCat = '';
+    } else {
+      queueOps([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }], { now: true, reload: true });
+    }
     [name, link, local, region, addr].forEach((x) => (x.value = ''));
     toast('新增中…');
     if (state.addOpen) openAdd(null);
@@ -1890,7 +1918,6 @@ function addPlanItemForm(close) {
     close();
   };
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); });
-  state.afterRender.push(() => text.focus());
   return h('div', { class: 'add-form plan-add' },
     h('label', { class: 'cf-field' }, h('span', null, '哪一天'), day),
     h('label', { class: 'cf-field' }, h('span', null, '要做什麼'), text),
