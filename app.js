@@ -1942,26 +1942,49 @@ function createTripForm() {
     f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '例如：🌸2027 京都賞櫻' }),
     h('div', { class: 'cf-row' },
       f('start', '出發日', { type: 'date', required: true, value: todayIso(start) }),
-      f('days', '共幾天', { type: 'number', min: 1, max: 60, required: true, value: 5, inputmode: 'numeric' })),
+      f('end', '回程日', { type: 'date', required: true, value: todayIso(new Date(start.getTime() + 4 * 864e5)) })),
+    h('p', { class: 'cf-days' }),
     f('region', '要去哪裡', { required: true, maxlength: 80, placeholder: '例如：京都市、首爾、曼谷' }, '城市名稱，查天氣、地圖、匯率用'),
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
     h('label', { class: 'cf-check' }, h('input', { type: 'checkbox', name: 'sample', checked: true }), ' 放一些範例資料（看懂格式後可以刪掉）'),
-    CFG.TURNSTILE_SITEKEY ? h('div', { class: 'cf-turnstile' }) : null,
+    CFG.TURNSTILE_SITEKEY ? h('div', { class: 'ts-box' }) : null,
     h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
-  const ts = form.querySelector?.('.cf-turnstile');
+  // 天數：出發日和回程日自動算（含頭尾）
+  const daysOf = () => {
+    const a = new Date(form.elements.start.value + 'T00:00'), b = new Date(form.elements.end.value + 'T00:00');
+    return isNaN(a) || isNaN(b) ? 0 : Math.round((b - a) / 864e5) + 1;
+  };
+  const showDays = () => {
+    const n = daysOf(), out = form.querySelector('.cf-days');
+    form.elements.end.min = form.elements.start.value;
+    out.className = 'cf-days' + (n >= 1 && n <= 60 ? '' : ' bad');
+    out.textContent = n >= 1 && n <= 60 ? `🗓️ 共 ${n} 天${n > 1 ? ` ${n - 1} 晚` : '（當天來回）'}` : n > 60 ? '最多 60 天' : '回程日要在出發日之後';
+  };
+  let lastDays = 5;
+  form.elements.start.addEventListener('change', () => {
+    // 改出發日時，回程日跟著移動，保持同樣天數
+    const a = new Date(form.elements.start.value + 'T00:00');
+    if (!isNaN(a)) form.elements.end.value = todayIso(new Date(a.getTime() + (lastDays - 1) * 864e5));
+    showDays();
+  });
+  form.elements.end.addEventListener('change', () => { if (daysOf() >= 1) lastDays = daysOf(); showDays(); });
+  showDays();
+  const ts = form.querySelector?.('.ts-box');
   if (ts) {
     window.tkTurnstileReady = () => window.turnstile.render(ts, { sitekey: CFG.TURNSTILE_SITEKEY, theme: 'light', language: 'zh-tw', callback: (t) => (form.dataset.ts = t) });
-    document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=tkTurnstileReady', async: true }));
+    document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=tkTurnstileReady', async: true }));
   }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = form.querySelector('button[type=submit]');
     const v = (n) => form.elements[n].value.trim();
+    const days = daysOf();
+    if (!(days >= 1 && days <= 60)) return toast(days > 60 ? '旅行最多 60 天' : '回程日要在出發日之後');
     if (CFG.TURNSTILE_SITEKEY && !form.dataset.ts) return toast('請先完成人機驗證');
     btn.disabled = true; btn.textContent = '建立中…';
     try {
-      const body = { title: v('title'), start: v('start'), days: v('days'), region: v('region'), people: v('people'),
+      const body = { title: v('title'), start: v('start'), days, region: v('region'), people: v('people'),
         password: v('password'), sample: form.elements.sample.checked, turnstile: form.dataset.ts || '' };
       const j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/trips', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json();
       if (!j.ok) throw new Error(j.error || '建立失敗');
