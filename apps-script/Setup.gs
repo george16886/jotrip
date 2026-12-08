@@ -40,6 +40,16 @@ function tkDialog_(body, title, height, data) {
     'ol{padding-left:1.3em;margin:6px 0}li{margin:5px 0}.key{background:#eef4fa;border:1px solid #dce8f3;border-radius:6px;padding:0 6px;white-space:nowrap}' +
     '.tip{background:#fff8e1;border-radius:8px;padding:8px 10px;margin:10px 0;font-size:13px}.link{word-break:break-all;background:#eef4fa;border-radius:8px;padding:8px 10px;font-weight:700}' +
     '.done{background:#e6f6ee;color:#16603e;border-radius:8px;padding:6px 10px;margin:0 0 8px;font-weight:700}' +
+    '.cf-dates{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}.cf-arrow{color:#6b7c8f}' +
+    '.cf-date{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #c9d6e3;background:#fff;border-radius:10px;padding:6px 10px;font:inherit;color:#16324f;cursor:pointer}' +
+    '.cf-date small{color:#6b7c8f;font-size:12px}.cf-date b{white-space:nowrap}.cf-date.active{outline:2px solid #2f80c9}' +
+    '.cal{border:1px solid #dde6ef;border-radius:12px;padding:8px;margin-top:8px}.cal[hidden]{display:none}' +
+    '.cal-head{display:flex;align-items:center;justify-content:space-between}.cal-nav{width:32px;height:32px;border-radius:50%;background:#eef4fa;color:#16324f;border:0;font-size:18px;cursor:pointer}' +
+    '.cal-hint{margin:2px 0 4px;text-align:center;color:#2f80c9;font-weight:700;font-size:13px}' +
+    '.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;text-align:center}.cal-w{font-size:12px;color:#6b7c8f}' +
+    '.cal-day{height:32px;border:0;background:none;font:inherit;color:#1c2b3a;cursor:pointer;border-radius:8px}.cal-day:hover{background:#eef4fa}' +
+    '.cal-day.today{font-weight:800;text-decoration:underline}.cal-day.in-range{background:#e3f0fb;border-radius:0}' +
+    '.cal-day.sel-start,.cal-day.sel-end{background:#16324f;color:#fff;font-weight:700}.cal-day.sel-start{border-radius:8px 0 0 8px}.cal-day.sel-end{border-radius:0 8px 8px 0}.cal-day.sel-start.sel-end{border-radius:8px}' +
     '</style></head><body>' + body +
     '<script>window.TK=' + JSON.stringify(data || {}).replace(/</g, '\\u003c') + ';(' + tkClient_.toString() + ')();</script></body></html>';
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(470).setHeight(height || 520), title);
@@ -104,21 +114,59 @@ function tkClient_() {
     var a = new Date(f.start.value + 'T00:00'), b = new Date(f.end.value + 'T00:00');
     return isNaN(a) || isNaN(b) ? 0 : Math.round((b - a) / 864e5) + 1;
   }
+  // 日期：自己畫的日曆，先點出發日、再點回程日，點完自動收起來（跟 TripKit 網站的建立表單一樣）
+  var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  var picking = null, month = null, lastDays = 5;
+  function label(v) { var d = new Date(v + 'T00:00'); return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEK[d.getDay()] + '）'; }
   function showDays() {
     var n = daysOf(), out = $('days');
-    f.end.min = f.start.value;
     out.style.color = n >= 1 && n <= 60 ? '#16324f' : '#c0392b';
     out.textContent = n >= 1 && n <= 60 ? '🗓️ 共 ' + n + ' 天' + (n > 1 ? ' ' + (n - 1) + ' 夜' : '（當天來回）') : n > 60 ? '最多 60 天' : '回程日要在出發日之後';
+    document.querySelectorAll('.cf-date').forEach(function (b) {
+      b.querySelector('b').textContent = label(f[b.dataset.pick].value);
+      b.classList.toggle('active', picking === b.dataset.pick);
+    });
+  }
+  function drawCal() {
+    var cal = $('cal');
+    cal.hidden = !picking;
+    if (!picking) return;
+    var s0 = f.start.value, e0 = f.end.value, y = month.getFullYear(), m = month.getMonth();
+    var first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate(), today = iso(Date.now());
+    var html = '<div class="cal-head"><button type="button" class="cal-nav" data-k="-1">‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button type="button" class="cal-nav" data-k="1">›</button></div>' +
+      '<p class="cal-hint">' + (picking === 'start' ? '👆 點出發日' : '👆 再點回程日') + '</p><div class="cal-grid">' +
+      WEEK.map(function (w) { return '<span class="cal-w">' + w + '</span>'; }).join('');
+    for (var i = 0; i < first; i++) html += '<span></span>';
+    for (var d = 1; d <= last; d++) {
+      var v = iso(new Date(y, m, d).getTime());
+      var cls = ['cal-day', v === s0 ? 'sel-start' : '', v === e0 ? 'sel-end' : '', v > s0 && v < e0 ? 'in-range' : '', v === today ? 'today' : ''].join(' ');
+      html += '<button type="button" class="' + cls + '" data-d="' + v + '">' + d + '</button>';
+    }
+    cal.innerHTML = html + '</div>';
+    cal.querySelectorAll('.cal-nav').forEach(function (b) { b.onclick = function () { month = new Date(y, m + Number(b.dataset.k), 1); drawCal(); }; });
+    cal.querySelectorAll('.cal-day').forEach(function (b) { b.onclick = function () { pickDay(b.dataset.d); }; });
+  }
+  function shift(v) { return iso(new Date(v + 'T00:00').getTime() + (lastDays - 1) * 864e5); }
+  function pickDay(v) {
+    if (picking === 'start' || v < f.start.value) {
+      // 選出發日（或回程點到出發日之前）：回程日先照原本的天數往後排，接著選回程日
+      f.start.value = v; f.end.value = shift(v); picking = 'end';
+    } else {
+      f.end.value = v; lastDays = daysOf(); picking = null; // 兩個都選好了，收起來
+    }
+    showDays(); drawCal();
   }
   if (f) {
-    var lastDays = 5;
-    f.start.onchange = function () {
-      // 改出發日時，回程日跟著移動，保持同樣天數
-      var a = new Date(f.start.value + 'T00:00');
-      if (!isNaN(a)) f.end.value = iso(a.getTime() + (lastDays - 1) * 864e5);
-      showDays();
-    };
-    f.end.onchange = function () { if (daysOf() >= 1) lastDays = daysOf(); showDays(); };
+    document.querySelectorAll('.cf-date').forEach(function (b) {
+      b.onclick = function () {
+        if (picking === b.dataset.pick) { picking = null; } else {
+          picking = b.dataset.pick;
+          var d = new Date(f[picking].value + 'T00:00');
+          month = new Date(d.getFullYear(), d.getMonth(), 1);
+        }
+        showDays(); drawCal();
+      };
+    });
     showDays();
   }
   if (f) f.onsubmit = function (e) {
@@ -157,8 +205,10 @@ function tkShowSetup() {
   tkDialog_(
     '<div id="main"><form id="f">' +
     '<label>旅行名稱 <small>（也是網頁標題，可以加 emoji）</small></label><input name="title" required maxlength="60" value="' + tkEsc_(name) + '" placeholder="例如：🌸2027 京都賞櫻">' +
-    '<div class="row"><div><label>出發日</label><input name="start" type="date" required value="' + startIso + '"></div>' +
-    '<div><label>回程日</label><input name="end" type="date" required value="' + endIso + '"></div></div>' +
+    '<input type="hidden" name="start" value="' + startIso + '"><input type="hidden" name="end" value="' + endIso + '">' +
+    '<label>旅行日期</label><div class="cf-dates"><button type="button" class="cf-date" data-pick="start"><small>出發日</small><b></b></button>' +
+    '<span class="cf-arrow">→</span><button type="button" class="cf-date" data-pick="end"><small>回程日</small><b></b></button></div>' +
+    '<div id="cal" class="cal" hidden></div>' +
     '<div id="days" style="font-weight:700;margin-top:6px"></div>' +
     '<label>要去哪裡 <small>（城市名稱，查天氣、地圖、匯率用）</small></label><input name="region" required placeholder="例如：京都市、首爾、曼谷">' +
     '<label>成員 <small>（記帳用，用逗號或空白隔開，最多 8 人）</small></label><textarea name="people" required placeholder="例如：小明, 小華, 小美"></textarea>' +
