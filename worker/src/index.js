@@ -161,7 +161,7 @@ async function createTrip(req, env) {
   // 用目的地判斷國家（範本的日常用語、之後查地址的語言）
   let cc = '';
   try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
-  const sheets = buildTrip({ title, start, days, people, region, sample: d.sample !== false, cc });
+  const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc }); // 預設不放範例，讓使用者自己填
   const id = newId();
   const salt = newId();
   const now = Date.now();

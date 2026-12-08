@@ -8,6 +8,8 @@ const CACHE_KEY = NS + 'data';
 const TOKEN_KEY = NS + 'edit-token';
 const PACK_KEY = NS + 'pack-checked';
 const link = (href) => (CFG.withTrip ? CFG.withTrip(href) : href);
+/** 依後端換說法：Google 版講「試算表」，Cloudflare 版沒有試算表 */
+const say = (gas, cf) => (CFG.BACKEND === 'cf' ? cf : gas);
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 
 const state = {
@@ -456,7 +458,7 @@ async function flush() {
     }
     const conflicts = j.conflicts || [];
     const errs = (j.results || []).filter((x) => !x.ok && !x.conflict);
-    if (conflicts.length) toast(`有 ${conflicts.length} 格已被別人改過，已改成試算表上的最新內容`, 4000);
+    if (conflicts.length) toast(`有 ${conflicts.length} 格已被別人改過，已改成${say('試算表上', '')}的最新內容`, 4000);
     else if (errs.length) toast(errs[0].error, 4000);
     setSaveState('✓ 已儲存');
     delete j.ok; delete j.results; delete j.conflicts;
@@ -817,7 +819,7 @@ function dayMapCard(d, P, placesByName) {
     box, missing,
     h('div', { class: 'map-actions' },
       dir ? h('a', { class: 'btn primary-btn', href: dir, target: '_blank', rel: 'noopener' }, '🧭 Google 地圖看整條路線') : null,
-      state.edit ? null : h('small', { class: 'muted' }, '順序依試算表；按 ✏️ 可以用 ↑↓ 調整')));
+      state.edit ? null : h('small', { class: 'muted' }, say('順序依試算表；按 ✏️ 可以用 ↑↓ 調整', '按 ✏️ 可以用 ↑↓ 調整順序'))));
 }
 
 async function drawDayMap(box, missing, stops) {
@@ -835,7 +837,7 @@ async function drawDayMap(box, missing, stops) {
   }
   const pts = all.map((x) => ({ ...x, g: geoCache[x.q] })).filter((x) => x.g);
   const miss = all.filter((x) => !geoCache[x.q]);
-  missing.replaceChildren(...(miss.length ? [h('small', null, '📍 找不到位置：' + miss.map((x) => x.name).join('、') + '（在試算表加上地址或地圖連結會比較準）')] : []));
+  missing.replaceChildren(...(miss.length ? [h('small', null, '📍 找不到位置：' + miss.map((x) => x.name).join('、') + say('（在試算表加上地址或地圖連結會比較準）', '（加上地址或地圖連結會比較準）'))] : []));
   if (!pts.length) { box.replaceChildren(h('p', { class: 'muted map-msg' }, '這天的行程都找不到位置')); return; }
   box.replaceChildren();
   const map = L.map(box, { scrollWheelZoom: false, tap: true });
@@ -1171,7 +1173,7 @@ function renderDay(d, idx, P) {
         s.people ? [h('dt', null, '人數'), h('dd', null, field(s.people, { numeric: true, noLink: true, empty: '—' }))] : null,
         s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => 'NT$ ' + fmtMoney(num(v)), empty: '—' }))] : null,
         s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `🚆 從上一站約 ${s.travel.v.replace('hour', '小時').replace('hours', '小時').replace(/mins?/, '分')}`)] : null),
-    ) : h('p', { class: 'muted' }, state.edit ? '這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）' : '這天沒有住宿資料'));
+    ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'));
 
   const groundFilled = d.ground.some((g) => g.v) || d.groundPrice?.v;
   const ground = groundFilled || state.edit ? h('section', { class: 'card' },
@@ -1294,7 +1296,7 @@ async function updatePlacesMap(shown, P, missing, sel) {
   if (!PM.el.isConnected) return;
   if (state.geoOutdated) { PM.el.replaceChildren(h('p', { class: 'muted map-msg' }, '要先更新 Apps Script 才能顯示地圖')); return; }
   const miss = pts.filter((x) => !geoCache[x.q]);
-  missing.replaceChildren(...(miss.length ? [h('small', null, '📍 找不到位置：' + miss.map((x) => x.name).join('、') + '（在試算表補上地址會比較準）')] : []));
+  missing.replaceChildren(...(miss.length ? [h('small', null, '📍 找不到位置：' + miss.map((x) => x.name).join('、') + say('（在試算表補上地址會比較準）', '（補上地址會比較準）'))] : []));
   if (!PM.map) {
     PM.el.replaceChildren();
     PM.map = L.map(PM.el, { scrollWheelZoom: false });
@@ -1460,7 +1462,7 @@ function addPlaceForm(groups) {
     toast('新增中…');
   };
   return h('section', { class: 'card add-form' }, h('h2', null, '＋ 新增美食 / 景點'),
-    h('div', { class: 'form-grid' }, kind, cat, name, link, local, region, addr), h('button', { class: 'primary', onclick: submit }, '新增到試算表'));
+    h('div', { class: 'form-grid' }, kind, cat, name, link, local, region, addr), h('button', { class: 'primary', onclick: submit }, say('新增到試算表', '新增')));
 }
 
 /* ---------- 頁面：記帳 ---------- */
@@ -1651,7 +1653,7 @@ function addExpenseForm(M, secs) {
     h('div', { class: 'sheet-head' }, h('h2', null, '＋ 記一筆'), h('button', { class: 'icon-close', onclick: () => openExpense(false), 'aria-label': '關閉' }, '✕')),
     h('div', { class: 'form-grid' }, date, sec, item, payer, h('div', { class: 'amt-row' }, cur, amt), note),
     picker, preview,
-    h('button', { class: 'primary wide', onclick: submit }, '新增到試算表'));
+    h('button', { class: 'primary wide', onclick: submit }, say('新增到試算表', '新增')));
 }
 
 /** 編輯模式：改某一筆支出的分類（Apps Script 會把整列搬到那個分類底下） */
@@ -1748,7 +1750,7 @@ function renderPack() {
       h('div', { class: 'progress-head' }, h('b', null, `已打包 ${done} / ${all.length}`),
         done ? h('button', { class: 'link', onclick: () => { localStorage.removeItem(PACK_KEY); render(); } }, '全部重置') : null),
       h('div', { class: 'progress' }, h('div', { style: `width:${all.length ? (done / all.length) * 100 : 0}%` })),
-      h('small', { class: 'muted' }, '勾選只存在這支手機上，不會改到試算表。')),
+      h('small', { class: 'muted' }, say('勾選只存在這支手機上，不會改到試算表。', '勾選只存在這支手機上，不會影響其他人。'))),
     h('div', { class: 'pack-grid' },
       cats.map((c) => h('section', { class: 'card' }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name),
         h('ul', { class: 'checklist' }, c.items.map(item)),
@@ -1797,7 +1799,7 @@ function renderNotes() {
       })))) : emptyHint('沒有備註'),
       state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null),
     h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
-      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map((row, i) => h('tr', null, [0, 1, 2].map((c) => h('td', null, field(ref('日常用語', i + 1, c), { noLink: true }))))))) : emptyHint('試算表的「日常用語」分頁還是空的。'),
+      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map((row, i) => h('tr', null, [0, 1, 2].map((c) => h('td', null, field(ref('日常用語', i + 1, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
       state.edit ? addPhraseForm() : null),
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
@@ -1855,7 +1857,7 @@ function renderHeader() {
   const when = isNaN(t) ? '' : `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
   st.textContent = `● 即時同步 ${when}`;
   st.className = 'status live';
-  st.title = '直接讀取 Google 試算表';
+  st.title = say('直接讀取 Google 試算表', '直接讀取雲端資料');
 }
 
 function render() {
@@ -1913,7 +1915,7 @@ function newTripCard() {
   return h('section', { class: 'card new-trip' },
     h('h2', null, '🎉 旅行建好了！'),
     h('p', null, '把網址傳到 LINE 群組，大家就能一起看行程、記帳。編輯密碼記得私下告訴朋友。'),
-    h('p', { class: 'muted' }, '範例資料寫著「（範例）」，按右上角 ✏️ 就能改掉或刪掉。'),
+    h('p', { class: 'muted' }, '按右上角 ✏️ 就能開始填行程、住宿、美食景點；記帳直接按「＋ 記一筆」。'),
     h('div', { class: 'land-row' },
       h('button', { class: 'btn primary-btn', onclick: shareTripLink }, '🔗 分享網址'),
       h('button', { class: 'btn', onclick: close }, '知道了')));
@@ -2005,7 +2007,6 @@ function createTripForm() {
     f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '填好目的地和日期會自動產生' }, '自動產生，可以自己改'),
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
-    h('label', { class: 'cf-check' }, h('input', { type: 'checkbox', name: 'sample', checked: true }), ' 放一些範例資料（看懂格式後可以刪掉）'),
     h('p', { class: 'cf-note muted' }, '🗓️ 旅程結束 30 天後會自動刪除，之前可以隨時下載備份。'),
     CFG.TURNSTILE_SITEKEY ? h('div', { class: 'ts-box' }) : null,
     h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
@@ -2099,7 +2100,7 @@ function createTripForm() {
     btn.disabled = true; btn.textContent = '建立中…';
     try {
       const body = { title: v('title'), start: v('start'), days, region: v('region'), people: v('people'),
-        password: v('password'), sample: form.elements.sample.checked, turnstile: form.dataset.ts || '' };
+        password: v('password'), sample: false, turnstile: form.dataset.ts || '' };
       const j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/trips', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json();
       if (!j.ok) throw new Error(j.error || '建立失敗');
       // 建立的人不用再輸入一次密碼
@@ -2222,6 +2223,12 @@ if (window.ICONS) {
 }
 // 頁首場景：先用上次存的資料，載入後 renderHeader 會再依行程更新
 try { window.applyScene?.(JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')); } catch { window.applyScene?.(null); }
+// Cloudflare 版沒有試算表：編輯列、重新整理按鈕的說法跟著換
+if (CFG.BACKEND === 'cf') {
+  document.querySelector('.eb-long').textContent = '：修改會自動存到雲端，大家都看得到';
+  document.querySelector('.eb-short').textContent = '・自動存到雲端';
+  document.getElementById('refreshBtn').title = '重新載入';
+}
 if (CFG.APPS_SCRIPT_URL) {
   load._last = Date.now();
   load(false);

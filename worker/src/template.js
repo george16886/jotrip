@@ -163,7 +163,6 @@ export function buildTrip(T) {
   {
     const g = grid();
     if (T.sample) { g.setRow(1, 1, ['集合', '出發當天，起飛前 2 小時在機場集合']); g.setRow(2, 1, ['緊急聯絡', '駐外辦事處、保險公司電話可以寫在這']); }
-    else g.set(1, 1, '（備註寫在這裡）');
     sheets['備註'] = g.done();
   }
   return sheets;
