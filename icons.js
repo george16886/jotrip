@@ -102,12 +102,22 @@
       <path d="M16 2.5l2.6 6.2 3.6-2.4-.6 5.3 5.6-1.6-2.4 4.8 4.2 1.6-4.6 2.8 1.6 3.4-5.6-.8L18.6 26 16 23.5 13.4 26l-1.8-4.7-5.6.8 1.6-3.4-4.6-2.8 4.2-1.6-2.4-4.8 5.6 1.6-.6-5.3 3.6 2.4z" fill="#f2683c" stroke="#d9502a" stroke-width=".8" stroke-linejoin="round"/>
       ${eyes(13.6, 18.4, 15.5, 1.1)}${smile(16, 17.6, 2.2)}${blush(11.6, 20.4, 17.6, 1.3, '#ffd0a8')}`),
     // 雪人
-    snowman: svg(`<circle cx="16" cy="22.5" r="8" fill="#fff" stroke="#d3dfea" stroke-width="1"/>
-      <circle cx="16" cy="11.5" r="6.3" fill="#fff" stroke="#d3dfea" stroke-width="1"/>
-      <rect x="9.6" y="15.8" width="12.8" height="3.2" rx="1.6" fill="#ff7f8e"/><rect x="18" y="17" width="3" height="6" rx="1.2" fill="#ff7f8e" transform="rotate(-12 19.5 17)"/>
-      <path d="M10.8 7.6q0-5.6 5.2-5.6t5.2 5.6z" fill="#ff7f8e"/><rect x="10.2" y="6.8" width="11.6" height="2.2" rx="1.1" fill="#ffd0d6"/>
-      ${eyes(14, 18, 11.4, 1)}<path d="M16 12.6l3 .8-3 .8z" fill="#ff9f43"/>${blush(12.5, 19.5, 13.6, 1.2)}
-      <circle cx="16" cy="22" r="1" fill="#7cb8f0"/><circle cx="16" cy="25.5" r="1" fill="#7cb8f0"/>`),
+    snowman: svg(`<g stroke="#8a5a3c" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M8.6 22.4L4.4 18.6M5.6 19.7l-1.9.3M5.6 19.7l-.2-1.9"/><path d="M23.4 22.6l4.3-2.2M26.3 21.1l1.2 1.5"/></g>
+      <ellipse cx="16" cy="24.6" rx="8.4" ry="6.6" fill="#fff" stroke="#cfdeec" stroke-width="1"/>
+      <path d="M8.4 25.6q1.6 5 7.6 5t7.6-5q-2 3.2-7.6 3.2t-7.6-3.2z" fill="#e3eef8"/>
+      <circle cx="16" cy="14.4" r="7.6" fill="#fff" stroke="#cfdeec" stroke-width="1"/>
+      <path d="M8.9 12.6q.3-7.4 7.1-7.4t7.1 7.4z" fill="#ff8fa0"/>
+      <path d="M11.4 6.8q1.2-1 2.6-1.4" stroke="#ffc2cb" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+      <rect x="8.4" y="11.2" width="15.2" height="3" rx="1.5" fill="#ffd3da"/>
+      <circle cx="16" cy="4.6" r="2.3" fill="#fff" stroke="#ffc2cb" stroke-width=".8"/>
+      <circle cx="13" cy="16.2" r="1.55" fill="${D}"/><circle cx="19" cy="16.2" r="1.55" fill="${D}"/>
+      <circle cx="13.5" cy="15.6" r=".55" fill="#fff"/><circle cx="19.5" cy="15.6" r=".55" fill="#fff"/>
+      <ellipse cx="10.6" cy="18.4" rx="1.6" ry="1" fill="${BL}" opacity=".7"/><ellipse cx="21.4" cy="18.4" rx="1.6" ry="1" fill="${BL}" opacity=".7"/>
+      <path d="M15.3 17.6q.7-.5 1.4 0l-.7 1.5z" fill="#ff9f43"/>
+      <path d="M14.9 19.5q1.1.9 2.2 0" stroke="${D}" stroke-width="1" stroke-linecap="round" fill="none"/>
+      <path d="M9.4 21.4q6.6 2.6 13.2 0l.3 2.2q-6.9 2.6-13.8 0z" fill="#7cc3f0"/>
+      <path d="M18.6 23.4l.8 4.6 2.6-.6-1-4.4z" fill="#6ab5e8"/>
+      <circle cx="16" cy="26.4" r=".9" fill="#ff8fa0"/><circle cx="16" cy="29" r=".9" fill="#ff8fa0"/>`),
   };
 
   // 雲：先畫粗邊再蓋上填色，接縫才不會有線
