@@ -4,7 +4,7 @@ window.TRIP_CONFIG = {
   TEMPLATE_COPY_URL: 'https://docs.google.com/spreadsheets/d/10skWOV1EtpOV-quebhMIMwnrgTXvdBTGd9nTiXMSAdE/copy',
 
   // Cloudflare 版後端（worker/）的網址：網站上直接建立旅行，不用 Google 試算表。留空就只能用 Google 試算表
-  CF_API: '',
+  CF_API: 'https://tripkit-api.tripkit.workers.dev',
 
   // Cloudflare Turnstile 人機驗證的 site key（選用；Worker 要設 TURNSTILE_SECRET）
   TURNSTILE_SITEKEY: '',
