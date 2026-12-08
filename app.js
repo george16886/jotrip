@@ -1959,7 +1959,7 @@ function createTripForm() {
     const n = daysOf(), out = form.querySelector('.cf-days');
     form.elements.end.min = form.elements.start.value;
     out.className = 'cf-days' + (n >= 1 && n <= 60 ? '' : ' bad');
-    out.textContent = n >= 1 && n <= 60 ? `🗓️ 共 ${n} 天${n > 1 ? ` ${n - 1} 晚` : '（當天來回）'}` : n > 60 ? '最多 60 天' : '回程日要在出發日之後';
+    out.textContent = n >= 1 && n <= 60 ? `🗓️ 共 ${n} 天${n > 1 ? ` ${n - 1} 夜` : '（當天來回）'}` : n > 60 ? '最多 60 天' : '回程日要在出發日之後';
   };
   let lastDays = 5;
   form.elements.start.addEventListener('change', () => {
