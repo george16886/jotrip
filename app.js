@@ -1915,6 +1915,7 @@ function showLanding() {
       h('ol', { class: 'land-steps' },
         h('li', null, h('b', null, '複製範本試算表'), '（按下面的按鈕，選「建立副本」）'),
         h('li', null, '試算表上方選單 ', h('b', null, '🧳 旅行網頁 → 🚀 建立旅行網頁'), '，填旅行名稱、日期、城市、成員'),
+        h('li', null, '照畫面到 Apps Script 按一次「部署」，把網址貼回來'),
         h('li', null, '拿到分享網址，傳到 LINE 群組 🎉')),
       copy ? h('a', { class: 'land-go', href: copy, target: '_blank', rel: 'noopener' }, '📄 複製範本試算表')
         : h('p', { class: 'muted' }, '（網站擁有者還沒設定範本連結）'),

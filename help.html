@@ -197,17 +197,24 @@
       <ol>
         <li>在你那份試算表，上方選單選 <span class="key">🧳 旅行網頁</span> → <span class="key">🚀 建立旅行網頁</span>（看不到選單就重新整理，等幾秒）</li>
         <li>第一次會要求授權：選你的帳號 → <span class="key">進階</span> → <span class="key">前往（不安全）</span> → <span class="key">允許</span>（這是你自己那份的程式，Google 沒審核過才會這樣寫，沒關係）</li>
-        <li>填旅行名稱、出發日、天數、要去哪裡、成員、編輯密碼 → <span class="key">🚀 建立我的旅行網頁</span>，等大約 30 秒</li>
-        <li><b>第一次用的帳號</b>會多一步：畫面請你打開 Apps Script 設定，把「Google Apps Script API」切到開啟，回來按 <span class="key">再試一次</span>。以後都不用再做</li>
+        <li>填旅行名稱、出發日、天數、要去哪裡、成員、編輯密碼 → <span class="key">🚀 建立我的旅行網頁</span>，等大約 20 秒</li>
       </ol>
 
-      <h3>3. 分享給朋友 🎉</h3>
+      <h3>3. 發布成網頁（同一個視窗會帶著做，約 1 分鐘）</h3>
+      <ol>
+        <li>按 <span class="key">打開 Apps Script</span></li>
+        <li>右上 <span class="key">部署</span> → <span class="key">新增部署作業</span> → 齒輪選 <span class="key">網頁應用程式</span></li>
+        <li>執行身分「<b>我</b>」、誰可以存取「<b>所有人</b>」→ <span class="key">部署</span>（要求授權就照第 2 步一樣按允許）</li>
+        <li>按網頁應用程式網址下面的 <span class="key">複製</span>，回試算表貼上</li>
+      </ol>
+
+      <h3>4. 分享給朋友 🎉</h3>
       <ol>
         <li>畫面會出現你的旅行網址，按 <span class="key">複製網址</span> 傳到 LINE 群組</li>
         <li>編輯密碼私下告訴朋友（記帳、修改時要輸入一次）</li>
         <li>之後要再拿網址：選單 <span class="key">🧳 旅行網頁</span> → <span class="key">🔗 取得分享網址</span></li>
       </ol>
-      <p class="tip">🛠️ 自動發布一直失敗的話：選單 <span class="key">🧳 旅行網頁</span> → <span class="key">手動發布</span>，照畫面在 Apps Script 按「部署」，把 <code>/exec</code> 網址貼回來也可以。</p>
+      <p class="tip">🛠️ 發布到一半關掉視窗也沒關係：再按一次 <span class="key">🚀 建立旅行網頁</span> 會從發布那步繼續。</p>
       <p class="tip">🌏 哪個國家都能用：天氣、地圖、日出日落、當地貨幣匯率、「給司機看」的語言，都會依你填的城市自動判斷。</p>
       <p class="tip warn">🔒 知道網址的人都看得到行程內容，請<b>不要</b>寫護照號碼、訂位代號、信用卡資料。要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。</p>
     </section>
