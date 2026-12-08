@@ -6,6 +6,10 @@
   const smile = (x, y, w = 2.6) => `<path d="M${x - w / 2} ${y}q${w / 2} ${w / 2} ${w} 0" fill="none" stroke="${D}" stroke-width="1.3" stroke-linecap="round"/>`;
   const blush = (x1, x2, y, r = 1.7, c = BL) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${c}" opacity=".6"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${c}" opacity=".6"/>`;
   const face = (x1, x2, y, b) => eyes(x1, x2, y) + smile((x1 + x2) / 2, y + 2.3) + (b ? blush(b[0], b[1], y + 2.2) : '');
+  const kawaii = (x1, x2, y, r = 1.3, bc = BL) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${D}"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${D}"/>` +
+    `<circle cx="${x1 + r * .35}" cy="${y - r * .4}" r="${r * .36}" fill="#fff"/><circle cx="${x2 + r * .35}" cy="${y - r * .4}" r="${r * .36}" fill="#fff"/>` +
+    `<ellipse cx="${x1 - 2.1}" cy="${y + 1.9}" rx="1.4" ry=".85" fill="${bc}" opacity=".75"/><ellipse cx="${x2 + 2.1}" cy="${y + 1.9}" rx="1.4" ry=".85" fill="${bc}" opacity=".75"/>` +
+    `<path d="M${(x1 + x2) / 2 - 1} ${y + 2}q1 .9 2 0" stroke="${D}" stroke-width=".95" stroke-linecap="round" fill="none"/>`;
   const svg = (body) => `<svg viewBox="0 0 32 32" aria-hidden="true">${body}</svg>`;
 
   window.ICONS = {
@@ -90,17 +94,26 @@
       <path d="M13 5.5l3 2.5 3-2.5M13 26.5l3-2.5 3 2.5M5.5 13l3.6-.8-1-3.6M26.5 19l-3.6.8 1 3.6M5.5 19l3.6.8-1 3.6M26.5 13l-3.6-.8 1-3.6"/></g>
       <circle cx="16" cy="16" r="5.5" fill="#fff" stroke="#7cb8f0" stroke-width="1.6"/>${eyes(14.2, 17.8, 15.6, 0.9)}`),
     // 季節吉祥物（頁首右下角）：春櫻花、夏刨冰、秋楓葉；冬天是下面的雪人
-    sakura: svg(`<g fill="#ffc4d6" stroke="#ff9fbb" stroke-width=".8">
-      ${[0, 72, 144, 216, 288].map((a) => `<path transform="rotate(${a} 16 16)" d="M16 15.5C12 12 11.5 6.5 14 3.5l2 2 2-2c2.5 3 2 8.5-2 12z"/>`).join('')}</g>
-      <circle cx="16" cy="16" r="5" fill="#ffe08a"/>${eyes(14.3, 17.7, 15.6, 0.9)}${smile(16, 17.3, 1.8)}`),
-    kakigori: svg(`<path d="M16 2.5v4" stroke="#8fd3c7" stroke-width="2" stroke-linecap="round"/><path d="M16 3h5.5l-1.5 2 1.5 2H16z" fill="#ff8f8f"/>
-      <path d="M5.5 18a10.5 10 0 0 1 21 0z" fill="#fff"/>
-      <path d="M8 15a8.5 7 0 0 1 16 0c-2.5 1.6-4 .2-5.5 1.2s-3 .6-5-.4-3.8 1.4-5.5-.8z" fill="#ff8fa3"/>
-      <path d="M5 18h22l-3.2 10.5H8.2z" fill="#bfe4ff"/><path d="M6.4 21.5h19.2" stroke="#9cd0f5" stroke-width="1.2"/>
-      ${eyes(13.3, 18.7, 23.8, 1.1)}${smile(16, 25.7, 2.2)}${blush(11, 21, 25.7, 1.3)}`),
-    momiji: svg(`<path d="M16 27v3.5" stroke="#a8471d" stroke-width="2" stroke-linecap="round"/>
-      <path d="M16 2.5l2.6 6.2 3.6-2.4-.6 5.3 5.6-1.6-2.4 4.8 4.2 1.6-4.6 2.8 1.6 3.4-5.6-.8L18.6 26 16 23.5 13.4 26l-1.8-4.7-5.6.8 1.6-3.4-4.6-2.8 4.2-1.6-2.4-4.8 5.6 1.6-.6-5.3 3.6 2.4z" fill="#f2683c" stroke="#d9502a" stroke-width=".8" stroke-linejoin="round"/>
-      ${eyes(13.6, 18.4, 15.5, 1.1)}${smile(16, 17.6, 2.2)}${blush(11.6, 20.4, 17.6, 1.3, '#ffd0a8')}`),
+    sakura: svg(`<g fill="#ffd0de" stroke="#ff9fbb" stroke-width=".9" stroke-linejoin="round">
+      ${[0, 72, 144, 216, 288].map((a) => `<path transform="rotate(${a} 16 16.5)" d="M16 16.5C11.2 13.6 10.2 7.4 13 3.6q1.6.4 3 2.2 1.4-1.8 3-2.2c2.8 3.8 1.8 10-3 12.9z"/>`).join('')}</g>
+      <g fill="#ffe8ef">${[0, 72, 144, 216, 288].map((a) => `<ellipse transform="rotate(${a} 16 16.5)" cx="16" cy="9.4" rx="1.5" ry="2.6"/>`).join('')}</g>
+      <circle cx="16" cy="16.5" r="5.6" fill="#fff6f9" stroke="#ffb3c8" stroke-width=".8"/>
+      ${kawaii(13.9, 18.1, 16, 1.1, '#ff8fab')}
+      <path d="M26.5 6.5l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z" fill="#fff3b0"/><circle cx="5.5" cy="25.5" r=".9" fill="#fff3b0"/>`),
+    kakigori: svg(`<path d="M22.5 13.5l4.6-9.2" stroke="#ffd36b" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="27.4" cy="3.8" rx="1.6" ry="1.1" transform="rotate(-62 27.4 3.8)" fill="#ffd36b"/>
+      <path d="M5.4 18.6Q5.6 7.2 16 7.2t10.6 11.4z" fill="#fff" stroke="#d8e6f2" stroke-width=".9"/>
+      <path d="M7.4 14.6Q9.4 8.4 16 8.4t8.6 6.2c-1.4 1.1-2.4.3-3.2 1.4-.6 1.8-2.4 1.8-2.6 0-.8-1-2-.2-2.8.6-.7 2.1-2.5 2-2.6-.2-.8-.9-2-.2-3 .3-1 .4-2.6-.1-3-1.7z" fill="#ff8fab"/>
+      <path d="M10.6 10.6q1.4-1.2 3-1.6" stroke="#ffd0dc" stroke-width="1.1" stroke-linecap="round" fill="none"/>
+      <path d="M16 7.4q.4-2.8 2.6-4.2" stroke="#4caf7a" stroke-width="1" stroke-linecap="round" fill="none"/><circle cx="16" cy="6.6" r="2.1" fill="#ff4d6d"/><circle cx="15.3" cy="6" r=".6" fill="#fff" opacity=".8"/>
+      <path d="M4.8 18.4h22.4l-2.9 10.4a2 2 0 0 1-1.9 1.5H9.6a2 2 0 0 1-1.9-1.5z" fill="#a9dcff" stroke="#86c6f2" stroke-width=".8"/>
+      <path d="M6.2 21.6q2.45-1.2 4.9 0t4.9 0 4.9 0 4.9 0" stroke="#e6f5ff" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      ${kawaii(13, 19, 24.6, 1.15, '#ff8fab')}`),
+    momiji: svg(`<path d="M16 25.5q.4 3.2 2.6 4.6" stroke="#a8471d" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+      <path d="M16 2.5l2.6 6.2 3.6-2.4-.6 5.3 5.6-1.6-2.4 4.8 4.2 1.6-4.6 2.8 1.6 3.4-5.6-.8L18.6 26 16 23.5 13.4 26l-1.8-4.7-5.6.8 1.6-3.4-4.6-2.8 4.2-1.6-2.4-4.8 5.6 1.6-.6-5.3 3.6 2.4z" fill="#ff7a45" stroke="#e8562a" stroke-width="2.8" stroke-linejoin="round"/>
+      <path d="M16 2.5l2.6 6.2 3.6-2.4-.6 5.3 5.6-1.6-2.4 4.8 4.2 1.6-4.6 2.8 1.6 3.4-5.6-.8L18.6 26 16 23.5 13.4 26l-1.8-4.7-5.6.8 1.6-3.4-4.6-2.8 4.2-1.6-2.4-4.8 5.6 1.6-.6-5.3 3.6 2.4z" fill="#ff8a4c"/>
+      <path d="M16 19.5V6.5M16 17l-7.5-5.6M16 17l7.5-5.6M16 19l-8.6 1.2M16 19l8.6 1.2" stroke="#ffb27a" stroke-width=".8" stroke-linecap="round" opacity=".8"/>
+      <ellipse cx="16" cy="16.2" rx="6.8" ry="5.4" fill="#ff8a4c"/>
+      ${kawaii(13, 19, 15.4, 1.45, '#ffd0a8')}`),
     // 雪人
     snowman: svg(`<g stroke="#8a5a3c" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M8.6 22.4L4.4 18.6M5.6 19.7l-1.9.3M5.6 19.7l-.2-1.9"/><path d="M23.4 22.6l4.3-2.2M26.3 21.1l1.2 1.5"/></g>
       <ellipse cx="16" cy="24.6" rx="8.4" ry="6.6" fill="#fff" stroke="#cfdeec" stroke-width="1"/>
