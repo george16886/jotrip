@@ -59,7 +59,7 @@
 - 寫入操作（set / append / insert / deleteRow / addSection / moveRow）在 `worker/src/ops.js`，行為照 `WebApi.gs` 的 `applyOp_`。
 - 新旅行的範本在 `worker/src/template.js`（和 `setupTemplate` 同樣版面）。
 - 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。
-- 地理編碼用 OpenStreetMap Nominatim（每秒 1 次、每個請求最多查 6 個，結果存 D1 共用）。
+- 地理編碼：先問網站擁有者部署的 Google 地點查詢服務（`geocoder/Geocoder.gs`，Apps Script 的免費 Google 地圖服務，Worker secret `GOOGLE_GEO_URL`、`GOOGLE_GEO_KEY`）；查不到或額度用完才用 OpenStreetMap Nominatim（限定旅行的國家、地址逐步放寬，每秒 1 次）。結果存 D1 共用。
 - 自動刪除：每次存檔記下行程表最後一天（`end_date`，沒有日期就用最後修改日），每天台灣時間 03:00 的排程刪掉過了 30 天的旅行，也清掉半年沒用到的地點快取。網頁在旅程結束後會提醒下載備份。
 - 防濫用：每個 IP 每天最多建 20 趟、全站每天 1000 趟；可以再開 Cloudflare Turnstile（`TURNSTILE_SITEKEY` + `TURNSTILE_SECRET`）。
 

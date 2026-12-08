@@ -223,6 +223,7 @@ async function editTrip(req, env, id) {
 const LANG = { JP: 'ja', KR: 'ko', TW: 'zh-TW', HK: 'zh-HK', MO: 'zh-HK', CN: 'zh-CN', TH: 'th', VN: 'vi', ID: 'id', MY: 'ms',
   FR: 'fr', DE: 'de', AT: 'de', CH: 'de', IT: 'it', ES: 'es', MX: 'es', PT: 'pt', BR: 'pt', NL: 'nl', CZ: 'cs', TR: 'tr', PL: 'pl' };
 const BIG_TO_SMALL = new Set(['JP', 'KR', 'CN', 'TW', 'HK', 'MO']);
+const GOOGLE_PER_REQUEST = 15;
 const PER_REQUEST = 4; // 每個地點最多試幾種寫法，Cloudflare 免費版每個請求最多 50 次對外連線
 
 async function geocodeRoute(env, id, raw) {
@@ -240,22 +241,34 @@ async function geocodeRoute(env, id, raw) {
 async function geocode(env, queries, tripCc) {
   const lang = LANG[tripCc] || (tripCc ? 'en' : 'zh-TW');
   const out = {};
-  const todo = [];
+  let todo = [];
+  const ck = (q) => `v3|${tripCc}|${lang}|${q}`; // v3：先用 Google 查
+  const save = (q, res) => env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(ck(q), JSON.stringify(res), Date.now()).run();
   for (let q of queries) {
     q = String(q || '').trim().slice(0, 200);
-    if (!q || q in out) continue;
-    const ck = `v2|${tripCc}|${lang}|${q}`; // v2：查詢限定國家、逐步放寬
-    const hit = await env.DB.prepare('SELECT json, ts FROM geo WHERE k = ?').bind(ck).first();
+    if (!q || q in out || todo.includes(q)) continue;
+    const hit = await env.DB.prepare('SELECT json, ts FROM geo WHERE k = ?').bind(ck(q)).first();
     // 查不到的結果 7 天後再試
     if (hit && (hit.json !== 'null' || Date.now() - hit.ts < 7 * 864e5)) out[q] = JSON.parse(hit.json);
     else todo.push(q);
   }
+  // 1. 先問網站擁有者的 Google 地點查詢服務（geocoder/Geocoder.gs），準很多
+  if (todo.length && env.GOOGLE_GEO_URL && env.GOOGLE_GEO_KEY) {
+    const batch = todo.slice(0, GOOGLE_PER_REQUEST);
+    try {
+      const u = `${env.GOOGLE_GEO_URL}?key=${encodeURIComponent(env.GOOGLE_GEO_KEY)}&lang=${encodeURIComponent(lang)}&cc=${tripCc}&q=${encodeURIComponent(JSON.stringify(batch))}`;
+      const j = await (await fetch(u, { signal: AbortSignal.timeout(25000) })).json();
+      if (j?.ok) for (const q of batch) if (j.geo?.[q]) { out[q] = j.geo[q]; await save(q, j.geo[q]); }
+    } catch (e) { console.warn('Google 地點查詢失敗', e?.message); }
+    todo = todo.filter((q) => !(q in out));
+  }
+  // 2. Google 查不到（或額度用完）的，改用 OpenStreetMap
   for (const [i, q] of todo.slice(0, PER_REQUEST).entries()) {
     if (i) await new Promise((r) => setTimeout(r, 1100));
     let res = null;
     try { res = /^https?:\/\//i.test(q) ? await geocodeLink(q, lang, tripCc) : await searchLoose(q, lang, tripCc); } catch {}
     out[q] = res;
-    await env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(`v2|${tripCc}|${lang}|${q}`, JSON.stringify(res), Date.now()).run();
+    await save(q, res);
   }
   return out;
 }

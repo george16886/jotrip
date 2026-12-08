@@ -698,7 +698,7 @@ function converterCard() {
 
 /* ---------- 今日地圖（Leaflet + OpenStreetMap，座標由 Apps Script 查 Google 地理編碼） ---------- */
 
-const GEO_KEY = NS + 'geo2'; // geo2：後端改成限定國家查詢，舊的（可能錯的）座標不用
+const GEO_KEY = NS + 'geo3'; // geo3：後端改用 Google 查地點，舊的（OpenStreetMap 查的）座標不用
 let geoCache = {};
 try { geoCache = JSON.parse(localStorage.getItem(GEO_KEY) || '{}'); } catch {}
 
