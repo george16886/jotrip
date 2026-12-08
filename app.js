@@ -1353,7 +1353,7 @@ function nearbyCard(d, P) {
   return h('section', { class: 'card nearby' },
     h('h2', null, ico('onigiri'), '附近的美食景點', h('small', { class: 'muted' }, `  ${shortRegion(d.region.v)}`)),
     h('ul', { class: 'nearby-list' }, list.map((p) => h('li', null,
-      h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.cat || p.sheet),
+      h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.cat || (p.sheet === '吃' ? '美食' : p.sheet)),
       h('div', { class: 'nearby-main' }, field(p.name), p.local?.v ? h('small', { class: 'muted' }, p.local.v) : null),
       mapBtn(p.addr?.v || p.local?.v || p.name.v, p.name.l),
       canAdd ? h('button', { class: 'btn add-day', onclick: () => {
@@ -1396,7 +1396,7 @@ function placesMapCard(shown, P, sel) {
   const missing = h('div', { class: 'map-missing muted' });
   state.afterRender.push(() => updatePlacesMap(shown, P, missing, sel));
   return h('section', { class: 'card', id: 'placesMapCard' },
-    h('h2', null, ico('map'), '地圖', h('small', { class: 'muted' }, `  ${shown.length} 個地點・🍜 吃 📍 景點 🏠 住宿`)),
+    h('h2', null, ico('map'), '地圖', h('small', { class: 'muted' }, `  ${shown.length} 個地點・🍜 美食 📍 景點 🏠 住宿`)),
     PM.el, missing);
 }
 
@@ -1489,12 +1489,12 @@ function renderPlaces() {
         days.map((d) => dayChip(d.c, `${md(d.date)} ${WEEK[d.date.getDay()]}`, d.region?.v ? h('small', null, ' ' + shortRegion(d.region.v)) : null))),
       sel ? h('label', { class: 'only-planned' }, h('input', { type: 'checkbox', checked: F.onlyPlanned, onchange: (e) => { F.onlyPlanned = e.target.checked; render(); } }),
         ` 只看已排入 ${md(sel.date)} 行程的`) : null,
-      h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '吃']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
+      h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
       regions.length > 1 ? h('div', { class: 'tags' }, chip('region', 'all', '所有地區'), regions.map((r) => chip('region', r, r))) : null),
     placesMapCard(shown, P, sel),
     shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => h('article', { class: 'card place' },
       h('div', { class: 'place-head' },
-        h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.sheet === '吃' ? (p.cat || '吃') : (p.cat || '景點')),
+        h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.sheet === '吃' ? (p.cat || '美食') : (p.cat || '景點')),
         p.region?.v && !state.edit ? h('span', { class: 'pill' }, p.region.v) : null,
         days.filter((d) => plannedOn(p, d)).map((d) => h('span', { class: 'pill planned' }, `📌 ${md(d.date)}`))),
       h('h3', null, field(p.name, { placeholder: '名稱' })),
