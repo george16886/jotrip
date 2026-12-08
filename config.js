@@ -7,7 +7,7 @@ window.TRIP_CONFIG = {
   CF_API: 'https://tripkit-api.tripkit.workers.dev',
 
   // Cloudflare Turnstile 人機驗證的 site key（選用；Worker 要設 TURNSTILE_SECRET）
-  TURNSTILE_SITEKEY: '',
+  TURNSTILE_SITEKEY: '0x4AAAAAAGmdXrrguITO9aRu',
 
   // 首頁「看範例」用的旅行代號（某一份已部署的試算表的部署 ID），留空就不顯示
   DEMO_TRIP: '',
