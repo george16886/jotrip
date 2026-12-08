@@ -48,6 +48,7 @@
       padding: 8px 14px; border-radius: 6px; box-shadow: 0 2px 6px rgba(22, 50, 79, 0.18); white-space: nowrap; }
     .btns .b:active { transform: scale(0.96); }
     .btns .red { background: #e2574c; } .btns .blue { background: #2f80c9; } .btns .green { background: #1f9d6b; }
+    .btns .yellow { background: #f6c453; color: #5c3d00; } .btns .b[hidden] { display: none; }
     html { scroll-behavior: smooth; }
     footer { text-align: center; color: var(--muted); font-size: 0.85rem; }
     footer .sponsor { margin: 14px 0 0; }
@@ -75,6 +76,7 @@
       <a class="b red" href="./" data-trip>🌐 打開旅行網頁</a>
       <a class="b blue" href="#toc">📖 使用說明</a>
       <a class="b green" href="#own">🧳 做自己的旅行網頁</a>
+      <a class="b yellow" id="sponsorTop" target="_blank" rel="noopener" hidden>☕ 請作者喝杯咖啡</a>
     </nav>
     <section class="card">
       <h2><span class="ico" data-ico="pin"></span>先打開網頁</h2>
@@ -267,6 +269,7 @@
         sa.href = C.SPONSOR_URL; sa.textContent = C.SPONSOR_TEXT || '☕ 贊助 TripKit'; sp.hidden = false;
         var faq = document.getElementById('sponsorFaq');
         faq.querySelector('.sponsor-btn').href = C.SPONSOR_URL; faq.hidden = false;
+        var top = document.getElementById('sponsorTop'); top.href = C.SPONSOR_URL; top.hidden = false;
       }
       else document.getElementById('copyBtn').hidden = true;
       // 場景用：城市座標存在網站的手機暫存裡（網站查過才有）
