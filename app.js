@@ -1965,13 +1965,27 @@ async function deleteTrip() {
   } catch (e) { toast('刪除失敗：' + e.message); }
 }
 
+/** 自動產生旅行名稱：「京都市」+ 2027/4/3 →「🌸2027 京都之旅」（季節符號看出發月份） */
+function autoTitle(region, startIso) {
+  const short = (p) => p.replace(/^(日本|韓國|南韓|泰國|中國|台灣|臺灣)\s*/, '').replace(/^北海道\s*(?=\S)/, '')
+    .replace(/^東京都$/, '東京').replace(/^(.{2,})[市縣县]$/, '$1');
+  const parts = [...new Set(String(region || '').split(/->|→|、|,|，|\//).map((x) => short(x.trim())).filter(Boolean))];
+  if (!parts.length) return '';
+  const d = new Date(startIso + 'T00:00');
+  if (isNaN(d)) return `${parts.join('・')}之旅`;
+  const m = d.getMonth() + 1;
+  const emoji = m >= 3 && m <= 5 ? '🌸' : m >= 6 && m <= 8 ? '🏖️' : m >= 9 && m <= 11 ? '🍁' : '❄️';
+  return `${emoji}${d.getFullYear()} ${parts.join('・')}之旅`;
+}
+
 /** 首頁的「建立旅行」表單（Cloudflare 版） */
 function createTripForm() {
   const start = new Date(); start.setDate(start.getDate() + 30);
   const f = (name, label, attrs = {}, hint) => h('label', { class: 'cf-field' }, h('span', null, label, hint ? h('small', null, hint) : null),
     h(attrs.tag || 'input', { class: 'in', name, ...attrs, tag: undefined }));
   const form = h('form', { class: 'cf-form' },
-    f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '例如：🌸2027 京都賞櫻' }),
+    f('region', '要去哪裡', { required: true, maxlength: 80, placeholder: '例如：京都市、首爾、曼谷' }, '城市名稱，查天氣、地圖、匯率用'),
+    h('span', { class: 'cf-label' }, '旅行日期'),
     // 日期：自己畫的日曆，先點出發日、再點回程日，點完自動收起來（不用按系統日曆的「完成」）
     h('input', { type: 'hidden', name: 'start', value: todayIso(start) }),
     h('input', { type: 'hidden', name: 'end', value: todayIso(new Date(start.getTime() + 4 * 864e5)) }),
@@ -1981,7 +1995,7 @@ function createTripForm() {
       h('button', { type: 'button', class: 'cf-date', 'data-pick': 'end' }, h('small', null, '回程日'), h('b'))),
     h('div', { class: 'cal', hidden: true }),
     h('p', { class: 'cf-days' }),
-    f('region', '要去哪裡', { required: true, maxlength: 80, placeholder: '例如：京都市、首爾、曼谷' }, '城市名稱，查天氣、地圖、匯率用'),
+    f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '填好目的地和日期會自動產生' }, '自動產生，可以自己改'),
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
     h('label', { class: 'cf-check' }, h('input', { type: 'checkbox', name: 'sample', checked: true }), ' 放一些範例資料（看懂格式後可以刪掉）'),
@@ -2051,8 +2065,13 @@ function createTripForm() {
       lastDays = daysOf();
       picking = null; // 兩個都選好了，收起來
     }
-    showDays(); drawCal();
+    showDays(); drawCal(); fillTitle();
   };
+  // 旅行名稱：依目的地和日期自動產生；使用者自己改過就不再覆蓋（清空會恢復自動）
+  let titleDirty = false;
+  const fillTitle = () => { if (!titleDirty) form.elements.title.value = autoTitle(form.elements.region.value, form.elements.start.value); };
+  form.elements.title.addEventListener('input', () => { titleDirty = !!form.elements.title.value.trim(); if (!titleDirty) fillTitle(); });
+  form.elements.region.addEventListener('input', fillTitle);
   form.querySelectorAll('.cf-date').forEach((b) => b.addEventListener('click', () => (picking === b.dataset.pick ? (picking = null, showDays(), drawCal()) : open(b.dataset.pick))));
   showDays();
   const ts = form.querySelector?.('.ts-box');

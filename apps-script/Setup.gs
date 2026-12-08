@@ -154,9 +154,25 @@ function tkClient_() {
     } else {
       f.end.value = v; lastDays = daysOf(); picking = null; // 兩個都選好了，收起來
     }
-    showDays(); drawCal();
+    showDays(); drawCal(); fillTitle();
   }
+  // 旅行名稱：依目的地和日期自動產生（跟網站一樣）；自己改過就不再覆蓋，清空會恢復自動
+  function autoTitle(region, startIso) {
+    var short = function (p) {
+      return p.replace(/^(日本|韓國|南韓|泰國|中國|台灣|臺灣)\s*/, '').replace(/^北海道\s*(?=\S)/, '').replace(/^東京都$/, '東京').replace(/^(.{2,})[市縣县]$/, '$1');
+    };
+    var parts = String(region || '').split(/->|→|、|,|，|\//).map(function (x) { return short(x.trim()); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    if (!parts.length) return '';
+    var d = new Date(startIso + 'T00:00');
+    if (isNaN(d)) return parts.join('・') + '之旅';
+    var m = d.getMonth() + 1;
+    var emoji = m >= 3 && m <= 5 ? '🌸' : m >= 6 && m <= 8 ? '🏖️' : m >= 9 && m <= 11 ? '🍁' : '❄️';
+    return emoji + d.getFullYear() + ' ' + parts.join('・') + '之旅';
+  }
+  function fillTitle() { if (f && !f.title.dataset.dirty) f.title.value = autoTitle(f.region.value, f.start.value); }
   if (f) {
+    f.title.addEventListener('input', function () { if (f.title.value.trim()) f.title.dataset.dirty = '1'; else { delete f.title.dataset.dirty; fillTitle(); } });
+    f.region.addEventListener('input', fillTitle);
     document.querySelectorAll('.cf-date').forEach(function (b) {
       b.onclick = function () {
         if (picking === b.dataset.pick) { picking = null; } else {
@@ -204,13 +220,13 @@ function tkShowSetup() {
   if (/範本|TripKit/i.test(name)) name = '';
   tkDialog_(
     '<div id="main"><form id="f">' +
-    '<label>旅行名稱 <small>（也是網頁標題，可以加 emoji）</small></label><input name="title" required maxlength="60" value="' + tkEsc_(name) + '" placeholder="例如：🌸2027 京都賞櫻">' +
+    '<label>要去哪裡 <small>（城市名稱，查天氣、地圖、匯率用）</small></label><input name="region" required placeholder="例如：京都市、首爾、曼谷">' +
     '<input type="hidden" name="start" value="' + startIso + '"><input type="hidden" name="end" value="' + endIso + '">' +
     '<label>旅行日期</label><div class="cf-dates"><button type="button" class="cf-date" data-pick="start"><small>出發日</small><b></b></button>' +
     '<span class="cf-arrow">→</span><button type="button" class="cf-date" data-pick="end"><small>回程日</small><b></b></button></div>' +
     '<div id="cal" class="cal" hidden></div>' +
     '<div id="days" style="font-weight:700;margin-top:6px"></div>' +
-    '<label>要去哪裡 <small>（城市名稱，查天氣、地圖、匯率用）</small></label><input name="region" required placeholder="例如：京都市、首爾、曼谷">' +
+    '<label>旅行名稱 <small>（自動產生，可以自己改；也是網頁標題）</small></label><input name="title" required maxlength="60" value="' + tkEsc_(name) + '" placeholder="填好目的地和日期會自動產生"' + (name ? ' data-dirty="1"' : '') + '>' +
     '<label>成員 <small>（記帳用，用逗號或空白隔開，最多 8 人）</small></label><textarea name="people" required placeholder="例如：小明, 小華, 小美"></textarea>' +
     '<label>編輯密碼 <small>（朋友在網頁上記帳、修改時要輸入）</small></label><input name="password" required minlength="4" maxlength="40" placeholder="至少 4 個字">' +
     '<label style="font-weight:400"><input name="sample" type="checkbox" checked style="width:auto"> 放一些範例資料（看懂格式後可以刪掉）</label>' +
