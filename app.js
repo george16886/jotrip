@@ -332,6 +332,7 @@ async function load(force, quiet, auto) {
     if (data && !data.sheets) { err = data.error || 'bad'; data = null; }
   } catch (e) { console.warn('Apps Script 讀取失敗', e); err = 'net'; }
   if (data) {
+    state.syncedAt = Date.now(); // 這支手機最後一次成功跟伺服器同步的時間（左上角顯示）
     setData(data, { auto });
     if (force && !quiet) toast('已重新載入');
   } else if (!state.data) {
@@ -468,7 +469,9 @@ async function flush() {
     setSaveState('✓ 已儲存');
     delete j.ok; delete j.results; delete j.conflicts;
     state.data = j;
+    state.syncedAt = Date.now();
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(j)); } catch {}
+    renderHeader();
     if (reload || conflicts.length || errs.length) safeRender();
   } catch (e) {
     setSaveState('⚠ 儲存失敗');
@@ -2077,7 +2080,7 @@ function renderHeader() {
     sub.replaceChildren(h('span', { class: 'sub-row' }, range, count, helpBtn()));
   } else sub.replaceChildren(helpBtn());
   const st = document.getElementById('status');
-  const t = new Date(d.updated);
+  const t = new Date(state.syncedAt || d.updated);
   const when = isNaN(t) ? '' : `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
   st.textContent = `● 即時同步 ${when}`;
   st.className = 'status live';
