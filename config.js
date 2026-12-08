@@ -3,6 +3,12 @@ window.TRIP_CONFIG = {
   // 範本試算表的「建立副本」連結：https://docs.google.com/spreadsheets/d/<範本 ID>/copy
   TEMPLATE_COPY_URL: 'https://docs.google.com/spreadsheets/d/10skWOV1EtpOV-quebhMIMwnrgTXvdBTGd9nTiXMSAdE/copy',
 
+  // Cloudflare 版後端（worker/）的網址：網站上直接建立旅行，不用 Google 試算表。留空就只能用 Google 試算表
+  CF_API: '',
+
+  // Cloudflare Turnstile 人機驗證的 site key（選用；Worker 要設 TURNSTILE_SECRET）
+  TURNSTILE_SITEKEY: '',
+
   // 首頁「看範例」用的旅行代號（某一份已部署的試算表的部署 ID），留空就不顯示
   DEMO_TRIP: '',
 
@@ -13,20 +19,27 @@ window.TRIP_CONFIG = {
   SCENE: 'auto',
 };
 
-/* 每一趟旅行就是一份試算表的 Apps Script 網頁應用程式。
- * 網址帶 ?trip=<部署 ID>（或整個 …/exec 網址），沒帶就用這支手機上次開的那一趟。 */
+/* 每一趟旅行有自己的旅行代號，網址帶 ?trip=…，沒帶就用這支手機上次開的那一趟：
+ *   12 碼英數字           → Cloudflare 版（CF_API/api/t/<代號>）
+ *   20 碼以上（AKfy…）     → Google 試算表的 Apps Script 部署 ID
+ *   整個 …/exec 網址       → Google 試算表（Google Workspace 帳號會用到） */
 (function (C) {
   var LAST = 'tk-last-trip';
   var raw = '';
   try { raw = new URLSearchParams(location.search).get('trip') || ''; } catch (e) {}
   raw = raw.trim();
   var fromUrl = !!raw;
-  if (!raw) try { raw = localStorage.getItem(LAST) || ''; } catch (e) {}
+  // ?new：打開首頁（建立新旅行），不要自動進上次那一趟
+  var wantNew = false;
+  try { wantNew = new URLSearchParams(location.search).has('new'); } catch (e) {}
+  if (!raw && !wantNew) try { raw = localStorage.getItem(LAST) || ''; } catch (e) {}
   var api = '', id = '';
   // 完整網址：只接受 script.google.com 的 /exec（含 Google Workspace 的 /a/macros/網域/）
   var m = /^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]{20,})\/exec\/?$/.exec(raw);
-  if (m) { api = raw.replace(/\/$/, ''); id = m[1]; }
-  else if (/^[\w-]{20,}$/.test(raw)) { id = raw; api = 'https://script.google.com/macros/s/' + id + '/exec'; }
+  var backend = '';
+  if (m) { api = raw.replace(/\/$/, ''); id = m[1]; backend = 'gas'; }
+  else if (/^[\w-]{20,}$/.test(raw)) { id = raw; api = 'https://script.google.com/macros/s/' + id + '/exec'; backend = 'gas'; }
+  else if (/^[A-Za-z0-9]{12}$/.test(raw) && C.CF_API) { id = raw; api = C.CF_API.replace(/\/$/, '') + '/api/t/' + id; backend = 'cf'; }
   if (api) {
     try { localStorage.setItem(LAST, raw); } catch (e) {}
     // 網址列一律帶著旅行代號，直接複製網址列分享給朋友也能用
@@ -38,7 +51,8 @@ window.TRIP_CONFIG = {
   }
   C.TRIP_ID = id;
   C.TRIP_PARAM = api ? raw : '';
-  C.APPS_SCRIPT_URL = api;
+  C.APPS_SCRIPT_URL = api; // 兩種後端的讀寫格式一樣，沿用這個名字
+  C.BACKEND = backend;
   // 每一趟旅行的手機暫存（快取、密碼、行李打勾…）分開放
   C.NS = 'tk:' + (id ? id.slice(-16) : 'none') + ':';
   C.forgetTrip = function () { try { localStorage.removeItem(LAST); } catch (e) {} };

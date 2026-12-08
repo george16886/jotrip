@@ -1,0 +1,241 @@
+// TripKit API（Cloudflare Worker + D1）：不用 Google 試算表的旅行。
+// 回應格式跟 Apps Script 版（apps-script/WebApi.gs）一樣，網頁兩種都能讀。
+//
+//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, password, turnstile?} → {ok, id}
+//  GET  /api/t/:id             讀取 {title, updated, source, kit, sheets}
+//  GET  /api/t/:id?geocode=[…] 地名 → 座標（OpenStreetMap Nominatim，結果存在 D1）
+//  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
+//                              刪除整趟旅行 {token, action:'delete'}
+import { buildTrip, SHEETS } from './template.js';
+import { applyOp } from './ops.js';
+
+const KIT_VERSION = 1;
+const MAX_DATA = 900 * 1024;
+const CREATE_PER_IP_PER_DAY = 20;
+const CREATE_PER_DAY = 1000;
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '86400',
+};
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS },
+});
+const fail = (error, status = 400, extra = {}) => json({ ok: false, error, ...extra }, status);
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    const url = new URL(req.url);
+    try {
+      if (url.pathname === '/api/trips' && req.method === 'POST') return await createTrip(req, env);
+      const m = /^\/api\/t\/([A-Za-z0-9]{12})$/.exec(url.pathname);
+      if (m && req.method === 'GET') {
+        if (url.searchParams.has('geocode')) return await geocodeRoute(env, m[1], url.searchParams.get('geocode'));
+        return await readTrip(env, m[1]);
+      }
+      if (m && req.method === 'POST') return await editTrip(req, env, m[1]);
+      if (url.pathname === '/' || url.pathname === '/api') return json({ ok: true, name: 'TripKit API', kit: KIT_VERSION });
+      return fail('找不到', 404);
+    } catch (e) {
+      console.error(e);
+      return fail('伺服器錯誤：' + (e.message || e), 500);
+    }
+  },
+};
+
+/* ---------- 共用 ---------- */
+
+function newId() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const b = crypto.getRandomValues(new Uint8Array(12));
+  return [...b].map((x) => abc[x % abc.length]).join('');
+}
+
+async function sha256(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+const hashPassword = (salt, pw) => sha256(salt + '\u0000' + String(pw).trim());
+
+function sameString(a, b) {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
+
+async function readBody(req) {
+  const text = await req.text();
+  if (text.length > 200 * 1024) throw new Error('請求太大');
+  try { return JSON.parse(text); } catch { throw new Error('無法解析請求內容'); }
+}
+
+function payload(row, sheets) {
+  return { title: row.title, updated: new Date(row.updated).toISOString(), source: 'live', backend: 'cf', kit: KIT_VERSION, sheets };
+}
+
+/* ---------- 建立 ---------- */
+
+async function bump(env, key, limit) {
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await env.DB.prepare(
+    `INSERT INTO limits (k, day, n) VALUES (?1, ?2, 1)
+     ON CONFLICT(k) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
+     RETURNING n`).bind(key, day).first();
+  return r.n <= limit;
+}
+
+async function verifyTurnstile(env, token, ip) {
+  if (!env.TURNSTILE_SECRET) return true; // 沒設定就不檢查（本機開發）
+  if (!token) return false;
+  const form = new FormData();
+  form.append('secret', env.TURNSTILE_SECRET);
+  form.append('response', token);
+  if (ip) form.append('remoteip', ip);
+  const r = await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json();
+  return !!r.success;
+}
+
+async function createTrip(req, env) {
+  const d = await readBody(req);
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const title = String(d.title || '').trim().slice(0, 60);
+  const start = String(d.start || '').trim();
+  const days = parseInt(d.days, 10);
+  const region = String(d.region || '').trim().slice(0, 80);
+  const people = (Array.isArray(d.people) ? d.people : String(d.people || '').split(/[,，、;；\s]+/))
+    .map((x) => String(x).trim().slice(0, 20)).filter(Boolean);
+  const password = String(d.password || '').trim();
+  if (!title) return fail('請填旅行名稱');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || isNaN(new Date(start + 'T00:00:00Z'))) return fail('出發日格式不對');
+  if (!(days >= 1 && days <= 60)) return fail('天數要在 1～60 之間');
+  if (!region) return fail('請填要去哪裡');
+  if (people.length < 1 || people.length > 8) return fail('成員要有 1～8 個人');
+  if (new Set(people).size !== people.length) return fail('成員名字不能重複');
+  if (password.length < 4 || password.length > 40) return fail('編輯密碼要 4～40 個字');
+  if (!(await verifyTurnstile(env, d.turnstile, ip))) return fail('人機驗證沒有通過，請重新整理再試一次', 403);
+  if (!(await bump(env, 'ip:' + ip, CREATE_PER_IP_PER_DAY)) || !(await bump(env, 'all', CREATE_PER_DAY))) {
+    return fail('今天建立的旅行太多了，請明天再試', 429);
+  }
+
+  // 用目的地判斷國家（範本的日常用語、之後查地址的語言）
+  let cc = '';
+  try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
+  const sheets = buildTrip({ title, start, days, people, region, sample: d.sample !== false, cc });
+  const id = newId();
+  const salt = newId();
+  const now = Date.now();
+  await env.DB.prepare(
+    'INSERT INTO trips (id, title, data, salt, pw, cc, version, created, updated) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
+  ).bind(id, title, JSON.stringify(sheets), salt, await hashPassword(salt, password), cc, now, now).run();
+  return json({ ok: true, id });
+}
+
+/* ---------- 讀取 ---------- */
+
+async function readTrip(env, id) {
+  const row = await env.DB.prepare('SELECT title, data, updated FROM trips WHERE id = ?').bind(id).first();
+  if (!row) return fail('找不到這趟旅行', 404);
+  return json(payload(row, JSON.parse(row.data)));
+}
+
+/* ---------- 修改 ---------- */
+
+async function editTrip(req, env, id) {
+  const body = await readBody(req);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first();
+    if (!row) return fail('找不到這趟旅行', 404);
+    // 密碼錯太多次：10 分鐘內最多 20 次
+    const now = Date.now();
+    const recentFails = now - (row.fail_ts || 0) < 10 * 60e3 ? row.fails || 0 : 0;
+    if (recentFails >= 20) return fail('密碼錯太多次，請 10 分鐘後再試', 429, { auth: false });
+    if (!sameString(await hashPassword(row.salt, body.token || ''), row.pw)) {
+      await env.DB.prepare('UPDATE trips SET fails = ?, fail_ts = ? WHERE id = ?').bind(recentFails + 1, now, id).run();
+      return fail('編輯密碼錯誤', 403, { auth: false });
+    }
+    if (body.action === 'delete') {
+      await env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(id).run();
+      return json({ ok: true, deleted: true });
+    }
+    const sheets = JSON.parse(row.data);
+    const results = [], conflicts = [];
+    (Array.isArray(body.ops) ? body.ops : []).slice(0, 200).forEach((op, i) => {
+      if (!SHEETS.includes(op?.sheet)) { results.push({ i, ok: false, error: '不允許修改這個分頁' }); return; }
+      let r;
+      try { r = applyOp(sheets, op); } catch (e) { r = { ok: false, error: e.message }; }
+      if (r.conflict) conflicts.push({ i, current: r.current });
+      results.push({ i, ...r });
+    });
+    const data = JSON.stringify(sheets);
+    if (data.length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
+    // 樂觀鎖：別人剛好同時存檔的話重來一次
+    const upd = await env.DB.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0 WHERE id = ? AND version = ?')
+      .bind(data, now, id, row.version).run();
+    if (!upd.meta.changes) continue;
+    return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts });
+  }
+  return fail('太多人同時在存檔，請再試一次', 409);
+}
+
+/* ---------- 地理編碼（OpenStreetMap Nominatim：每秒最多 1 次，結果存起來共用） ---------- */
+
+const LANG = { JP: 'ja', KR: 'ko', TW: 'zh-TW', HK: 'zh-HK', MO: 'zh-HK', CN: 'zh-CN', TH: 'th', VN: 'vi', ID: 'id', MY: 'ms',
+  FR: 'fr', DE: 'de', AT: 'de', CH: 'de', IT: 'it', ES: 'es', MX: 'es', PT: 'pt', BR: 'pt', NL: 'nl', CZ: 'cs', TR: 'tr', PL: 'pl' };
+const BIG_TO_SMALL = new Set(['JP', 'KR', 'CN', 'TW', 'HK', 'MO']);
+const PER_REQUEST = 6;
+
+async function geocodeRoute(env, id, raw) {
+  const row = await env.DB.prepare('SELECT cc FROM trips WHERE id = ?').bind(id).first();
+  if (!row) return fail('找不到這趟旅行', 404);
+  let qs;
+  try { qs = JSON.parse(raw); } catch { return fail('geocode 格式不對'); }
+  if (!Array.isArray(qs)) return fail('geocode 格式不對');
+  const geo = await geocode(env, qs.slice(0, 25), row.cc);
+  const more = qs.slice(0, 25).some((q) => String(q || '').trim() && !(String(q).trim() in geo));
+  return json({ geo, more });
+}
+
+/** 回傳 {q: {lat, lng, addr, cc} | null}；沒查到的（超過每次上限）不會出現在結果裡，網頁下次再問 */
+async function geocode(env, queries, tripCc) {
+  const lang = LANG[tripCc] || (tripCc ? 'en' : 'zh-TW');
+  const out = {};
+  const todo = [];
+  for (let q of queries) {
+    q = String(q || '').trim().slice(0, 200);
+    if (!q || q in out) continue;
+    const hit = await env.DB.prepare('SELECT json, ts FROM geo WHERE k = ?').bind(lang + '|' + q).first();
+    // 查不到的結果 7 天後再試
+    if (hit && (hit.json !== 'null' || Date.now() - hit.ts < 7 * 864e5)) out[q] = JSON.parse(hit.json);
+    else todo.push(q);
+  }
+  for (const [i, q] of todo.slice(0, PER_REQUEST).entries()) {
+    if (i) await new Promise((r) => setTimeout(r, 1100));
+    let res = null;
+    try {
+      const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language=' + encodeURIComponent(lang) + '&q=' + encodeURIComponent(q);
+      const r = await fetch(u, { headers: { 'User-Agent': 'TripKit/1.0 (travel planner)', 'Accept-Language': lang } });
+      if (r.ok) {
+        const [g] = await r.json();
+        if (g) {
+          const cc = String(g.address?.country_code || '').toUpperCase();
+          res = { lat: Number(g.lat), lng: Number(g.lon), addr: formatAddr(g, cc), cc };
+        }
+      }
+    } catch {}
+    out[q] = res;
+    await env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(lang + '|' + q, JSON.stringify(res), Date.now()).run();
+  }
+  return out;
+}
+
+/** Nominatim 的地址是「小 → 大」用逗號隔開；東亞習慣「大 → 小」連在一起寫 */
+function formatAddr(g, cc) {
+  const parts = String(g.display_name || '').split(/,\s*/).filter(Boolean);
+  const country = g.address?.country;
+  const body = parts.filter((p) => p !== country && !/^\d{3}-?\d{4}$|^\d{5,6}$/.test(p));
+  return BIG_TO_SMALL.has(cc) ? body.reverse().join(' ') : body.join(', ');
+}

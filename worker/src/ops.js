@@ -1,0 +1,145 @@
+// 在「試算表格子」上做跟 Apps Script 版 applyOp_ 一樣的修改（row / col 從 1 開始）
+//
+//  {op:'set', sheet, row, col, v, l?, old?, clearLink?}       修改一格；old 跟目前內容不同 → 衝突、不寫入
+//  {op:'append', sheet, col, startRow, v, l?}                從 startRow 往下找第一個空格寫入
+//  {op:'insert', sheet, startRow, endRow?, cols:{col:{v,l}}, checkCols?}
+//        在 startRow ~ endRow-1 找第一個 checkCols 都空的列；找不到就在 endRow 前插一列（沒有 endRow 就加在最後）
+//  {op:'deleteRow', sheet, row, col, old}                     刪整列（col/old 確認刪的是同一筆）
+//  {op:'addSection', sheet:'記帳', name}                      記帳新增分類
+//  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?}  整列搬到另一個範圍（記帳改分類）
+
+const MAX_ROWS = 2000;
+const MAX_COLS = 120;
+const MAX_TEXT = 5000;
+
+const cellV = (sh, r, c) => sh.rows[r - 1]?.[c - 1]?.v ?? '';
+const lastRow = (sh) => sh.rows.length;
+
+/** 數字照試算表的習慣存：去掉千分位、最多兩位小數 */
+function normalize(v) {
+  v = v === undefined || v === null ? '' : String(v);
+  if (v.length > MAX_TEXT) throw new Error('文字太長了');
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+(\.\d+)?$/.test(v.trim())) {
+    const n = Number(v.trim().replace(/,/g, ''));
+    if (Number.isFinite(n)) return String(Math.round(n * 100) / 100);
+  }
+  return v;
+}
+
+function safeLink(l) {
+  if (!l) return '';
+  l = String(l);
+  return /^https?:\/\//i.test(l) && l.length < 2000 ? l : '';
+}
+
+function write(sh, r, c, v, l) {
+  if (r < 1 || c < 1 || r > MAX_ROWS || c > MAX_COLS) throw new Error('超出範圍');
+  v = normalize(v);
+  while (sh.rows.length < r) sh.rows.push([]);
+  const row = sh.rows[r - 1] || (sh.rows[r - 1] = []);
+  while (row.length < c) row.push(null);
+  const link = safeLink(l);
+  row[c - 1] = v === '' ? null : link ? { v, l: link } : { v };
+  // 修剪尾巴的空格子、空列
+  while (row.length && row[row.length - 1] === null) row.pop();
+  while (sh.rows.length && !(sh.rows[sh.rows.length - 1] || []).length) sh.rows.pop();
+}
+
+function insertRowBefore(sh, r) {
+  // r 從 1 開始；下面的列、合併範圍都往下移一列
+  while (sh.rows.length < r - 1) sh.rows.push([]);
+  sh.rows.splice(r - 1, 0, []);
+  sh.merges = (sh.merges || []).map(([r0, c0, r1, c1]) => (r0 >= r - 1 ? [r0 + 1, c0, r1 + 1, c1] : r1 >= r - 1 ? [r0, c0, r1 + 1, c1] : [r0, c0, r1, c1]));
+}
+
+function deleteRow(sh, r) {
+  const i = r - 1;
+  sh.rows.splice(i, 1);
+  sh.merges = (sh.merges || []).flatMap(([r0, c0, r1, c1]) => {
+    if (r0 === i && r1 === i) return [];
+    if (r0 > i) return [[r0 - 1, c0, r1 - 1, c1]];
+    if (r1 >= i) return [[r0, c0, r1 - 1, c1]];
+    return [[r0, c0, r1, c1]];
+  });
+  while (sh.rows.length && !(sh.rows[sh.rows.length - 1] || []).length) sh.rows.pop();
+}
+
+function findTargetRow(sh, startRow, endRow, checkCols) {
+  const end = endRow || lastRow(sh) + 1;
+  for (let r = Math.max(1, startRow); r < end; r++) {
+    if (checkCols.every((c) => cellV(sh, r, c) === '')) return { row: r, inserted: false };
+  }
+  if (endRow) { insertRowBefore(sh, endRow); return { row: endRow, inserted: true }; }
+  return { row: lastRow(sh) + 1, inserted: false };
+}
+
+/** 記帳：「item」那一列的下一列開始是分類和明細 */
+function expenseFirstRow(sh) {
+  const i = sh.rows.findIndex((row) => String(row?.[1]?.v || '').toLowerCase() === 'item');
+  return Math.max(2, i + 2);
+}
+
+export function applyOp(sheets, op) {
+  const sh = sheets[op.sheet];
+  if (!sh) return { ok: false, error: '找不到分頁 ' + op.sheet };
+  sh.merges = sh.merges || [];
+  const row = Number(op.row), col = Number(op.col);
+
+  if (op.op === 'set') {
+    if (op.old !== undefined && op.old !== null) {
+      const cur = cellV(sh, row, col);
+      if (cur !== op.old) return { ok: false, conflict: true, current: cur };
+    }
+    write(sh, row, col, op.v, op.clearLink ? '' : op.l);
+    return { ok: true };
+  }
+  if (op.op === 'append') {
+    let r = Math.max(Number(op.startRow) || 1, 1);
+    while (cellV(sh, r, col) !== '') r++;
+    write(sh, r, col, op.v, op.l);
+    return { ok: true, row: r };
+  }
+  if (op.op === 'insert') {
+    const cols = Object.keys(op.cols || {}).map(Number);
+    if (!cols.length) return { ok: false, error: '沒有要寫入的內容' };
+    const check = op.checkCols?.length ? op.checkCols.map(Number) : cols;
+    const t = findTargetRow(sh, Number(op.startRow) || 1, op.endRow ? Number(op.endRow) : 0, check);
+    cols.forEach((c) => write(sh, t.row, c, op.cols[c]?.v, op.cols[c]?.l));
+    return { ok: true, row: t.row };
+  }
+  if (op.op === 'addSection') {
+    const name = String(op.name || '').trim();
+    if (!name) return { ok: false, error: '分類名稱是空的' };
+    const first = expenseFirstRow(sh);
+    let clearAt = 0;
+    for (let r = first; r <= lastRow(sh); r++) {
+      const a = cellV(sh, r, 1).trim(), b = cellV(sh, r, 2);
+      if (a === name && b === '') return { ok: false, error: '已經有「' + name + '」這個分類' };
+      if (!clearAt && b.trim() === 'Clear') clearAt = r;
+    }
+    let at;
+    if (clearAt) { insertRowBefore(sh, clearAt); insertRowBefore(sh, clearAt); at = clearAt + 1; }
+    else at = Math.max(lastRow(sh) + 2, first);
+    write(sh, at, 1, name);
+    return { ok: true, row: at };
+  }
+  if (op.op === 'moveRow') {
+    let src = row;
+    const cur = cellV(sh, src, col);
+    if (cur !== op.old) return { ok: false, conflict: true, current: cur };
+    const t = findTargetRow(sh, Number(op.startRow) || 1, op.endRow ? Number(op.endRow) : 0, (op.checkCols || [col]).map(Number));
+    if (t.inserted && t.row <= src) src++;
+    const copy = JSON.parse(JSON.stringify(sh.rows[src - 1] || []));
+    while (sh.rows.length < t.row) sh.rows.push([]);
+    sh.rows[t.row - 1] = copy;
+    deleteRow(sh, src);
+    return { ok: true, row: t.row > src ? t.row - 1 : t.row };
+  }
+  if (op.op === 'deleteRow') {
+    const cur = cellV(sh, row, col);
+    if (cur !== op.old) return { ok: false, conflict: true, current: cur };
+    deleteRow(sh, row);
+    return { ok: true };
+  }
+  return { ok: false, error: '未知的操作 ' + op.op };
+}

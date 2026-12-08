@@ -1,0 +1,10 @@
+name = "tripkit-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tripkit"
+database_id = "00000000-0000-0000-0000-000000000000" # 部署前用 wrangler d1 create tripkit 拿到的 ID 換掉
+
+# 人機驗證（選用）：wrangler secret put TURNSTILE_SECRET

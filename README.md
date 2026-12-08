@@ -1,6 +1,16 @@
 # 🧳 TripKit 旅行網頁
 
-一份 Google 試算表 = 一個全團共用的旅行 App：記帳分攤、每日行程、地圖、天氣、美食景點、行李清單、「給司機看」。
+全團共用的旅行 App：記帳分攤、每日行程、地圖、天氣、美食景點、行李清單、「給司機看」。
+
+兩種存資料的方式，共用同一個網站：
+
+| | Cloudflare 版（預設） | Google 試算表版 |
+| --- | --- | --- |
+| 建立 | 網站首頁填表，30 秒 | 複製範本試算表 → 選單 → 部署一次，約 3 分鐘 |
+| 需要 | 什麼都不用 | Google 帳號 |
+| 資料在 | 網站擁有者的 Cloudflare D1 | 使用者自己的雲端硬碟 |
+| 旅行代號 `?trip=` | 12 碼英數字 | Apps Script 部署 ID（20 碼以上）或 `/exec` 網址 |
+| 後端程式 | `worker/` | `apps-script/` |
 
 **一般使用者不用碰這個 repo**：複製範本試算表 → 選單「🧳 旅行網頁 → 🚀 建立旅行網頁」→ 填表，就會拿到分享網址。詳細步驟在網站的 `help.html#own`。
 
@@ -38,6 +48,27 @@
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
 | `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含發布引導）、分享網址、更改密碼 |
 | `apps-script/appsscript.json` | Apps Script 設定：時區、網頁應用程式預設以我執行、所有人可存取 |
+
+## Cloudflare 版後端（`worker/`）
+
+- Worker + D1。API 回應格式和 Apps Script 版一樣（`sheets` 是試算表格子），網頁不用分兩套。
+- 寫入操作（set / append / insert / deleteRow / addSection / moveRow）在 `worker/src/ops.js`，行為照 `WebApi.gs` 的 `applyOp_`。
+- 新旅行的範本在 `worker/src/template.js`（和 `setupTemplate` 同樣版面）。
+- 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。
+- 地理編碼用 OpenStreetMap Nominatim（每秒 1 次、每個請求最多查 6 個，結果存 D1 共用）。
+- 防濫用：每個 IP 每天最多建 20 趟、全站每天 1000 趟；可以再開 Cloudflare Turnstile（`TURNSTILE_SITEKEY` + `TURNSTILE_SECRET`）。
+
+部署：
+
+```sh
+cd worker
+npx wrangler login
+npx wrangler d1 create tripkit            # 把印出來的 database_id 填進 wrangler.toml
+npx wrangler d1 execute tripkit --remote --file schema.sql
+npx wrangler deploy                      # 把印出來的 https://tripkit-api.….workers.dev 填進 config.js 的 CF_API
+```
+
+本機開發：`npx wrangler d1 execute tripkit --local --file schema.sql`，再 `npx wrangler dev`。
 
 ## 網站擁有者：第一次架設
 

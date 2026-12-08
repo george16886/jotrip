@@ -550,3 +550,22 @@ body.landing main { padding-bottom: 40px; }
 .switch-trip { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin: 0 0 12px; }
 body.landing .hero-actions, body.landing .status { display: none; }
 body.no-data .tabs, body.no-data #editBtn { display: none; }
+
+/* ---------- Cloudflare 版：首頁建立旅行表單、歡迎卡片 ---------- */
+.cf-form { display: flex; flex-direction: column; gap: 10px; }
+.cf-field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: var(--navy); font-size: 0.92rem; }
+.cf-field small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.cf-row { display: flex; gap: 10px; }
+.cf-row .cf-field { flex: 1; min-width: 0; }
+.cf-check { font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.cf-form .land-go { border: 0; font: inherit; font-weight: 700; cursor: pointer; width: 100%; }
+.cf-form .land-go:disabled { opacity: 0.6; }
+.land-go.ghost { background: var(--ice); color: var(--navy); box-shadow: none; }
+.land-google summary { font-weight: 700; color: var(--navy); cursor: pointer; display: flex; align-items: center; gap: 6px; list-style: none; }
+.land-google summary::-webkit-details-marker { display: none; }
+.land-google summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
+.land-google[open] summary { margin-bottom: 10px; }
+.land-google[open] summary::after { content: '▴'; }
+.new-trip { border: 2px solid #f6c453; background: #fffaf0; }
+.new-trip p { margin: 0 0 8px; }
+.link.danger { color: #c0392b; }

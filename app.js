@@ -674,10 +674,12 @@ async function geocodeFetch(queries) {
   const j = await res.json();
   if (!j.geo) { state.geoOutdated = true; return; }
   for (const q of need) {
+    if (!(q in j.geo)) continue; // 這次沒查（後端每次有上限），下面再問
     geoCache[q] = j.geo[q] || null;
     if (!j.geo[q]) geoCache['miss:' + q] = Date.now();
   }
   try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch {}
+  if (j.more) { await geocodeFetch(need.filter((q) => geoCache[q] === undefined)); safeRender(); }
 }
 
 let leafletP = null;
@@ -1580,7 +1582,7 @@ function splitPicker(names, parts, onChange) {
   return wrap;
 }
 
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const todayIso = (d = new Date()) => { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function addExpenseForm(M, secs) {
   const { names } = M;
@@ -1800,7 +1802,9 @@ function renderNotes() {
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
       h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
-      h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行')),
+      h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行'),
+      h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
+      CFG.BACKEND === 'cf' ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
   ];
 }
 
@@ -1861,7 +1865,7 @@ function render() {
   const fn = views[state.view] || renderMoney;
   const y = window.scrollY;
   state.afterRender = [];
-  document.getElementById('app').replaceChildren(...[fn(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
+  document.getElementById('app').replaceChildren(...[newTripCard(), fn(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
 }
@@ -1892,6 +1896,90 @@ function parseTripInput(v) {
 }
 const openTrip = (t) => { location.href = './?trip=' + encodeURIComponent(t); };
 
+/** 剛建好的旅行：最上面顯示分享卡片，直到按關閉 */
+function newTripCard() {
+  let flag = '';
+  try { flag = sessionStorage.getItem('tk-new'); } catch {}
+  if (!flag || flag !== CFG.TRIP_ID) return null;
+  const close = () => { try { sessionStorage.removeItem('tk-new'); } catch {} render(); };
+  return h('section', { class: 'card new-trip' },
+    h('h2', null, '🎉 旅行建好了！'),
+    h('p', null, '把網址傳到 LINE 群組，大家就能一起看行程、記帳。編輯密碼記得私下告訴朋友。'),
+    h('p', { class: 'muted' }, '範例資料寫著「（範例）」，按右上角 ✏️ 就能改掉或刪掉。'),
+    h('div', { class: 'land-row' },
+      h('button', { class: 'btn primary-btn', onclick: shareTripLink }, '🔗 分享網址'),
+      h('button', { class: 'btn', onclick: close }, '知道了')));
+}
+
+function downloadBackup() {
+  if (!state.data) return;
+  const blob = new Blob([JSON.stringify(state.data, null, 1)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `${(state.data.title || 'trip').replace(/[\\/:*?"<>|]/g, '')}-${todayIso()}.json` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+async function deleteTrip() {
+  if (!confirm('確定要刪除整趟旅行嗎？行程、記帳全部會不見，所有人都打不開，而且救不回來。\n\n（建議先按「下載備份」）')) return;
+  const pw = prompt('請輸入編輯密碼確認刪除：');
+  if (!pw) return;
+  try {
+    const j = await (await fetch(CFG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: pw, action: 'delete' }) })).json();
+    if (!j.deleted) return toast(j.error || '刪除失敗');
+    Object.keys(localStorage).filter((k) => k.startsWith(NS)).forEach((k) => localStorage.removeItem(k));
+    CFG.forgetTrip?.();
+    alert('已刪除這趟旅行。');
+    location.href = './';
+  } catch (e) { toast('刪除失敗：' + e.message); }
+}
+
+/** 首頁的「建立旅行」表單（Cloudflare 版） */
+function createTripForm() {
+  const start = new Date(); start.setDate(start.getDate() + 30);
+  const f = (name, label, attrs = {}, hint) => h('label', { class: 'cf-field' }, h('span', null, label, hint ? h('small', null, hint) : null),
+    h(attrs.tag || 'input', { class: 'in', name, ...attrs, tag: undefined }));
+  const form = h('form', { class: 'cf-form' },
+    f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '例如：🌸2027 京都賞櫻' }),
+    h('div', { class: 'cf-row' },
+      f('start', '出發日', { type: 'date', required: true, value: todayIso(start) }),
+      f('days', '共幾天', { type: 'number', min: 1, max: 60, required: true, value: 5, inputmode: 'numeric' })),
+    f('region', '要去哪裡', { required: true, maxlength: 80, placeholder: '例如：京都市、首爾、曼谷' }, '城市名稱，查天氣、地圖、匯率用'),
+    f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
+    f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
+    h('label', { class: 'cf-check' }, h('input', { type: 'checkbox', name: 'sample', checked: true }), ' 放一些範例資料（看懂格式後可以刪掉）'),
+    CFG.TURNSTILE_SITEKEY ? h('div', { class: 'cf-turnstile' }) : null,
+    h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
+  const ts = form.querySelector?.('.cf-turnstile');
+  if (ts) {
+    window.tkTurnstileReady = () => window.turnstile.render(ts, { sitekey: CFG.TURNSTILE_SITEKEY, callback: (t) => (form.dataset.ts = t) });
+    document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=tkTurnstileReady', async: true }));
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button[type=submit]');
+    const v = (n) => form.elements[n].value.trim();
+    if (CFG.TURNSTILE_SITEKEY && !form.dataset.ts) return toast('請先完成人機驗證');
+    btn.disabled = true; btn.textContent = '建立中…';
+    try {
+      const body = { title: v('title'), start: v('start'), days: v('days'), region: v('region'), people: v('people'),
+        password: v('password'), sample: form.elements.sample.checked, turnstile: form.dataset.ts || '' };
+      const j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/trips', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json();
+      if (!j.ok) throw new Error(j.error || '建立失敗');
+      // 建立的人不用再輸入一次密碼
+      try {
+        localStorage.setItem('tk:' + j.id.slice(-16) + ':edit-token', body.password);
+        sessionStorage.setItem('tk-new', j.id);
+      } catch {}
+      location.href = './?trip=' + j.id;
+    } catch (err) {
+      toast(err.message || '建立失敗，請再試一次', 4000);
+      btn.disabled = false; btn.textContent = '🚀 建立我的旅行';
+      if (window.turnstile && ts) { window.turnstile.reset(ts); delete form.dataset.ts; }
+    }
+  });
+  return form;
+}
+
 function showLanding() {
   document.body.classList.add('landing');
   document.getElementById('tabs').hidden = true;
@@ -1899,27 +1987,32 @@ function showLanding() {
   document.getElementById('title').replaceChildren('TripKit 旅行網頁', ico('suitcase'));
   document.title = 'TripKit 旅行網頁';
   document.getElementById('subtitle').replaceChildren(h('span', { class: 'sub-row' },
-    h('span', { class: 'badge' }, '一份 Google 試算表 = 一個全團共用的旅行 App')));
+    h('span', { class: 'badge' }, '全團共用的旅行 App，30 秒建好')));
   const input = h('input', { class: 'in', placeholder: '貼上朋友給的旅行網址', 'aria-label': '旅行網址' });
   const go = () => { const t = parseTripInput(input.value); t ? openTrip(t) : toast('這不像旅行網址，請貼朋友給你的完整網址'); };
   input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   const copy = CFG.TEMPLATE_COPY_URL;
+  const googleSteps = [
+    h('p', null, '資料存在你自己的 Google 雲端硬碟，也可以直接用試算表編輯。大約 3 分鐘。'),
+    h('ol', { class: 'land-steps' },
+      h('li', null, h('b', null, '複製範本試算表'), '（按下面的按鈕，選「建立副本」）'),
+      h('li', null, '試算表上方選單 ', h('b', null, '🧳 旅行網頁 → 🚀 建立旅行網頁'), '，填旅行名稱、日期、城市、成員'),
+      h('li', null, '照畫面到 Apps Script 按一次「部署」，把網址貼回來'),
+      h('li', null, '拿到分享網址，傳到 LINE 群組 🎉')),
+    copy ? h('a', { class: 'land-go ghost', href: copy, target: '_blank', rel: 'noopener' }, '📄 複製範本試算表') : null,
+    h('a', { class: 'help-link', href: 'help.html#own' }, ico('chat'), '看圖文詳細步驟 →')];
   document.getElementById('app').replaceChildren(...[
+    CFG.CF_API ? h('section', { class: 'card landing-card' },
+      h('h2', null, ico('map'), '建立新旅行'),
+      h('p', { class: 'muted' }, '不用註冊、不用 Google 帳號。建好就拿到分享網址。'),
+      createTripForm()) : null,
     h('section', { class: 'card landing-card' },
       h('h2', null, ico('plane'), '有朋友給的旅行網址？'),
       h('p', { class: 'muted' }, '直接點朋友傳給你的連結就好。手機會記住，下次打開網站會直接進去。'),
       h('div', { class: 'land-row' }, input, h('button', { class: 'btn primary-btn', onclick: go }, '打開'))),
-    h('section', { class: 'card landing-card' },
-      h('h2', null, ico('map'), '幫自己的旅行做一個'),
-      h('p', null, '只要一個 Google 帳號，大約 3 分鐘，不用寫程式。'),
-      h('ol', { class: 'land-steps' },
-        h('li', null, h('b', null, '複製範本試算表'), '（按下面的按鈕，選「建立副本」）'),
-        h('li', null, '試算表上方選單 ', h('b', null, '🧳 旅行網頁 → 🚀 建立旅行網頁'), '，填旅行名稱、日期、城市、成員'),
-        h('li', null, '照畫面到 Apps Script 按一次「部署」，把網址貼回來'),
-        h('li', null, '拿到分享網址，傳到 LINE 群組 🎉')),
-      copy ? h('a', { class: 'land-go', href: copy, target: '_blank', rel: 'noopener' }, '📄 複製範本試算表')
-        : h('p', { class: 'muted' }, '（網站擁有者還沒設定範本連結）'),
-      h('a', { class: 'help-link', href: 'help.html#own' }, ico('chat'), '看圖文詳細步驟 →')),
+    CFG.CF_API
+      ? h('details', { class: 'card landing-card land-google' }, h('summary', null, ico('memo'), '想用自己的 Google 試算表？'), ...googleSteps)
+      : h('section', { class: 'card landing-card' }, h('h2', null, ico('map'), '幫自己的旅行做一個'), ...googleSteps),
     CFG.DEMO_TRIP ? h('a', { class: 'land-demo', href: './?trip=' + encodeURIComponent(CFG.DEMO_TRIP) }, '👀 先看範例旅行') : null,
     h('section', { class: 'card landing-card' },
       h('h2', null, ico('memo'), '能做什麼'),
@@ -1929,7 +2022,7 @@ function showLanding() {
         h('li', null, '🍙 美食景點清單，一鍵排進行程或導航'),
         h('li', null, '🚕 給司機看：當地語言大字地址'),
         h('li', null, '🧳 行李清單，每個人勾自己的'),
-        h('li', null, '✏️ 全團一起改，直接存回 Google 試算表')))].filter(Boolean));
+        h('li', null, '✏️ 全團一起改，即時同步')))].filter(Boolean));
   window.applyScene?.(null);
 }
 

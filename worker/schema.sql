@@ -1,0 +1,24 @@
+-- TripKit D1 資料表
+CREATE TABLE IF NOT EXISTS trips (
+  id TEXT PRIMARY KEY,          -- 12 碼旅行代號（網址 ?trip=）
+  title TEXT NOT NULL,
+  data TEXT NOT NULL,           -- 7 個分頁的格子 JSON
+  salt TEXT NOT NULL,
+  pw TEXT NOT NULL,             -- SHA-256(salt + 編輯密碼)
+  cc TEXT NOT NULL DEFAULT '',  -- 目的地國家（查地址用的語言）
+  version INTEGER NOT NULL DEFAULT 1,
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL,
+  fails INTEGER NOT NULL DEFAULT 0,
+  fail_ts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS geo (
+  k TEXT PRIMARY KEY,           -- 語言|地名
+  json TEXT NOT NULL,
+  ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS limits (
+  k TEXT PRIMARY KEY,           -- ip:… 或 all
+  day TEXT NOT NULL,
+  n INTEGER NOT NULL
+);
