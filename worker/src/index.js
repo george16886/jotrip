@@ -258,7 +258,20 @@ async function geocode(env, queries, tripCc) {
     try {
       const u = `${env.GOOGLE_GEO_URL}?key=${encodeURIComponent(env.GOOGLE_GEO_KEY)}&lang=${encodeURIComponent(lang)}&cc=${tripCc}&q=${encodeURIComponent(JSON.stringify(batch))}`;
       const j = await (await fetch(u, { signal: AbortSignal.timeout(25000) })).json();
-      if (j?.ok) for (const q of batch) if (j.geo?.[q]) { out[q] = j.geo[q]; await save(q, j.geo[q]); }
+      if (j?.ok) {
+        let refined = 0;
+        for (const q of batch) {
+          let g = j.geo?.[q];
+          if (!g) continue;
+          // Google 只給到城市／鄉鎮（店名常這樣）：在附近幾公里內用 OpenStreetMap 找這家店，找到就用它
+          if (!precise(g) && !/^https?:\/\//i.test(q) && refined < 3) {
+            if (refined++) await new Promise((r) => setTimeout(r, 1100));
+            const near = await nominatimSearch(q, lang, tripCc, g).catch(() => null);
+            if (near && precise(near)) g = near;
+          }
+          out[q] = g; await save(q, g);
+        }
+      }
     } catch (e) { console.warn('Google 地點查詢失敗', e?.message); }
     todo = todo.filter((q) => !(q in out));
   }
@@ -276,8 +289,13 @@ async function geocode(env, queries, tripCc) {
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const UA = { 'User-Agent': 'TripKit/1.0 (travel planner)' };
 
-async function nominatimSearch(q, lang, onlyCc = '') {
-  const only = onlyCc ? `&countrycodes=${onlyCc.toLowerCase()}` : ''; // 限定在旅行的國家，免得跑到別的國家去
+/** 地址有沒有到路名、門牌這一級（沒有的話大概只到城市、鄉鎮） */
+const precise = (g) => /[路街道號号巷弄段丁目番町通]|\d{2,}/.test(String(g?.addr || '').replace(/^\d{3,6}/, '').replace(/^〒?\d{3}-\d{4}/, ''));
+
+async function nominatimSearch(q, lang, onlyCc = '', near = null) {
+  let only = onlyCc ? `&countrycodes=${onlyCc.toLowerCase()}` : ''; // 限定在旅行的國家，免得跑到別的國家去
+  // near：只在這個點附近（約 ±8 公里）找
+  if (near) only += `&bounded=1&viewbox=${near.lng - 0.08},${near.lat + 0.08},${near.lng + 0.08},${near.lat - 0.08}`;
   const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=1&addressdetails=1&accept-language=${encodeURIComponent(lang)}${only}&q=${encodeURIComponent(q)}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) return null;
   const [g] = await r.json();
