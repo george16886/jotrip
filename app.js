@@ -1805,6 +1805,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行'),
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
       CFG.BACKEND === 'cf' ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
+    expiryNote(),
   ];
 }
 
@@ -1865,7 +1866,7 @@ function render() {
   const fn = views[state.view] || renderMoney;
   const y = window.scrollY;
   state.afterRender = [];
-  document.getElementById('app').replaceChildren(...[newTripCard(), fn(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
+  document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
 }
@@ -1911,6 +1912,37 @@ function newTripCard() {
       h('button', { class: 'btn', onclick: close }, '知道了')));
 }
 
+/* ---------- Cloudflare 版：旅程結束後自動刪除的提醒 ---------- */
+
+const ymd = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, m - 1, d); };
+function expiryInfo() {
+  const x = state.data;
+  if (CFG.BACKEND !== 'cf' || !x?.expires) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const del = ymd(x.expires);
+  return { del, left: Math.round((del - today) / 864e5), ended: today > ymd(x.end), keep: x.keepDays || 30 };
+}
+/** 備註頁最下面：一直顯示會在哪天刪除 */
+function expiryNote() {
+  const e = expiryInfo();
+  if (!e) return null;
+  return h('p', { class: 'expiry-note muted' }, `🗓️ 這趟旅行會在 ${e.del.getFullYear()}/${md(e.del)} 自動刪除（旅程最後一天過後 ${e.keep} 天）。改行程表的日期，刪除日也會跟著延後。`);
+}
+/** 旅程結束後：每一頁最上面提醒下載備份 */
+function expiryCard() {
+  const e = expiryInfo();
+  if (!e || !e.ended) return null;
+  let hidden = '';
+  try { hidden = sessionStorage.getItem(NS + 'expiry-hide'); } catch {}
+  if (hidden) return null;
+  return h('section', { class: 'card new-trip expiry' },
+    h('h2', null, '👋 旅程結束了'),
+    h('p', null, e.left > 0 ? `這趟旅行會在 ${md(e.del)} 自動刪除（還有 ${e.left} 天）。想留著記帳和行程，記得先下載備份。` : '這趟旅行今天會被自動刪除，想留著請馬上下載備份。'),
+    h('div', { class: 'land-row' },
+      h('button', { class: 'btn primary-btn', onclick: downloadBackup }, '⬇️ 下載備份'),
+      h('button', { class: 'btn', onclick: () => { try { sessionStorage.setItem(NS + 'expiry-hide', '1'); } catch {} render(); } }, '知道了')));
+}
+
 function downloadBackup() {
   if (!state.data) return;
   const blob = new Blob([JSON.stringify(state.data, null, 1)], { type: 'application/json' });
@@ -1948,6 +1980,7 @@ function createTripForm() {
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
     h('label', { class: 'cf-check' }, h('input', { type: 'checkbox', name: 'sample', checked: true }), ' 放一些範例資料（看懂格式後可以刪掉）'),
+    h('p', { class: 'cf-note muted' }, '🗓️ 旅程結束 30 天後會自動刪除，之前可以隨時下載備份。'),
     CFG.TURNSTILE_SITEKEY ? h('div', { class: 'ts-box' }) : null,
     h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
   // 天數：出發日和回程日自動算（含頭尾）
@@ -2053,7 +2086,9 @@ function loadError(err) {
   const msg = {
     net: ['連不上網路', '請確認手機有網路，再按右上角 ⟳ 重新整理。'],
     notpublic: ['這趟旅行還沒開放', '試算表的主人需要在 Apps Script「部署」時把「誰可以存取」設成「所有人」。如果剛剛才部署，請等一分鐘再試。'],
-  }[err] || ['找不到這趟旅行', '網址可能少複製了一段，或是試算表已經刪除／重新部署。請跟揪團的人再要一次網址。'];
+  }[err] || ['找不到這趟旅行', CFG.BACKEND === 'cf'
+    ? '網址可能少複製了一段，或是這趟旅行已經被刪除（旅程結束 30 天後會自動刪除）。請跟揪團的人確認網址。'
+    : '網址可能少複製了一段，或是試算表已經刪除／重新部署。請跟揪團的人再要一次網址。'];
   document.body.classList.add('no-data');
   return h('section', { class: 'card landing-card' },
     h('h2', null, '😢 ', msg[0]),

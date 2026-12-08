@@ -10,8 +10,10 @@ CREATE TABLE IF NOT EXISTS trips (
   created INTEGER NOT NULL,
   updated INTEGER NOT NULL,
   fails INTEGER NOT NULL DEFAULT 0,
-  fail_ts INTEGER NOT NULL DEFAULT 0
+  fail_ts INTEGER NOT NULL DEFAULT 0,
+  end_date TEXT NOT NULL DEFAULT ''   -- 行程最後一天（yyyy-mm-dd），過後 30 天自動刪除
 );
+CREATE INDEX IF NOT EXISTS trips_end ON trips (end_date);
 CREATE TABLE IF NOT EXISTS geo (
   k TEXT PRIMARY KEY,           -- 語言|地名
   json TEXT NOT NULL,

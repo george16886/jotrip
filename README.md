@@ -56,6 +56,7 @@
 - 新旅行的範本在 `worker/src/template.js`（和 `setupTemplate` 同樣版面）。
 - 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。
 - 地理編碼用 OpenStreetMap Nominatim（每秒 1 次、每個請求最多查 6 個，結果存 D1 共用）。
+- 自動刪除：每次存檔記下行程表最後一天（`end_date`，沒有日期就用最後修改日），每天台灣時間 03:00 的排程刪掉過了 30 天的旅行，也清掉半年沒用到的地點快取。網頁在旅程結束後會提醒下載備份。
 - 防濫用：每個 IP 每天最多建 20 趟、全站每天 1000 趟；可以再開 Cloudflare Turnstile（`TURNSTILE_SITEKEY` + `TURNSTILE_SECRET`）。
 
 部署：
@@ -65,6 +66,7 @@ cd worker
 npx wrangler login
 npx wrangler d1 create tripkit            # 把印出來的 database_id 填進 wrangler.toml
 npx wrangler d1 execute tripkit --remote --file schema.sql
+npx wrangler d1 execute tripkit --remote --file migrations/0001_end_date.sql   # 舊資料庫才需要
 npx wrangler deploy                      # 把印出來的 https://tripkit-api.….workers.dev 填進 config.js 的 CF_API
 ```
 

@@ -6,6 +6,7 @@
 //  GET  /api/t/:id?geocode=[…] 地名 → 座標（OpenStreetMap Nominatim，結果存在 D1）
 //  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
 //                              刪除整趟旅行 {token, action:'delete'}
+//  排程（每天）                 旅程最後一天過後 KEEP_DAYS 天自動刪除
 import { buildTrip, SHEETS } from './template.js';
 import { applyOp } from './ops.js';
 
@@ -13,6 +14,7 @@ const KIT_VERSION = 1;
 const MAX_DATA = 900 * 1024;
 const CREATE_PER_IP_PER_DAY = 20;
 const CREATE_PER_DAY = 1000;
+const KEEP_DAYS = 30; // 旅程結束後保留幾天
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -26,6 +28,9 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
 const fail = (error, status = 400, extra = {}) => json({ ok: false, error, ...extra }, status);
 
 export default {
+  async scheduled(event, env) {
+    console.log('cleanup', JSON.stringify(await cleanup(env)));
+  },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
@@ -74,7 +79,39 @@ async function readBody(req) {
 }
 
 function payload(row, sheets) {
-  return { title: row.title, updated: new Date(row.updated).toISOString(), source: 'live', backend: 'cf', kit: KIT_VERSION, sheets };
+  const end = endDateOf(sheets, row.updated);
+  return { title: row.title, updated: new Date(row.updated).toISOString(), source: 'live', backend: 'cf', kit: KIT_VERSION,
+    end, expires: addDays(end, KEEP_DAYS), keepDays: KEEP_DAYS, sheets };
+}
+
+/* ---------- 自動刪除：旅程最後一天過後 KEEP_DAYS 天 ---------- */
+
+const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+const addDays = (iso, n) => isoDay(Date.parse(iso + 'T00:00:00Z') + n * 864e5);
+
+/** 行程表第 1 列最晚的日期；沒有日期的話用最後修改那天（沒在用的旅行一樣會被清掉） */
+function endDateOf(sheets, updated) {
+  let best = '';
+  for (const x of sheets?.['行程表']?.rows?.[0] || []) {
+    const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(x?.v || '');
+    if (!m) continue;
+    const d = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    if (!isNaN(Date.parse(d)) && d > best) best = d;
+  }
+  return best || isoDay(updated || Date.now());
+}
+
+async function cleanup(env) {
+  // 舊資料還沒記結束日的先補上
+  const { results: missing } = await env.DB.prepare("SELECT id, data, updated FROM trips WHERE end_date = '' LIMIT 500").all();
+  for (const r of missing) {
+    await env.DB.prepare('UPDATE trips SET end_date = ? WHERE id = ?').bind(endDateOf(JSON.parse(r.data), r.updated), r.id).run();
+  }
+  const cutoff = addDays(isoDay(Date.now()), -KEEP_DAYS); // end_date 早於這天 → 已經過了保留期
+  const del = await env.DB.prepare("DELETE FROM trips WHERE end_date != '' AND end_date < ?").bind(cutoff).run();
+  // 順便清掉半年沒用到的地點快取
+  await env.DB.prepare('DELETE FROM geo WHERE ts < ?').bind(Date.now() - 180 * 864e5).run();
+  return { backfilled: missing.length, deleted: del.meta.changes, cutoff };
 }
 
 /* ---------- 建立 ---------- */
@@ -129,8 +166,8 @@ async function createTrip(req, env) {
   const salt = newId();
   const now = Date.now();
   await env.DB.prepare(
-    'INSERT INTO trips (id, title, data, salt, pw, cc, version, created, updated) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
-  ).bind(id, title, JSON.stringify(sheets), salt, await hashPassword(salt, password), cc, now, now).run();
+    'INSERT INTO trips (id, title, data, salt, pw, cc, version, created, updated, end_date) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
+  ).bind(id, title, JSON.stringify(sheets), salt, await hashPassword(salt, password), cc, now, now, endDateOf(sheets, now)).run();
   return json({ ok: true, id });
 }
 
@@ -173,8 +210,8 @@ async function editTrip(req, env, id) {
     const data = JSON.stringify(sheets);
     if (data.length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
     // 樂觀鎖：別人剛好同時存檔的話重來一次
-    const upd = await env.DB.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0 WHERE id = ? AND version = ?')
-      .bind(data, now, id, row.version).run();
+    const upd = await env.DB.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0, end_date = ? WHERE id = ? AND version = ?')
+      .bind(data, now, endDateOf(sheets, now), id, row.version).run();
     if (!upd.meta.changes) continue;
     return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts });
   }

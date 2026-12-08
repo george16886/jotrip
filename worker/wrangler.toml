@@ -8,3 +8,7 @@ database_name = "tripkit"
 database_id = "3056081f-130a-4280-9d89-5c6071720cb5"
 
 # 人機驗證（選用）：wrangler secret put TURNSTILE_SECRET
+
+# 每天台灣時間 03:00 清掉旅程結束超過 30 天的旅行
+[triggers]
+crons = ["0 19 * * *"]
