@@ -1,26 +1,32 @@
 /**
  * TripKit：試算表上方的「🧳 旅行網頁」選單。
  *
- *  ① 開始設定      填旅行名稱、日期、成員、城市、編輯密碼 → 自動建好 7 個分頁
- *  ② 發布成網頁    一步一步帶著按 Apps Script 的「部署」，貼回 /exec 網址
- *  ③ 取得分享網址  給朋友的網址（TripKit 網站 + ?trip=…）
+ *  🚀 建立旅行網頁   填旅行名稱、日期、成員、城市、編輯密碼 → 建好分頁、自動發布成網頁、給分享網址
+ *  🔗 取得分享網址   之後要再拿網址用
+ *  更新網頁          改過程式碼後重新發布（網址不變）
+ *  手動發布          自動發布不能用時，一步一步帶著按 Apps Script 的「部署」
+ *
+ * 自動發布用 Apps Script API：每個 Google 帳號第一次要到
+ * https://script.google.com/home/usersettings 把「Google Apps Script API」打開（對話框會帶著做）。
  *
  * 網站擁有者：做範本時在編輯器執行一次 tkMakeTemplate，會建好「👋 開始」說明頁。
  */
 
 // TripKit 網站的網址（大家共用的那個網站）
 var TK_SITE = 'https://george16886.github.io/tripkit/';
+var TK_USER_SETTINGS = 'https://script.google.com/home/usersettings';
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('🧳 旅行網頁')
-    .addItem('① 開始設定', 'tkShowSetup')
-    .addItem('② 發布成網頁', 'tkShowDeploy')
-    .addItem('③ 取得分享網址', 'tkShowShare')
+    .addItem('🚀 建立旅行網頁', 'tkShowSetup')
+    .addItem('🔗 取得分享網址', 'tkShowShare')
     .addSeparator()
     .addItem('更改編輯密碼', 'tkChangePassword')
+    .addItem('更新網頁（改過程式碼後）', 'tkShowRedeploy')
+    .addItem('手動發布（自動發布失敗時）', 'tkShowManual')
     .addToUi();
   var ss = SpreadsheetApp.getActive();
-  if (!ss.getSheetByName('行程表')) ss.toast('從上方選單「🧳 旅行網頁 → ① 開始設定」開始', '👋 歡迎使用 TripKit', 15);
+  if (!ss.getSheetByName('行程表')) ss.toast('點上方選單「🧳 旅行網頁 → 🚀 建立旅行網頁」', '👋 歡迎使用 TripKit', 20);
 }
 
 /* ---------- 共用：對話框外觀 ---------- */
@@ -37,7 +43,8 @@ function tkDialog_(body, title, height) {
     '.msg{margin-top:10px;padding:8px 10px;border-radius:8px;display:none}.msg.err{display:block;background:#fdeceb;color:#a32d22}.msg.ok{display:block;background:#e6f6ee;color:#16603e}' +
     'ol{padding-left:1.3em;margin:6px 0}li{margin:4px 0}.key{background:#eef4fa;border:1px solid #dce8f3;border-radius:6px;padding:0 6px;white-space:nowrap}' +
     '.tip{background:#fff8e1;border-radius:8px;padding:8px 10px;margin:10px 0}.link{word-break:break-all;background:#eef4fa;border-radius:8px;padding:8px 10px;font-weight:700}' +
-    '</style></head><body>' + body + '</body></html>';
+    '.steps{list-style:none;padding:0}.steps li{color:#6b7c8f}.steps li.now{color:#1c2b3a;font-weight:700}.steps li.done{color:#16603e}' +
+    '</style></head><body>' + body + '<script>(' + tkClient_.toString() + ')();</script></body></html>';
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(460).setHeight(height || 520), title);
 }
 
@@ -45,22 +52,95 @@ function tkEsc_(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
 }
 
-/* ---------- ① 開始設定 ---------- */
+/**
+ * 對話框裡（瀏覽器端）執行的程式。寫成一般函式再用 toString() 放進對話框，不用處理字串跳脫。
+ * 這個函式不會在伺服器端執行。
+ */
+function tkClient_() {
+  var $ = function (id) { return document.getElementById(id); };
+  var run = function (fn, arg, ok, fail) {
+    google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { fail(String((e && e.message) || e)); })[fn](arg);
+  };
+  function step(i) {
+    document.querySelectorAll('.steps li').forEach(function (li, k) { li.className = k < i ? 'done' : k === i ? 'now' : ''; });
+  }
+  function showShare(url) {
+    $('main').innerHTML = '<p>🎉 完成！把這個網址傳到 LINE 群組，大家就能一起看行程、記帳：</p>' +
+      '<p class="link" id="l"></p>' +
+      '<div class="actions"><button class="btn red" id="cp">複製網址</button><a class="btn ghost" id="open">打開看看 ↗</a><span id="c"></span></div>' +
+      '<p class="tip">💡 編輯密碼記得私下告訴朋友（網頁上記帳、修改時要輸入一次）。<br>之後要再拿網址：選單「🧳 旅行網頁 → 🔗 取得分享網址」。</p>';
+    $('l').textContent = url;
+    $('open').href = url;
+    $('cp').onclick = function () {
+      var done = function () { $('c').textContent = '✓ 已複製'; };
+      var fb = function () { var r = document.createRange(); r.selectNodeContents($('l')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); done(); };
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, fb); else fb();
+    };
+  }
+  function deployFailed(msg) {
+    var m = $('m');
+    m.className = 'msg err';
+    if (/^APIOFF/.test(msg)) {
+      m.className = 'msg';
+      $('main').innerHTML = '<p><b>還差一步（每個 Google 帳號只要做一次）：</b></p><ol>' +
+        '<li><a class="btn ghost" href="https://script.google.com/home/usersettings">打開 Apps Script 設定 ↗</a></li>' +
+        '<li>把「<b>Google Apps Script API</b>」切到<b>開啟</b></li>' +
+        '<li>回到這裡按「再試一次」（剛打開可能要等幾十秒才生效）</li></ol>' +
+        '<div class="actions"><button class="btn red" id="retry">再試一次</button><span id="w"></span></div>';
+      $('retry').onclick = function () { $('retry').disabled = true; $('w').textContent = '發布中…'; deploy(); };
+      return;
+    }
+    m.innerHTML = '自動發布失敗：' + msg.replace(/[<>&]/g, '') + '<div class="actions"><button class="btn" id="man">改用手動發布</button></div>';
+    $('man').onclick = function () { google.script.host.close(); google.script.run.tkShowManual(); };
+    if ($('retry')) { $('retry').disabled = false; $('w').textContent = ''; }
+  }
+  function deploy() {
+    step(1);
+    run('tkDeploy', null, function (url) { step(3); showShare(url); }, deployFailed);
+  }
+  window.tkDeployNow = deploy;
+  var f = $('f');
+  if (f) f.onsubmit = function (e) {
+    e.preventDefault();
+    var d = { title: f.title.value, start: f.start.value, days: f.days.value, region: f.region.value, people: f.people.value, password: f.password.value, sample: f.sample.checked };
+    $('b').disabled = true;
+    $('m').className = 'msg';
+    f.style.display = 'none';
+    $('prog').style.display = '';
+    step(0);
+    run('tkSetup', d, deploy, function (msg) {
+      f.style.display = ''; $('prog').style.display = 'none'; $('b').disabled = false;
+      $('m').className = 'msg err'; $('m').textContent = msg;
+    });
+  };
+  var u = $('manual');
+  if (u) u.onclick = function () {
+    u.disabled = true;
+    run('tkSaveUrl', $('u').value, function (url) { showShare(url); }, function (msg) { u.disabled = false; $('m').className = 'msg err'; $('m').textContent = msg; });
+  };
+  if (document.body.dataset.auto) deploy();
+  if (document.body.dataset.share) showShare(document.body.dataset.share);
+}
+
+var TK_PROGRESS = '<div id="prog" style="display:none"><ul class="steps"><li>① 建立行程、記帳、美食景點…分頁</li><li>② 發布成網頁</li><li>③ 產生分享網址</li></ul><p class="muted">大約 30 秒，請不要關掉這個視窗…</p></div>';
+
+/* ---------- 🚀 建立旅行網頁 ---------- */
 
 function tkShowSetup() {
   var ss = SpreadsheetApp.getActive();
   var plan = ss.getSheetByName('行程表');
   if (plan && plan.getLastRow() > 0) {
-    tkDialog_('<p>✅ 這份試算表已經設定好了。</p><p>行程、成員、日期都可以直接在試算表或網頁上改。要重新來過的話，請重新複製一份範本。</p>' +
-      '<div class="actions"><button class="btn" onclick="google.script.host.close();google.script.run.tkShowDeploy()">下一步：② 發布成網頁</button></div>', '① 開始設定', 260);
+    if (tkShareUrl_()) return tkShowShare();
+    // 分頁建好了但還沒發布（例如上次自動發布失敗）→ 直接發布
+    tkDialog_('<div id="main">' + TK_PROGRESS.replace('display:none', '') + '</div><div class="msg" id="m"></div><script>document.body.dataset.auto=1</script>', '🚀 建立旅行網頁', 360);
     return;
   }
   var start = new Date(); start.setDate(start.getDate() + 30);
   var startIso = Utilities.formatDate(start, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  var name = ss.getName().replace(/^(的)?副本\s*[-–]?\s*|^Copy of\s*/i, '');
+  var name = ss.getName().replace(/^(的)?副本\s*[-–]?\s*|^Copy of\s*|\s*的副本$/gi, '');
   if (/範本|TripKit/i.test(name)) name = '';
   tkDialog_(
-    '<form id="f" onsubmit="go(event)">' +
+    '<div id="main"><form id="f">' +
     '<label>旅行名稱 <small>（也是網頁標題，可以加 emoji）</small></label><input name="title" required maxlength="60" value="' + tkEsc_(name) + '" placeholder="例如：🌸2027 京都賞櫻">' +
     '<div class="row"><div><label>出發日</label><input name="start" type="date" required value="' + startIso + '"></div>' +
     '<div><label>共幾天</label><input name="days" type="number" min="1" max="60" required value="5"></div></div>' +
@@ -68,14 +148,9 @@ function tkShowSetup() {
     '<label>成員 <small>（記帳用，用逗號或空白隔開，最多 8 人）</small></label><textarea name="people" required placeholder="例如：小明, 小華, 小美"></textarea>' +
     '<label>編輯密碼 <small>（朋友在網頁上記帳、修改時要輸入）</small></label><input name="password" required minlength="4" maxlength="40" placeholder="至少 4 個字">' +
     '<label style="font-weight:400"><input name="sample" type="checkbox" checked style="width:auto"> 放一些範例資料（看懂格式後可以刪掉）</label>' +
-    '<div class="actions"><button class="btn red" id="b">建立我的旅行</button><span id="w"></span></div><div class="msg" id="m"></div></form>' +
-    '<script>function go(e){e.preventDefault();var f=document.getElementById("f"),b=document.getElementById("b"),m=document.getElementById("m");' +
-    'var d={title:f.title.value,start:f.start.value,days:f.days.value,region:f.region.value,people:f.people.value,password:f.password.value,sample:f.sample.checked};' +
-    'b.disabled=true;document.getElementById("w").textContent="建立中，大約 20 秒…";m.className="msg";' +
-    'google.script.run.withSuccessHandler(function(){document.getElementById("w").textContent="";m.className="msg ok";' +
-    'm.innerHTML="✅ 建好了！<br>下一步：<b>② 發布成網頁</b>，讓朋友可以打開。<div class=actions><button class=btn onclick=\\"google.script.host.close();google.script.run.tkShowDeploy()\\">下一步 →</button></div>";})' +
-    '.withFailureHandler(function(err){b.disabled=false;document.getElementById("w").textContent="";m.className="msg err";m.textContent=err.message||err;}).tkSetup(d);}</script>',
-    '① 開始設定', 600);
+    '<div class="actions"><button class="btn red" id="b">🚀 建立我的旅行網頁</button></div></form>' + TK_PROGRESS + '</div>' +
+    '<div class="msg" id="m"></div>',
+    '🚀 建立旅行網頁', 610);
 }
 
 /** 由設定表單呼叫 */
@@ -98,43 +173,71 @@ function tkSetup(d) {
   return true;
 }
 
-/* ---------- ② 發布成網頁 ---------- */
+/* ---------- 自動發布（Apps Script API） ---------- */
+
+function tkApi_(method, path, body) {
+  var r = UrlFetchApp.fetch('https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId() + path, {
+    method: method,
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: body ? JSON.stringify(body) : null,
+    muteHttpExceptions: true,
+  });
+  var text = r.getContentText();
+  var j = {};
+  try { j = JSON.parse(text || '{}'); } catch (e) {}
+  if (r.getResponseCode() >= 300) {
+    var msg = (j.error && j.error.message) || ('HTTP ' + r.getResponseCode());
+    if (/Apps Script API|has not been used|is disabled|SERVICE_DISABLED|usersettings/i.test(msg)) throw new Error('APIOFF ' + msg);
+    throw new Error(msg);
+  }
+  return j;
+}
+
+/** 建新版本 → 新增（或更新）網頁應用程式部署 → 回傳分享網址。部署設定（以我執行、所有人）來自 appsscript.json */
+function tkDeploy() {
+  var props = PropertiesService.getScriptProperties();
+  var ver = tkApi_('post', '/versions', { description: 'TripKit ' + new Date().toISOString().slice(0, 16) });
+  var cfg = { versionNumber: ver.versionNumber, manifestFileName: 'appsscript', description: 'TripKit 旅行網頁' };
+  var depId = props.getProperty('TK_DEPLOYMENT');
+  var dep = null;
+  if (depId) {
+    try { dep = tkApi_('put', '/deployments/' + depId, { deploymentConfig: cfg }); } catch (e) { if (/^APIOFF/.test(e.message)) throw e; dep = null; }
+  }
+  if (!dep) dep = tkApi_('post', '/deployments', cfg);
+  var url = '';
+  (dep.entryPoints || []).forEach(function (p) { if (p.entryPointType === 'WEB_APP' && p.webApp) url = p.webApp.url; });
+  if (!url) throw new Error('發布了但沒有拿到網頁網址，請確認 appsscript.json 有 webapp 設定');
+  props.setProperty('TK_DEPLOYMENT', dep.deploymentId);
+  props.setProperty('TK_URL', url.replace(/\/$/, ''));
+  return tkShareUrl_();
+}
+
+function tkShowRedeploy() {
+  tkDialog_('<div id="main"><p>用目前的程式碼重新發布，網址不變。</p>' + TK_PROGRESS.replace('display:none', '') + '</div><div class="msg" id="m"></div><script>document.body.dataset.auto=1</script>', '更新網頁', 360);
+}
+
+/* ---------- 手動發布（自動發布不能用時） ---------- */
 
 function tkEditorUrl_() {
   return 'https://script.google.com/home/projects/' + ScriptApp.getScriptId() + '/edit';
 }
 
-/** 已經部署過的話，Google 有時候會直接告訴我們網址 */
-function tkGuessUrl_() {
-  var saved = PropertiesService.getScriptProperties().getProperty('TK_URL');
-  if (saved) return saved;
-  try {
-    var u = ScriptApp.getService().getUrl();
-    if (u && /\/exec$/.test(u)) return u;
-  } catch (e) {}
-  return '';
-}
-
-function tkShowDeploy() {
-  var guess = tkGuessUrl_();
+function tkShowManual() {
+  var saved = PropertiesService.getScriptProperties().getProperty('TK_URL') || '';
   tkDialog_(
-    '<p>讓朋友打開這份行程，要把它「發布成網頁」，只要做一次：</p><ol>' +
+    '<div id="main"><p>照著做一次就好：</p><ol>' +
     '<li><a class="btn ghost" href="' + tkEditorUrl_() + '">打開 Apps Script ↗</a>（會開新分頁）</li>' +
     '<li>右上角藍色 <span class="key">部署</span> → <span class="key">新增部署作業</span></li>' +
     '<li>左邊齒輪 ⚙️ 選 <span class="key">網頁應用程式</span></li>' +
-    '<li>執行身分：<b>我</b>；誰可以存取：<b>所有人</b>（不是「擁有 Google 帳戶的所有人」）</li>' +
-    '<li>按 <span class="key">部署</span>。第一次會要求授權：選你的帳號 → <span class="key">進階</span> → <span class="key">前往…（不安全）</span> → <span class="key">允許</span></li>' +
-    '<li>複製「網頁應用程式」的網址（結尾是 <b>/exec</b>），貼到下面：</li></ol>' +
-    '<input id="u" placeholder="https://script.google.com/macros/s/…/exec" value="' + tkEsc_(guess) + '">' +
-    '<p class="tip">🔒 「所有人」是指知道網址的人才看得到內容；要修改還需要編輯密碼。授權畫面寫「不安全」是因為這是你自己的程式，Google 沒審核過，沒關係。</p>' +
-    '<div class="actions"><button class="btn red" id="b" onclick="go()">完成，取得分享網址</button></div><div class="msg" id="m"></div>' +
-    '<script>function go(){var m=document.getElementById("m"),b=document.getElementById("b");b.disabled=true;' +
-    'google.script.run.withSuccessHandler(function(){google.script.host.close();google.script.run.tkShowShare();})' +
-    '.withFailureHandler(function(e){b.disabled=false;m.className="msg err";m.textContent=e.message||e;}).tkSaveUrl(document.getElementById("u").value);}</script>',
-    '② 發布成網頁', 560);
+    '<li>執行身分：<b>我</b>；誰可以存取：<b>所有人</b></li>' +
+    '<li>按 <span class="key">部署</span>，授權後複製結尾是 <b>/exec</b> 的網址，貼到下面：</li></ol>' +
+    '<input id="u" placeholder="https://script.google.com/macros/s/…/exec" value="' + tkEsc_(saved) + '">' +
+    '<div class="actions"><button class="btn red" id="manual">完成，取得分享網址</button></div></div><div class="msg" id="m"></div>',
+    '手動發布', 470);
 }
 
-/** 由發布對話框呼叫：檢查並記住 /exec 網址 */
+/** 由手動發布對話框呼叫：檢查並記住 /exec 網址，回傳分享網址 */
 function tkSaveUrl(u) {
   u = String(u || '').trim().replace(/\/$/, '');
   if (/\/dev$/.test(u)) throw new Error('這是測試用的 /dev 網址，請用「部署 → 新增部署作業」後出現的 /exec 網址');
@@ -142,10 +245,10 @@ function tkSaveUrl(u) {
     throw new Error('網址格式不對：要像 https://script.google.com/macros/s/……/exec');
   }
   PropertiesService.getScriptProperties().setProperty('TK_URL', u);
-  return true;
+  return tkShareUrl_();
 }
 
-/* ---------- ③ 取得分享網址 ---------- */
+/* ---------- 🔗 取得分享網址 ---------- */
 
 function tkShareUrl_() {
   var u = PropertiesService.getScriptProperties().getProperty('TK_URL');
@@ -157,19 +260,10 @@ function tkShareUrl_() {
 function tkShowShare() {
   var share = tkShareUrl_();
   if (!share) {
-    tkDialog_('<p>還沒發布成網頁。</p><div class="actions"><button class="btn" onclick="google.script.host.close();google.script.run.tkShowDeploy()">去 ② 發布成網頁</button></div>', '③ 取得分享網址', 200);
+    tkDialog_('<p>還沒建立旅行網頁。</p><div class="actions"><button class="btn red" onclick="google.script.host.close();google.script.run.tkShowSetup()">🚀 建立旅行網頁</button></div>', '🔗 取得分享網址', 200);
     return;
   }
-  tkDialog_(
-    '<p>🎉 把這個網址傳到 LINE 群組，大家就能一起看行程、記帳：</p>' +
-    '<p class="link" id="l">' + tkEsc_(share) + '</p>' +
-    '<div class="actions"><button class="btn red" onclick="cp()">複製網址</button><a class="btn ghost" href="' + tkEsc_(share) + '">打開看看 ↗</a><span id="c"></span></div>' +
-    '<p class="tip">💡 編輯密碼記得私下告訴朋友（網頁上記帳、修改時要輸入一次）。<br>手機用瀏覽器打開後可以「加到主畫面」，用起來像 App。</p>' +
-    '<script>function cp(){var t=document.getElementById("l").textContent;' +
-    'function done(){document.getElementById("c").textContent="✓ 已複製";}' +
-    'if(navigator.clipboard)navigator.clipboard.writeText(t).then(done,fb);else fb();' +
-    'function fb(){var r=document.createRange();r.selectNodeContents(document.getElementById("l"));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand("copy");done();}}</script>',
-    '③ 取得分享網址', 340);
+  tkDialog_('<div id="main"></div><div class="msg" id="m"></div><script>document.body.dataset.share=' + JSON.stringify(share).replace(/</g, '\\u003c') + '</script>', '🔗 取得分享網址', 340);
 }
 
 /* ---------- 更改編輯密碼 ---------- */
@@ -186,7 +280,7 @@ function tkChangePassword() {
 
 /* ---------- 網站擁有者：做範本 ---------- */
 
-/** 在範本試算表執行一次：建「👋 開始」說明頁（使用者按 ① 開始設定後會自動刪掉） */
+/** 在範本試算表執行一次：建「👋 開始」說明頁（使用者建立旅行後會自動刪掉） */
 function tkMakeTemplate() {
   var ss = SpreadsheetApp.getActive();
   var sh = ss.getSheetByName('👋 開始') || ss.insertSheet('👋 開始', 0);
@@ -194,18 +288,18 @@ function tkMakeTemplate() {
   var rows = [
     ['🧳 TripKit 旅行網頁'],
     [''],
-    ['1. 上方選單「🧳 旅行網頁 → ① 開始設定」，填旅行名稱、日期、成員、城市、編輯密碼'],
-    ['    （看不到選單的話，重新整理這一頁；第一次按會要求授權：選帳號 → 進階 → 前往（不安全）→ 允許）'],
-    ['2. 「🧳 旅行網頁 → ② 發布成網頁」，照畫面按「部署」，把 /exec 網址貼回來'],
-    ['3. 「🧳 旅行網頁 → ③ 取得分享網址」，傳到 LINE 群組 🎉'],
+    ['點上方選單「🧳 旅行網頁 → 🚀 建立旅行網頁」，填旅行名稱、日期、城市、成員、編輯密碼，就會拿到分享網址。'],
+    ['    • 看不到選單：重新整理這一頁，等幾秒'],
+    ['    • 第一次會要求授權：選帳號 → 進階 → 前往（不安全）→ 允許（這是你自己這份的程式）'],
+    ['    • 第一次用的帳號，畫面會請你到 Apps Script 設定打開一個開關，照著按就好'],
     [''],
     ['之後行程、記帳都可以在網頁上改，也可以直接改這份試算表。'],
     ['詳細說明：' + TK_SITE + 'help.html#own'],
   ];
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
   sh.getRange(1, 1).setFontSize(18).setFontWeight('bold');
-  sh.getRange(3, 1, 4, 1).setFontSize(12);
-  sh.setColumnWidth(1, 760);
+  sh.getRange(3, 1).setFontSize(13).setFontWeight('bold');
+  sh.setColumnWidth(1, 860);
   sh.setHiddenGridlines(true);
   ss.getSheets().forEach(function (s) { if (s.getName() !== '👋 開始' && s.getLastRow() === 0) ss.deleteSheet(s); });
   ss.rename('TripKit 旅行範本');

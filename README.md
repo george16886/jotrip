@@ -2,7 +2,9 @@
 
 一份 Google 試算表 = 一個全團共用的旅行 App：記帳分攤、每日行程、地圖、天氣、美食景點、行李清單、「給司機看」。
 
-**一般使用者不用碰這個 repo**：複製範本試算表、按試算表上的「🧳 旅行網頁」選單三個步驟，就會拿到一個分享網址。詳細步驟在網站的 `help.html#own`。
+**一般使用者不用碰這個 repo**：複製範本試算表 → 選單「🧳 旅行網頁 → 🚀 建立旅行網頁」→ 填表，就會拿到分享網址。詳細步驟在網站的 `help.html#own`。
+
+「建立旅行網頁」會用 Apps Script API 自動建版本、部署網頁應用程式（部署設定來自 `appsscript.json` 的 `webapp`）。每個 Google 帳號第一次要到 https://script.google.com/home/usersettings 打開「Google Apps Script API」，對話框會帶著做；真的不行還有「手動發布」。
 
 ## 運作方式
 
@@ -32,15 +34,15 @@
 | `icons.js`、`scene.js`、`scene.css` | 插圖、依季節換的頁首場景 |
 | `sw.js`、`manifest.webmanifest`、`icon.svg` | 加到主畫面、離線看上次的資料 |
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
-| `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：開始設定、發布、分享網址 |
-| `apps-script/appsscript.json` | Apps Script 設定（網頁應用程式預設：以我執行、所有人可存取） |
+| `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含自動發布）、分享網址、手動發布 |
+| `apps-script/appsscript.json` | Apps Script 設定：權限範圍（含自動發布需要的 `script.projects`、`script.deployments`）、網頁應用程式以我執行、所有人可存取 |
 
 ## 網站擁有者：第一次架設
 
 1. **GitHub Pages**：repo 的 Settings → Pages → Source 選 **GitHub Actions**。push 到 `main` 就會部署。
 2. **範本試算表**：
    1. 開一份新的 Google 試算表 → 擴充功能 → Apps Script。
-   2. 把 `apps-script/` 的三個檔案貼進去：`WebApi.gs`、`Setup.gs`、`appsscript.json`。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。
+   2. 把 `apps-script/` 的三個檔案貼進去：`WebApi.gs`、`Setup.gs`、`appsscript.json`（**一定要**，自動發布靠它）。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。
    3. 確認 `Setup.gs` 的 `TK_SITE` 是網站網址。
    4. 函式選單選 `tkMakeTemplate` → 執行，會建好「👋 開始」說明頁。
    5. 試算表右上「共用」→ 知道連結的任何人可以**檢視**。
