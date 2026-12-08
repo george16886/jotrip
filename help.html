@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16324f">
+  <title>使用說明</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="scene.css?v=dev">
+  <style>
+    :root { --navy: #16324f; --navy-2: #24527a; --ice: #eef4fa; --ice-2: #dce8f3; --text: #1c2b3a; --muted: #6b7c8f; --accent: #2f80c9; --warm: #e2574c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--ice); color: var(--text); line-height: 1.7; font-size: 16px; }
+    header { color: #fff;
+      padding: calc(22px + env(safe-area-inset-top, 0px)) 20px 26px; position: relative; overflow: hidden; }
+    header .wrap { max-width: 720px; margin: 0 auto; position: relative; padding-right: 64px; }
+    header h1 { margin: 0 0 6px; font-size: 1.5rem; line-height: 1.35; }
+    header p { margin: 0; opacity: 0.9; }
+    header h1 .title-ico { width: 1.1em; height: 1.1em; vertical-align: -0.14em; margin: 0 0.08em; }
+    header .count { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+    header .range { color: #fff; text-decoration: none; }
+    header .range:hover { background: rgba(255, 255, 255, 0.28); }
+    header .range:active { transform: scale(0.96); }
+    header .count[hidden] { display: none; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, 0.18); border-radius: 999px; padding: 1px 12px; font-weight: 700; }
+    .badge .ico { width: 1.2em; height: 1.2em; }
+    header .snowman { position: absolute; right: 0; bottom: -10px; width: 58px; height: 58px; }
+    main { max-width: 720px; margin: 0 auto; padding: 16px 14px 60px; }
+    .card { background: #fff; border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(22, 50, 79, 0.07); }
+    h2 { margin: 0 0 8px; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
+    h3 { margin: 14px 0 4px; font-size: 1rem; }
+    ul, ol { margin: 6px 0; padding-left: 1.3em; }
+    li { margin: 3px 0; }
+    .ico { display: inline-block; width: 30px; height: 30px; flex: 0 0 auto; }
+    .ico svg { width: 100%; height: 100%; display: block; }
+    .go { display: block; text-align: center; background: var(--warm); color: #fff; text-decoration: none; font-weight: 700;
+      border-radius: 999px; padding: 12px; font-size: 1.05rem; margin: 10px 0 4px; box-shadow: 0 4px 12px rgba(226, 87, 76, 0.3); }
+    .url { text-align: center; font-size: 0.85rem; color: var(--muted); word-break: break-all; }
+    .tip { background: #fff8e1; border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; font-size: 0.93rem; }
+    .warn { background: #fdeceb; }
+    code { background: var(--ice); border-radius: 6px; padding: 0 5px; font-size: 0.88em; word-break: break-all; }
+    .key { display: inline-block; background: var(--ice); border: 1px solid var(--ice-2); border-radius: 8px; padding: 0 7px; font-size: 0.9em; white-space: nowrap; }
+    .toc { display: flex; flex-wrap: wrap; gap: 6px; }
+    .toc a { background: var(--ice); color: var(--navy); text-decoration: none; border-radius: 999px; padding: 3px 12px; font-size: 0.9rem; }
+    .btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 2px 0 14px; }
+    .btns .b { color: #fff; text-decoration: none; font-weight: 700; font-size: 0.9rem; letter-spacing: 0.04em;
+      padding: 8px 14px; border-radius: 6px; box-shadow: 0 2px 6px rgba(22, 50, 79, 0.18); white-space: nowrap; }
+    .btns .b:active { transform: scale(0.96); }
+    .btns .red { background: #e2574c; } .btns .blue { background: #2f80c9; } .btns .green { background: #1f9d6b; }
+    html { scroll-behavior: smooth; }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header class="scene-bg">
+    <div class="scene-fx" aria-hidden="true"></div>
+    <div class="scene-hills" aria-hidden="true"></div>
+    <div class="wrap">
+      <h1><span id="tripTitle"></span><br>使用說明</h1>
+      <p>行程、記帳、美食、行李，全團共用一個網頁</p>
+      <p class="count" id="count" hidden></p>
+      <span class="snowman scene-mascot" data-scene-mascot aria-hidden="true"></span>
+    </div>
+  </header>
+
+  <main>
+    <nav class="btns" aria-label="快速連結">
+      <a class="b red" href="./" data-trip>🌐 打開旅行網頁</a>
+      <a class="b blue" href="#toc">📖 使用說明</a>
+      <a class="b green" href="#own">🧳 做自己的旅行網頁</a>
+    </nav>
+    <section class="card">
+      <h2><span class="ico" data-ico="pin"></span>先打開網頁</h2>
+      <a class="go" href="./" data-trip>打開行程網頁 →</a>
+      <p class="url">用揪團的人傳給你的網址打開就好；打開過一次，手機會記住</p>
+      <h3>加到手機主畫面，用起來像 App</h3>
+      <ul>
+        <li><b>iPhone</b>：用 Safari 打開 → 下方 <span class="key">分享</span> → <span class="key">加入主畫面</span></li>
+        <li><b>Android</b>：用 Chrome 打開 → 右上 <span class="key">⋮</span> → <span class="key">加到主畫面</span></li>
+      </ul>
+      <p class="tip">💡 從 LINE 點開的話，先按右下角（或右上角 ⋯）選「用預設瀏覽器開啟」，才能加到主畫面。</p>
+    </section>
+
+    <section class="card" id="toc">
+      <h2>📖 目錄</h2>
+      <nav class="toc">
+        <a href="#money">記帳</a><a href="#today">今天卡片</a><a href="#plan">行程</a><a href="#places">美食景點</a>
+        <a href="#pack">行李</a><a href="#notes">備註</a><a href="#edit">修改資料</a><a href="#faq">常見問題</a><a href="#own">做自己的旅行網頁</a>
+      </nav>
+    </section>
+
+    <section class="card" id="money">
+      <h2><span class="ico" data-ico="piggy"></span>記帳（首頁）</h2>
+      <h3>第一步：選「我是…」</h3>
+      <p>在記帳總覽左上角選自己的名字。之後記帳時付款人會自動帶入你，也會直接告訴你「要付多少」或「要收多少」。</p>
+      <h3>記一筆</h3>
+      <ol>
+        <li>按右下角紅色的 <span class="key">＋ 記一筆</span></li>
+        <li>填項目、金額。付當地貨幣（日圓、韓元、泰銖…會依目的地自動判斷）就直接填，會自動用今天的匯率換成台幣</li>
+        <li>選誰付的、分類、日期</li>
+        <li><b>分攤</b>：預設大家平分；只有部分人要分，就把不用分的人點掉</li>
+        <li>按 <span class="key">新增到試算表</span> 就完成了</li>
+      </ol>
+      <h3>看結算、分享到 LINE</h3>
+      <p>總覽會算好每個人已付、應付、差額，還有「誰該給誰多少」的結算建議。按 <span class="key">📤 分享結算</span> 可以直接傳到 LINE 群組。</p>
+      <h3>當地貨幣換算</h3>
+      <p>想知道某個東西台幣多少，在換算卡片輸入當地金額就好。匯率會自動更新；想用刷卡的實際匯率，可以按 <span class="key">改匯率</span>。</p>
+    </section>
+
+    <section class="card" id="today">
+      <h2><span class="ico" data-ico="cal"></span>今天卡片（旅途中最好用）</h2>
+      <p>出發前會顯示倒數天數。旅行期間，記帳首頁最上面會出現「今天」：</p>
+      <ul>
+        <li>今天的天氣、日出日落時間</li>
+        <li><b>下一站</b>：按 <span class="key">🧭 導航</span> 直接開 Google 地圖</li>
+        <li>今天的行程清單，去過就打勾</li>
+        <li><b>今晚住宿</b>：按 <span class="key">🏠 回住宿</span> 導航回去</li>
+      </ul>
+      <h3>🚕 給司機看</h3>
+      <p>搭計程車時按 <span class="key">🚕</span>，畫面會用超大字顯示當地語言的地名、地址和「請載我到這裡」（例如日本是「ここまでお願いします」），直接把手機拿給司機看就好。</p>
+    </section>
+
+    <section class="card" id="plan">
+      <h2><span class="ico" data-ico="map"></span>行程</h2>
+      <ul>
+        <li>上方點日期切換每一天；<b>總覽</b>可以看全部天數和一張大地圖</li>
+        <li>每天有天氣、日出日落、當天行程、<b>今日地圖</b>（照順序連成路線）</li>
+        <li>按 <span class="key">Google 地圖看整條路線</span> 可以直接導航整天的路線</li>
+        <li>住宿卡片有地址、人數、價格，也能按 📍 導航或 🚕 給司機看</li>
+        <li>下方會列出<b>附近的美食景點</b>，按 <span class="key">＋ 排入</span> 就加進當天行程</li>
+      </ul>
+    </section>
+
+    <section class="card" id="places">
+      <h2><span class="ico" data-ico="onigiri"></span>美食景點</h2>
+      <ul>
+        <li>可以搜尋，也可以用日期、吃／景點、地區篩選，地圖會跟著變</li>
+        <li>每張卡片都有 <span class="key">地圖</span> <span class="key">導航</span> <span class="key">地圖上看</span> <span class="key">🚕 給司機看</span></li>
+        <li>想去某家店：按 <span class="key">＋ 加入行程</span>，選一天就排進去了</li>
+      </ul>
+    </section>
+
+    <section class="card" id="pack">
+      <h2><span class="ico" data-ico="suitcase"></span>行李</h2>
+      <ul>
+        <li>收好一樣就打勾，上方會顯示進度</li>
+        <li><b>打勾只存在你自己的手機</b>，每個人各自勾自己的，不會互相影響</li>
+        <li>想到要帶的東西，在分類下面的「新增物品」輸入就好（這個會加到共用清單）</li>
+      </ul>
+    </section>
+
+    <section class="card" id="notes">
+      <h2><span class="ico" data-ico="memo"></span>備註</h2>
+      <p>租車、門票之類的提醒和連結，還有日常用語。最下面可以 <span class="key">🔗 複製這趟旅行的網址</span>，或 <span class="key">🔁 開別的旅行</span>。</p>
+    </section>
+
+    <section class="card" id="edit">
+      <h2>✏️ 修改資料</h2>
+      <p>網頁上的資料都來自這趟旅行共用的 Google 試算表，在網頁上改，就會直接存回試算表，大家都看得到。</p>
+      <ul>
+        <li><b>第一次</b>記帳、打勾或新增東西時，會要你輸入<b>編輯密碼</b>（跟揪團的人拿），輸入一次手機就會記住</li>
+        <li>按右上角 <span class="key">✏️</span> 進入編輯模式，可以改文字、改金額、刪除記帳、調整行程順序；改完按 <span class="key">完成</span></li>
+        <li>修改會自動儲存，不用另外按存檔</li>
+      </ul>
+      <p class="tip warn">🔒 這個網頁知道網址的人都看得到，請<b>不要</b>把護照號碼、訂位代號、電話、信用卡資料寫進去；編輯密碼也不要傳給團外的人。</p>
+    </section>
+
+    <section class="card" id="faq">
+      <h2><span class="ico" data-ico="chat"></span>常見問題</h2>
+      <h3>別人改了，我這邊怎麼沒變？</h3>
+      <p>網頁每 3 分鐘會自動更新。急著看就按右上角 <span class="key">⟳</span> 重新整理。</p>
+      <h3>畫面怪怪的、看起來是舊的？</h3>
+      <p>把網頁完全關掉再打開。</p>
+      <h3>沒有網路可以用嗎？</h3>
+      <p>可以看上次打開時的資料，但記帳和修改要等有網路才會存進去。</p>
+      <h3>記錯帳了怎麼辦？</h3>
+      <p>按右上角 ✏️ 進入編輯模式，直接改金額，或按紅色 ✕ 刪掉那筆。</p>
+      <h3>天氣怎麼沒顯示？</h3>
+      <p>天氣預報只有未來兩週，出發前兩週左右才會出現。另外「行程」每天的<b>區域</b>要寫城市名稱（例如「京都市」），網頁才查得到在哪裡。</p>
+      <h3>同時有好幾趟旅行？</h3>
+      <p>每趟旅行有自己的網址，點哪個網址就開哪一趟，記帳、行李打勾都分開存。</p>
+    </section>
+
+    <section class="card" id="own">
+      <h2><span class="ico" data-ico="suitcase"></span>想幫自己的旅行也做一個？</h2>
+      <p>大約 <b>5 分鐘</b>，不用寫程式，只要有 <b>Google 帳號</b>。建議用電腦操作（手機版試算表沒有選單）。</p>
+
+      <h3>1. 複製範本試算表</h3>
+      <ol>
+        <li>按下面的按鈕，選 <span class="key">建立副本</span></li>
+      </ol>
+      <a class="go" id="copyBtn" href="./" target="_blank" rel="noopener">📄 複製範本試算表</a>
+      <p class="tip">💡 試算表會存在<b>你自己的</b> Google 雲端硬碟，資料只有你和你分享的人看得到。</p>
+
+      <h3>2. 開始設定</h3>
+      <ol>
+        <li>在你那份試算表，上方選單選 <span class="key">🧳 旅行網頁</span> → <span class="key">① 開始設定</span>（看不到選單就重新整理一次）</li>
+        <li>第一次會要求授權：選你的帳號 → <span class="key">進階</span> → <span class="key">前往（不安全）</span> → <span class="key">允許</span>（這是你自己那份的程式，Google 沒審核過才會這樣寫，沒關係）</li>
+        <li>填旅行名稱、出發日、天數、要去哪裡、成員、編輯密碼 → <span class="key">建立我的旅行</span></li>
+      </ol>
+
+      <h3>3. 發布成網頁（只要一次）</h3>
+      <ol>
+        <li>選單 <span class="key">🧳 旅行網頁</span> → <span class="key">② 發布成網頁</span>，按 <span class="key">打開 Apps Script</span></li>
+        <li>右上 <span class="key">部署</span> → <span class="key">新增部署作業</span> → 齒輪選 <span class="key">網頁應用程式</span></li>
+        <li>執行身分選「<b>我</b>」，誰可以存取選「<b>所有人</b>」→ <span class="key">部署</span>，再授權一次</li>
+        <li>複製結尾是 <code>/exec</code> 的網址，貼回試算表的對話框 → <span class="key">完成</span></li>
+      </ol>
+
+      <h3>4. 分享給朋友 🎉</h3>
+      <ol>
+        <li>對話框會出現你的旅行網址，按 <span class="key">複製網址</span> 傳到 LINE 群組</li>
+        <li>編輯密碼私下告訴朋友（記帳、修改時要輸入一次）</li>
+        <li>之後要再拿網址：選單 <span class="key">🧳 旅行網頁</span> → <span class="key">③ 取得分享網址</span></li>
+      </ol>
+      <p class="tip">🌏 哪個國家都能用：天氣、地圖、日出日落、當地貨幣匯率、「給司機看」的語言，都會依你填的城市自動判斷。</p>
+      <p class="tip warn">🔒 知道網址的人都看得到行程內容，請<b>不要</b>寫護照號碼、訂位代號、信用卡資料。要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。</p>
+    </section>
+
+    <footer>祝大家玩得開心 ✈️ <a href="./" data-trip>TripKit</a></footer>
+  </main>
+
+  <script src="config.js?v=dev"></script>
+  <script src="icons.js?v=dev"></script>
+  <script src="scene.js?v=dev"></script>
+  <script>
+    // 頁首的倒數天數：先用手機裡存的行程資料，再向這趟旅行的試算表要最新的
+    (function () {
+      var C = window.TRIP_CONFIG || {};
+      var el = document.getElementById('count');
+      var L = C.withTrip || function (x) { return x; };
+      document.querySelectorAll('[data-trip]').forEach(function (a) { a.href = L(a.getAttribute('href')); });
+      if (C.TEMPLATE_COPY_URL) document.getElementById('copyBtn').href = C.TEMPLATE_COPY_URL;
+      else document.getElementById('copyBtn').hidden = true;
+      // 場景用：城市座標存在網站的手機暫存裡（網站查過才有）
+      var geo = {};
+      try { geo = JSON.parse(localStorage.getItem((C.NS || '') + 'geo') || '{}'); } catch (e) {}
+      window.tripLatOf = function (region) {
+        var parts = String(region || '').split(/->|→/), g = geo[parts[parts.length - 1].trim()];
+        return g ? g.lat : null;
+      };
+      // 標題：試算表名稱，❄️ ⛄ 換成插圖，和網站頁首一樣
+      function setTitle(title) {
+        title = String(title || '').trim();
+        if (!title) return;
+        document.title = '使用說明｜' + title;
+        var h = document.getElementById('tripTitle');
+        h.textContent = '';
+        title.split(/(❄️?|⛄️?)/u).filter(Boolean).forEach(function (t) {
+          var name = /^❄/.test(t) ? 'snow' : /^⛄/.test(t) ? 'snowman' : '';
+          if (!name || !(window.ICONS || {})[name]) return h.appendChild(document.createTextNode(t));
+          var ic = document.createElement('span');
+          ic.className = 'ico title-ico';
+          ic.innerHTML = window.ICONS[name];
+          h.appendChild(ic);
+        });
+      }
+      setTitle('TripKit 旅行網頁');
+      function show(data) {
+        if (!data || !data.sheets) return;
+        if (window.applyScene) window.applyScene(data);
+        if (data.title) setTitle(data.title);
+        var row = (data.sheets['行程表'] || {}).rows;
+        var days = ((row && row[0]) || []).slice(1).map(function (x) {
+          var m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec((x && x.v) || '');
+          return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+        }).filter(Boolean);
+        if (!days.length) return;
+        var today = new Date(); today.setHours(0, 0, 0, 0);
+        var left = Math.round((days[0] - today) / 864e5);
+        var n = Math.round((today - days[0]) / 864e5) + 1;
+        var text = left > 0 ? '倒數 ' + left + ' 天' : n <= days.length ? '旅途第 ' + n + ' 天' : '旅程結束，下次見 👋';
+        var first = days[0], last = days[days.length - 1];
+        var md = function (d) { return (d.getMonth() + 1) + '/' + d.getDate(); };
+        el.innerHTML = '<a class="badge range" title="看行程總覽"><span class="ico" data-ico="cal"></span></a>' +
+          '<a class="badge range" title="看今天卡片">' + (left > 0 ? '<span class="ico" data-ico="plane"></span>' : '') + '</a>';
+        el.firstChild.href = L('./#plan/all');
+        el.lastChild.href = L('./#money');
+        el.firstChild.appendChild(document.createTextNode(first.getFullYear() + '/' + md(first) + ' – ' + md(last) + '・' + days.length + ' 天'));
+        el.lastChild.appendChild(document.createTextNode(text));
+        el.querySelectorAll('[data-ico]').forEach(function (ic) { ic.innerHTML = (window.ICONS || {})[ic.dataset.ico] || ''; });
+        el.hidden = false;
+      }
+      if (window.applyScene) window.applyScene(null);
+      if (!C.APPS_SCRIPT_URL) return;
+      try { show(JSON.parse(localStorage.getItem(C.NS + 'data') || 'null')); } catch (e) {}
+      fetch(C.APPS_SCRIPT_URL, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(show).catch(function () {});
+    })();
+    document.querySelectorAll('[data-ico]').forEach(function (el) { el.innerHTML = (window.ICONS || {})[el.dataset.ico] || ''; });
+  </script>
+</body>
+</html>

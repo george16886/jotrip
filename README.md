@@ -1,0 +1,62 @@
+# 🧳 TripKit 旅行網頁
+
+一份 Google 試算表 = 一個全團共用的旅行 App：記帳分攤、每日行程、地圖、天氣、美食景點、行李清單、「給司機看」。
+
+**一般使用者不用碰這個 repo**：複製範本試算表、按試算表上的「🧳 旅行網頁」選單三個步驟，就會拿到一個分享網址。詳細步驟在網站的 `help.html#own`。
+
+## 運作方式
+
+```
+朋友的手機 ──► TripKit 網站（GitHub Pages，大家共用一個）
+                 │  ?trip=<部署 ID>
+                 ▼
+               每趟旅行自己的 Google 試算表 + Apps Script 網頁應用程式（存在使用者自己的雲端硬碟）
+```
+
+- 網站是純靜態檔案，不存任何人的資料；網址的 `?trip=` 決定要讀哪一份試算表的 `/exec`。
+- 手機會記住上次開的旅行（`localStorage` 的 `tk-last-trip`），所以「加到主畫面」後不帶參數也能打開。
+- 每趟旅行的快取、編輯密碼、行李打勾、「我是誰」都用 `tk:<ID 末 16 碼>:` 分開存。
+- 城市座標、國家由 Apps Script 查 Google 地理編碼（存在指令碼屬性），網頁再依國家決定：
+  - 當地貨幣和匯率（open.er-api.com）
+  - 「給司機看」的語言和地址語言
+  - 時區（Open-Meteo `timezone=auto`，日出日落用）
+  - 南北半球、熱帶 → 頁首季節場景
+
+## 檔案
+
+| 檔案 | 用途 |
+| --- | --- |
+| `index.html`、`app.js`、`styles.css` | 網站本體；沒有旅行代號時顯示 TripKit 首頁 |
+| `config.js` | 網站擁有者的設定（範本連結、範例旅行），以及解析 `?trip=` |
+| `help.html` | 使用說明，含「做自己的旅行網頁」步驟 |
+| `icons.js`、`scene.js`、`scene.css` | 插圖、依季節換的頁首場景 |
+| `sw.js`、`manifest.webmanifest`、`icon.svg` | 加到主畫面、離線看上次的資料 |
+| `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
+| `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：開始設定、發布、分享網址 |
+| `apps-script/appsscript.json` | Apps Script 設定（網頁應用程式預設：以我執行、所有人可存取） |
+
+## 網站擁有者：第一次架設
+
+1. **GitHub Pages**：repo 的 Settings → Pages → Source 選 **GitHub Actions**。push 到 `main` 就會部署。
+2. **範本試算表**：
+   1. 開一份新的 Google 試算表 → 擴充功能 → Apps Script。
+   2. 把 `apps-script/` 的三個檔案貼進去：`WebApi.gs`、`Setup.gs`、`appsscript.json`。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。
+   3. 確認 `Setup.gs` 的 `TK_SITE` 是網站網址。
+   4. 函式選單選 `tkMakeTemplate` → 執行，會建好「👋 開始」說明頁。
+   5. 試算表右上「共用」→ 知道連結的任何人可以**檢視**。
+3. 把範本的「建立副本」連結填進 `config.js` 的 `TEMPLATE_COPY_URL`：`https://docs.google.com/spreadsheets/d/<範本 ID>/copy`
+4. （選用）自己部署一份範例旅行，把部署 ID 填進 `DEMO_TRIP`。
+
+## 更新程式碼
+
+- **網站**（`app.js` 等）：push 就好，所有旅行馬上用新版。`?v=` 在部署時換成 commit SHA。
+- **Apps Script**：已經複製出去的試算表不會自動更新。改 `WebApi.gs` 時要保持向下相容：
+  - 網頁不能依賴新欄位才能運作。
+  - `doGet` 回傳的 `kit` 是 API 版本，網頁可以用它判斷舊試算表。
+
+## 安全與隱私
+
+- 資料存在每個使用者自己的 Google 雲端硬碟；網頁應用程式以試算表擁有者身分執行。
+- 知道網址的人能讀行程。寫入需要編輯密碼，存在指令碼屬性 `EDIT_TOKEN`。
+- 不要在試算表寫護照號碼、訂位代號、信用卡資料。
+- 要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。

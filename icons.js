@@ -1,0 +1,131 @@
+/* 可愛插圖圖示（自己畫的 SVG，32×32）：分頁列、頁首、各卡片標題共用 */
+(() => {
+  const D = '#3a4a5c';      // 眼睛、線條
+  const BL = '#ff8fa3';     // 腮紅
+  const eyes = (x1, x2, y, r = 1.35) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${D}"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${D}"/>`;
+  const smile = (x, y, w = 2.6) => `<path d="M${x - w / 2} ${y}q${w / 2} ${w / 2} ${w} 0" fill="none" stroke="${D}" stroke-width="1.3" stroke-linecap="round"/>`;
+  const blush = (x1, x2, y, r = 1.7, c = BL) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${c}" opacity=".6"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${c}" opacity=".6"/>`;
+  const face = (x1, x2, y, b) => eyes(x1, x2, y) + smile((x1 + x2) / 2, y + 2.3) + (b ? blush(b[0], b[1], y + 2.2) : '');
+  const svg = (body) => `<svg viewBox="0 0 32 32" aria-hidden="true">${body}</svg>`;
+
+  window.ICONS = {
+    // 撲滿（記帳）
+    piggy: svg(`<rect x="8.5" y="23" width="3.6" height="5" rx="1.6" fill="#ff8fa3"/><rect x="18" y="23" width="3.6" height="5" rx="1.6" fill="#ff8fa3"/>
+      <path d="M3.5 17q-2.5-1.5-.5-3.2" fill="none" stroke="#ff8fa3" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M8.5 11.5 9.6 5.2l4.8 4.6z" fill="#ff8fa3"/><ellipse cx="15" cy="17.5" rx="11" ry="8.6" fill="#ffc2cf"/>
+      <rect x="11.5" y="9.6" width="6.5" height="1.8" rx=".9" fill="${D}"/><ellipse cx="26.2" cy="18" rx="3" ry="3.4" fill="#ff8fa3"/>
+      <circle cx="25.5" cy="17" r=".7" fill="${D}"/><circle cx="25.5" cy="19.2" r=".7" fill="${D}"/>
+      <circle cx="20.5" cy="15" r="1.35" fill="${D}"/><circle cx="19.5" cy="20.3" r="1.8" fill="#ff7f8e" opacity=".55"/>`),
+    // 行事曆（行程）
+    cal: svg(`<rect x="4" y="6" width="24" height="22" rx="5" fill="#fff" stroke="#7cb8f0" stroke-width="2"/>
+      <path d="M4 11a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v2H4z" fill="#7cb8f0"/>
+      <rect x="9" y="3" width="3" height="6" rx="1.5" fill="${D}"/><rect x="20" y="3" width="3" height="6" rx="1.5" fill="${D}"/>
+      ${face(12.5, 19.5, 19, [9.5, 22.5])}`),
+    // 飯糰（美食景點）
+    onigiri: svg(`<path d="M16 4c3 0 13 15.5 13 20 0 3-3 4.5-13 4.5S3 27 3 24C3 19.5 13 4 16 4z" fill="#fff" stroke="#cfdbe6" stroke-width="1.3"/>
+      <rect x="10.5" y="20.5" width="11" height="8" rx="1.5" fill="${D}"/>${face(12.8, 19.2, 14.5, [10.3, 21.7])}`),
+    // 行李箱（行李）
+    suitcase: svg(`<path d="M12 8V5.5A1.5 1.5 0 0 1 13.5 4h5A1.5 1.5 0 0 1 20 5.5V8" fill="none" stroke="${D}" stroke-width="2"/>
+      <circle cx="9" cy="28.3" r="1.6" fill="${D}"/><circle cx="23" cy="28.3" r="1.6" fill="${D}"/>
+      <rect x="4" y="8" width="24" height="19" rx="5" fill="#ffd27a"/><rect x="8.6" y="8" width="2.2" height="19" fill="#f5ab45"/><rect x="21.2" y="8" width="2.2" height="19" fill="#f5ab45"/>
+      ${eyes(14, 18, 16)}${smile(16, 18.3)}`),
+    // 筆記本（備註）
+    memo: svg(`<rect x="5" y="4" width="19" height="24" rx="4" fill="#b8e6c9"/><path d="M9 10h11M9 14h7" stroke="#6fbf8e" stroke-width="2" stroke-linecap="round"/>
+      ${face(11.5, 17.5, 20, [9.3, 19.7])}
+      <g transform="rotate(30 26 17)"><rect x="24.3" y="7" width="3.6" height="14" rx="1" fill="#ff9f43"/><rect x="24.3" y="7" width="3.6" height="2.6" rx="1" fill="#ff8fa3"/><path d="M24.3 21h3.6l-1.8 3.6z" fill="${D}"/></g>`),
+    // 日圓硬幣
+    coin: svg(`<circle cx="16" cy="16" r="12" fill="#ffd76a" stroke="#f0b93a" stroke-width="2"/>
+      <path d="M11.5 9.5 16 15l4.5-5.5M16 15v8M12.5 16.5h7M12.5 19.5h7" fill="none" stroke="#c98a12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M8.5 12a8 8 0 0 1 3.5-4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`),
+    // 地圖
+    map: svg(`<path d="M3 9l8.5-3 9 3 8.5-3v18l-8.5 3-9-3L3 27z" fill="#cdeaff" stroke="#8cc4ee" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M11.5 6v18M20.5 9v18" stroke="#8cc4ee" stroke-width="1.5"/>
+      <path d="M6.5 22q4-7 9-3t7-3" fill="none" stroke="${D}" stroke-width="1.4" stroke-dasharray="2 2" stroke-linecap="round"/>
+      <path d="M22 4a4.5 4.5 0 0 1 4.5 4.5c0 3.4-4.5 8-4.5 8s-4.5-4.6-4.5-8A4.5 4.5 0 0 1 22 4z" fill="#ff7f8e"/><circle cx="22" cy="8.5" r="1.7" fill="#fff"/>`),
+    // 飛機
+    plane: svg(`<path d="M14 14.5 10 5h3.6l7.4 9.5zM14 17.5 10 27h3.6l7.4-9.5z" fill="#7cb8f0"/>
+      <path d="M6.5 14 4 8.5h3l4 5.5z" fill="#7cb8f0"/>
+      <path d="M4 16c0-2.5 5-5 13-5h6c3.5 0 6 2.3 6 5s-2.5 5-6 5h-6C9 21 4 18.5 4 16z" fill="#fff" stroke="#7cb8f0" stroke-width="1.6"/>
+      ${eyes(21.5, 25, 15, 1.1)}${smile(23.3, 17.3, 2.2)}<circle cx="20" cy="17.4" r="1.2" fill="${BL}" opacity=".6"/>`),
+    // 房子（住宿）
+    house: svg(`<rect x="20" y="5" width="3.4" height="7" rx="1" fill="#c58b62"/>
+      <rect x="7" y="13" width="18" height="15" rx="3" fill="#fff3e0"/>
+      <path d="M3.5 15.5 16 5l12.5 10.5" fill="#ff8f8f" stroke="#ff8f8f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M5 14.5 16 5.3l11 9.2" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".9"/>
+      <rect x="13.5" y="21.5" width="5" height="6.5" rx="2.5" fill="#f5ab45"/>
+      ${eyes(12, 20, 17.2, 1.2)}${smile(16, 19)}${blush(10, 22, 19.2, 1.4)}`),
+    // 電車（交通）
+    train: svg(`<path d="M10.5 25.5 7.5 29.5M21.5 25.5l3 4" stroke="${D}" stroke-width="2" stroke-linecap="round"/>
+      <rect x="6.5" y="4" width="19" height="22" rx="6.5" fill="#7cb8f0"/>
+      <rect x="9.5" y="8" width="13" height="8" rx="2.5" fill="#eaf6ff"/>
+      ${eyes(13.5, 18.5, 11.5, 1.2)}${smile(16, 13.3, 2.4)}
+      <circle cx="11.5" cy="20.5" r="2" fill="#ffd27a"/><circle cx="20.5" cy="20.5" r="2" fill="#ffd27a"/>`),
+    // 地標
+    pin: svg(`<ellipse cx="16" cy="29" rx="5" ry="1.4" fill="${D}" opacity=".18"/>
+      <path d="M16 3a9.5 9.5 0 0 1 9.5 9.5C25.5 20 16 28 16 28S6.5 20 6.5 12.5A9.5 9.5 0 0 1 16 3z" fill="#ff8f8f"/>
+      ${eyes(12.8, 19.2, 11.5)}${smile(16, 13.8)}${blush(10.6, 21.4, 13.8, 1.6, '#ffd0d6')}`),
+    // 對話框（日常用語）
+    chat: svg(`<path d="M7 5h18a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5H15l-6 5v-5H7a5 5 0 0 1-5-5v-9a5 5 0 0 1 5-5z" fill="#dccbf7"/>
+      ${face(12, 20, 13.5, [9.3, 22.7])}`),
+    // 山（景點）
+    mountain: svg(`<circle cx="25" cy="7.5" r="3.2" fill="#ffd76a"/>
+      <path d="M2 27 12.5 9.5 18 18l3.5-5L30 27z" fill="#8fd3c7" stroke-linejoin="round"/>
+      <path d="M12.5 9.5 9 15.3l2.2-1 1.3 1.4 1.4-1.4 2.2 1z" fill="#fff"/>
+      ${eyes(10.5, 15, 20.5, 1.1)}${smile(12.75, 22.4, 2.2)}`),
+    // 太陽、日出、日落、雪花
+    sun: svg(`<g stroke="#ffb84d" stroke-width="2.2" stroke-linecap="round">
+      <path d="M16 2.5v3M16 26.5v3M2.5 16h3M26.5 16h3M6.5 6.5l2.1 2.1M23.4 23.4l2.1 2.1M6.5 25.5l2.1-2.1M23.4 8.6l2.1-2.1"/></g>
+      <circle cx="16" cy="16" r="8" fill="#ffd76a"/>${face(13.4, 18.6, 15, [11.5, 20.5])}`),
+    sunrise: svg(`<g stroke="#ffb35c" stroke-width="2.2" stroke-linecap="round"><path d="M16 3.5v3M7 8l2 2M25 8l-2 2"/></g>
+      <path d="M6 23a10 10 0 0 1 20 0z" fill="#ffc46b"/>
+      <path d="M3 23h26" stroke="#f0904b" stroke-width="2.2" stroke-linecap="round"/><path d="M8 27h16" stroke="#f7b98a" stroke-width="2" stroke-linecap="round"/>
+      ${eyes(13, 19, 17.5, 1.2)}${smile(16, 19.6, 2.4)}`),
+    sunset: svg(`<path d="M24.5 4.5l.8 1.8 1.9.3-1.4 1.3.4 1.9-1.7-1-1.7 1 .4-1.9-1.4-1.3 1.9-.3z" fill="#ffd76a"/>
+      <path d="M6 23a10 10 0 0 1 20 0z" fill="#ff9c8a"/>
+      <path d="M3 23h26" stroke="#a487d8" stroke-width="2.2" stroke-linecap="round"/><path d="M8 27h16" stroke="#cdb8ef" stroke-width="2" stroke-linecap="round"/>
+      <path d="M11.8 17.5q1.2 1.2 2.4 0M17.8 17.5q1.2 1.2 2.4 0" fill="none" stroke="${D}" stroke-width="1.3" stroke-linecap="round"/>
+      ${smile(16, 20.2, 2)}`),
+    snow: svg(`<g fill="none" stroke="#7cb8f0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13"/>
+      <path d="M13 5.5l3 2.5 3-2.5M13 26.5l3-2.5 3 2.5M5.5 13l3.6-.8-1-3.6M26.5 19l-3.6.8 1 3.6M5.5 19l3.6.8-1 3.6M26.5 13l-3.6-.8 1-3.6"/></g>
+      <circle cx="16" cy="16" r="5.5" fill="#fff" stroke="#7cb8f0" stroke-width="1.6"/>${eyes(14.2, 17.8, 15.6, 0.9)}`),
+    // 季節吉祥物（頁首右下角）：春櫻花、夏刨冰、秋楓葉；冬天是下面的雪人
+    sakura: svg(`<g fill="#ffc4d6" stroke="#ff9fbb" stroke-width=".8">
+      ${[0, 72, 144, 216, 288].map((a) => `<path transform="rotate(${a} 16 16)" d="M16 15.5C12 12 11.5 6.5 14 3.5l2 2 2-2c2.5 3 2 8.5-2 12z"/>`).join('')}</g>
+      <circle cx="16" cy="16" r="5" fill="#ffe08a"/>${eyes(14.3, 17.7, 15.6, 0.9)}${smile(16, 17.3, 1.8)}`),
+    kakigori: svg(`<path d="M16 2.5v4" stroke="#8fd3c7" stroke-width="2" stroke-linecap="round"/><path d="M16 3h5.5l-1.5 2 1.5 2H16z" fill="#ff8f8f"/>
+      <path d="M5.5 18a10.5 10 0 0 1 21 0z" fill="#fff"/>
+      <path d="M8 15a8.5 7 0 0 1 16 0c-2.5 1.6-4 .2-5.5 1.2s-3 .6-5-.4-3.8 1.4-5.5-.8z" fill="#ff8fa3"/>
+      <path d="M5 18h22l-3.2 10.5H8.2z" fill="#bfe4ff"/><path d="M6.4 21.5h19.2" stroke="#9cd0f5" stroke-width="1.2"/>
+      ${eyes(13.3, 18.7, 23.8, 1.1)}${smile(16, 25.7, 2.2)}${blush(11, 21, 25.7, 1.3)}`),
+    momiji: svg(`<path d="M16 27v3.5" stroke="#a8471d" stroke-width="2" stroke-linecap="round"/>
+      <path d="M16 2.5l2.6 6.2 3.6-2.4-.6 5.3 5.6-1.6-2.4 4.8 4.2 1.6-4.6 2.8 1.6 3.4-5.6-.8L18.6 26 16 23.5 13.4 26l-1.8-4.7-5.6.8 1.6-3.4-4.6-2.8 4.2-1.6-2.4-4.8 5.6 1.6-.6-5.3 3.6 2.4z" fill="#f2683c" stroke="#d9502a" stroke-width=".8" stroke-linejoin="round"/>
+      ${eyes(13.6, 18.4, 15.5, 1.1)}${smile(16, 17.6, 2.2)}${blush(11.6, 20.4, 17.6, 1.3, '#ffd0a8')}`),
+    // 雪人
+    snowman: svg(`<circle cx="16" cy="22.5" r="8" fill="#fff" stroke="#d3dfea" stroke-width="1"/>
+      <circle cx="16" cy="11.5" r="6.3" fill="#fff" stroke="#d3dfea" stroke-width="1"/>
+      <rect x="9.6" y="15.8" width="12.8" height="3.2" rx="1.6" fill="#ff7f8e"/><rect x="18" y="17" width="3" height="6" rx="1.2" fill="#ff7f8e" transform="rotate(-12 19.5 17)"/>
+      <path d="M10.8 7.6q0-5.6 5.2-5.6t5.2 5.6z" fill="#ff7f8e"/><rect x="10.2" y="6.8" width="11.6" height="2.2" rx="1.1" fill="#ffd0d6"/>
+      ${eyes(14, 18, 11.4, 1)}<path d="M16 12.6l3 .8-3 .8z" fill="#ff9f43"/>${blush(12.5, 19.5, 13.6, 1.2)}
+      <circle cx="16" cy="22" r="1" fill="#7cb8f0"/><circle cx="16" cy="25.5" r="1" fill="#7cb8f0"/>`),
+  };
+
+  // 雲：先畫粗邊再蓋上填色，接縫才不會有線
+  const CLOUD = '<circle cx="11" cy="17" r="6"/><circle cx="18" cy="13" r="7.5"/><circle cx="24" cy="18" r="5"/><rect x="6" y="17" width="23" height="7" rx="3.5"/>';
+  const cloud = (fill = '#fff', dy = 0, faceOn = true, dx = 0) =>
+    `<g transform="translate(${dx} ${dy})"><g fill="#b9cadb" stroke="#b9cadb" stroke-width="2.6">${CLOUD}</g><g fill="${fill}">${CLOUD}</g>` +
+    (faceOn ? eyes(14.5, 20.5, 18, 1.2) + smile(17.5, 20, 2.4) + blush(12, 23, 20.2, 1.4) : '') + '</g>';
+  const drop = (x, y) => `<path d="M${x} ${y}c-1.4 2-1.9 3-1.9 3.8a1.9 1.9 0 0 0 3.8 0c0-.8-.5-1.8-1.9-3.8z" fill="#5fa8ea"/>`;
+  const flake = (x, y) => `<path d="M${x} ${y - 2.4}v4.8M${x - 2.1} ${y - 1.2}l4.2 2.4M${x - 2.1} ${y + 1.2}l4.2-2.4" stroke="#7cb8f0" stroke-width="1.5" stroke-linecap="round"/>`;
+  const miniSun = '<g stroke="#ffb84d" stroke-width="2" stroke-linecap="round"><path d="M25 1.5v2M30.5 7.5h-2M20.6 3.1l1.3 1.3M29.4 3.1l-1.3 1.3M29.4 11.9l-1.3-1.3"/></g><circle cx="25" cy="7.5" r="4.6" fill="#ffd76a"/>';
+  Object.assign(window.ICONS, {
+    'w-sun': window.ICONS.sun,
+    'w-partly': svg(miniSun + cloud('#fff', 3, true, -2)),
+    'w-cloudy': svg(cloud('#eef3f8', 1)),
+    'w-fog': svg(cloud('#eef3f8', -3) + '<path d="M6 26h20M10 29.5h15" stroke="#b9cadb" stroke-width="2.2" stroke-linecap="round"/>'),
+    'w-drizzle': svg(miniSun + cloud('#fff', -1, true, -2) + drop(12, 25) + drop(19, 26)),
+    'w-rain': svg(cloud('#e2ecf6', -3) + drop(10.5, 23.5) + drop(17, 25) + drop(23.5, 23.5)),
+    'w-snow': svg(cloud('#fff', -3) + flake(11, 26) + flake(17.5, 28.5) + flake(24, 26)),
+    'w-thunder': svg(cloud('#d7e0ea', -3) + '<path d="M17.5 20.5l-4 6h3.5l-2 5 6-7.5h-3.5l2.5-3.5z" fill="#ffd27a" stroke="#f0a93a" stroke-width=".8" stroke-linejoin="round"/>' + drop(9.5, 24) + drop(25, 24)),
+  });
+})();

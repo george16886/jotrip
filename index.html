@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16324f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>TripKit 旅行網頁</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="scene.css?v=dev">
+</head>
+<body>
+  <header class="hero scene-bg">
+    <div class="scene-fx" aria-hidden="true"></div>
+    <div class="scene-hills" aria-hidden="true"></div>
+    <div class="hero-snowman scene-mascot" data-scene-mascot aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-top">
+        <span class="status" id="status" title="資料來源"></span>
+        <div class="hero-actions">
+          <button class="icon-btn" id="refreshBtn" title="重新載入試算表" aria-label="重新載入"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5A8 8 0 1 1 17.3 5.6"/><path d="M20.5 3.5v5h-5"/></svg></button>
+          <button class="icon-btn" id="editBtn" title="編輯模式" aria-label="編輯模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 7l3 3"/><path d="M4 20l4.5-1"/></svg></button>
+        </div>
+      </div>
+      <h1 id="title">TripKit 旅行網頁</h1>
+      <p class="subtitle" id="subtitle"></p>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="分頁">
+    <button data-view="money" class="active"><span class="ti"></span>記帳</button>
+    <button data-view="plan"><span class="ti"></span>行程</button>
+    <button data-view="places"><span class="ti"></span>美食景點</button>
+    <button data-view="pack"><span class="ti"></span>行李</button>
+    <button data-view="notes"><span class="ti"></span>備註</button>
+  </nav>
+
+  <div class="edit-bar" id="editBar" hidden>
+    <span class="eb-text">✏️ 編輯中<span class="eb-long">：修改會自動存回 Google 試算表</span><span class="eb-short">・自動存回試算表</span></span>
+    <span class="save-state" id="saveState"></span>
+    <button id="editDone">完成</button>
+  </div>
+
+  <main id="app" aria-live="polite">
+    <p class="loading">載入行程中…</p>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="config.js?v=dev"></script>
+  <script src="icons.js?v=dev"></script>
+  <script src="scene.js?v=dev"></script>
+  <script src="app.js?v=dev"></script>
+</body>
+</html>
