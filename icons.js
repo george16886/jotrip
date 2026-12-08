@@ -19,23 +19,23 @@
       <path d="M8.5 11.5 9.6 5.2l4.8 4.6z" fill="#ff8fa3"/><ellipse cx="15" cy="17.5" rx="11" ry="8.6" fill="#ffc2cf"/>
       <rect x="11.5" y="9.6" width="6.5" height="1.8" rx=".9" fill="${D}"/><ellipse cx="26.2" cy="18" rx="3" ry="3.4" fill="#ff8fa3"/>
       <circle cx="25.5" cy="17" r=".7" fill="${D}"/><circle cx="25.5" cy="19.2" r=".7" fill="${D}"/>
-      <circle cx="20.5" cy="15" r="1.35" fill="${D}"/><circle cx="19.5" cy="20.3" r="1.8" fill="#ff7f8e" opacity=".55"/>`),
+      <circle cx="20.5" cy="15" r="1.5" fill="${D}"/><circle cx="21" cy="14.4" r=".55" fill="#fff"/><ellipse cx="19.2" cy="19.6" rx="1.9" ry="1.1" fill="#ff7f8e" opacity=".6"/>`),
     // 行事曆（行程）
     cal: svg(`<rect x="4" y="6" width="24" height="22" rx="5" fill="#fff" stroke="#7cb8f0" stroke-width="2"/>
       <path d="M4 11a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v2H4z" fill="#7cb8f0"/>
       <rect x="9" y="3" width="3" height="6" rx="1.5" fill="${D}"/><rect x="20" y="3" width="3" height="6" rx="1.5" fill="${D}"/>
-      ${face(12.5, 19.5, 19, [9.5, 22.5])}`),
+      ${kawaii(12.5, 19.5, 18.8, 1.5)}`),
     // 飯糰（美食景點）
     onigiri: svg(`<path d="M16 4c3 0 13 15.5 13 20 0 3-3 4.5-13 4.5S3 27 3 24C3 19.5 13 4 16 4z" fill="#fff" stroke="#cfdbe6" stroke-width="1.3"/>
-      <rect x="10.5" y="20.5" width="11" height="8" rx="1.5" fill="${D}"/>${face(12.8, 19.2, 14.5, [10.3, 21.7])}`),
+      <rect x="10.5" y="20.5" width="11" height="8" rx="1.5" fill="${D}"/>${kawaii(12.8, 19.2, 14.2, 1.5)}`),
     // 行李箱（行李）
     suitcase: svg(`<path d="M12 8V5.5A1.5 1.5 0 0 1 13.5 4h5A1.5 1.5 0 0 1 20 5.5V8" fill="none" stroke="${D}" stroke-width="2"/>
       <circle cx="9" cy="28.3" r="1.6" fill="${D}"/><circle cx="23" cy="28.3" r="1.6" fill="${D}"/>
       <rect x="4" y="8" width="24" height="19" rx="5" fill="#ffd27a"/><rect x="8.6" y="8" width="2.2" height="19" fill="#f5ab45"/><rect x="21.2" y="8" width="2.2" height="19" fill="#f5ab45"/>
-      ${eyes(14, 18, 16)}${smile(16, 18.3)}`),
+      ${kawaii(13.4, 18.6, 15.6, 1.5, '#ff8f6b')}`),
     // 筆記本（備註）
     memo: svg(`<rect x="5" y="4" width="19" height="24" rx="4" fill="#b8e6c9"/><path d="M9 10h11M9 14h7" stroke="#6fbf8e" stroke-width="2" stroke-linecap="round"/>
-      ${face(11.5, 17.5, 20, [9.3, 19.7])}
+      ${kawaii(11.6, 17.4, 19.4, 1.45)}
       <g transform="rotate(30 26 17)"><rect x="24.3" y="7" width="3.6" height="14" rx="1" fill="#ff9f43"/><rect x="24.3" y="7" width="3.6" height="2.6" rx="1" fill="#ff8fa3"/><path d="M24.3 21h3.6l-1.8 3.6z" fill="${D}"/></g>`),
     // 日圓硬幣
     coin: svg(`<circle cx="16" cy="16" r="12" fill="#ffd76a" stroke="#f0b93a" stroke-width="2"/>
