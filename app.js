@@ -50,6 +50,9 @@ function h(tag, attrs, ...children) {
 
 const mapUrl = (q) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const isMapLink = (l) => /maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps/.test(l || '');
+/** 查座標時優先用 Google 地圖連結（後端看得懂連結才用：Cloudflare 版，或更新過 WebApi.gs 的 Google 版） */
+const linkGeo = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 2;
+const mapQ = (...links) => (linkGeo() && links.find(isMapLink)) || null;
 const fmtMoney = (n) => (Math.round(n) || 0).toLocaleString('zh-TW');
 const num = (s) => {
   const n = parseFloat(String(s || '').replace(/[^\d.-]/g, ''));
@@ -186,7 +189,7 @@ function parsePlan() {
   });
   // 住宿那幾列（從 0 開始），新增住宿、改晚數用
   const stayRows = rStay >= 0 ? [rStay, rStayPrice >= 0 ? rStayPrice : rStay + 5] : null;
-  return { days, flights, stays, rPlan, flightRows, stayRows };
+  return { days, flights, stays, rPlan, flightRows, stayRows, rAddr };
 }
 
 /* ---------- 解析：吃 / 景點 ---------- */
@@ -504,14 +507,60 @@ const DONE_RE = /^✅\s*/;
 const isDone = (v) => DONE_RE.test(v || '');
 const stripDone = (v) => (v || '').replace(DONE_RE, '');
 
-function ensureToken() {
+/* ---------- 網頁自己的對話框（取代 prompt / confirm：手機瀏覽器連續跳幾次系統對話框，
+   會出現「Suppress dialogs」，按了之後網頁就再也跳不出對話框） ---------- */
+
+/** 回傳 Promise：有輸入框 → 輸入的文字（取消是 null）；沒有 → true / null */
+function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
+  ok = '確定', cancel = '取消', danger = false, fields = null } = {}) {
+  return new Promise((resolve) => {
+    // fields：[{ name, label, placeholder, type, hint }] → 回傳 { name: 值 }
+    const fieldEls = fields ? fields.map((f) => {
+      const el = h('input', { class: 'in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off' });
+      el.value = f.value || '';
+      return { f, el, wrap: h('label', { class: 'ui-field' }, h('span', null, f.label, f.hint ? h('small', null, f.hint) : null), el) };
+    }) : null;
+    const inp = !input ? null : multiline
+      ? h('textarea', { class: 'in', rows: 4, placeholder, readonly: readonly || null })
+      : h('input', { class: 'in', type, placeholder, readonly: readonly || null, autocomplete: 'off' });
+    if (inp) inp.value = value || '';
+    let done = false;
+    const close = (v) => { if (done) return; done = true; wrap.remove(); document.removeEventListener('keydown', key); resolve(v); };
+    const submit = () => close(fieldEls ? Object.fromEntries(fieldEls.map((x) => [x.f.name, x.el.value])) : inp && !readonly ? inp.value : true);
+    const key = (e) => {
+      if (e.key === 'Escape') close(null);
+      else if (e.key === 'Enter' && !multiline) { e.preventDefault(); submit(); }
+    };
+    const okBtn = h('button', { type: 'button', class: 'btn primary-btn' + (danger ? ' danger' : ''), onclick: submit }, ok);
+    const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'ui-dialog-box' },
+        title ? h('h3', null, title) : null,
+        text ? h('p', null, text) : null,
+        inp, fieldEls ? fieldEls.map((x) => x.wrap) : null,
+        h('div', { class: 'ui-dialog-btns' },
+          cancel ? h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, cancel) : null, okBtn)));
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
+    document.body.append(wrap);
+    document.addEventListener('keydown', key);
+    // 在點擊事件裡直接 focus，手機才會跳出鍵盤
+    if (fieldEls) fieldEls[0].el.focus();
+    else if (inp) { inp.focus(); if (readonly) inp.select(); } else okBtn.focus();
+  });
+}
+const askText = (title, opts = {}) => uiDialog({ title, input: true, ...opts }).then((v) => (v === null ? null : String(v)));
+const askOk = (title, opts = {}) => uiDialog({ title, ...opts }).then((v) => v === true);
+const showCopy = (title, value) => uiDialog({ title, input: true, value, multiline: value.length > 60, readonly: true, ok: '關閉', cancel: '' });
+
+/** 有編輯密碼才往下做；沒有就跳出對話框問，存好後再做一次 again（沒給 again 就請使用者再按一次） */
+function ensureToken(again) {
   if (!canEdit()) { toast('還沒設定 Apps Script 網址，請依 README 部署後再編輯', 4500); return false; }
-  if (!localStorage.getItem(TOKEN_KEY)) {
-    const t = prompt('請輸入編輯密碼（跟揪團的人拿，輸入一次手機就會記住）');
-    if (!t) return false;
+  if (localStorage.getItem(TOKEN_KEY)) return true;
+  askText('請輸入編輯密碼', { text: '跟揪團的人拿，輸入一次手機就會記住', type: 'password', placeholder: '編輯密碼' }).then((t) => {
+    if (!t || !t.trim()) return;
     localStorage.setItem(TOKEN_KEY, t.trim());
-  }
-  return true;
+    if (again) again(); else toast('已記住密碼，請再按一次剛剛的按鈕');
+  });
+  return false;
 }
 
 function toggleDone(it) {
@@ -551,12 +600,11 @@ function field(rf, opts = {}) {
   input.addEventListener('change', () => saveCell(rf, input.value));
   const linkBtn = h('button', {
     class: 'link-btn' + (rf.l ? ' on' : ''), type: 'button', title: rf.l ? '連結：' + rf.l : '加上連結',
-    onclick: () => {
-      const l = prompt('連結網址（留空表示移除連結）', rf.l || '');
+    onclick: () => askText('連結網址', { text: '可以貼 Google 地圖連結；留空表示移除連結', value: rf.l || '', type: 'url', placeholder: 'https://…' }).then((l) => {
       if (l === null) return;
       saveCell(rf, input.value, l.trim());
       linkBtn.classList.toggle('on', !!l.trim());
-    },
+    }),
   }, '🔗');
   return h('span', { class: 'edit-field' }, input, opts.noLink ? null : linkBtn);
 }
@@ -624,12 +672,12 @@ function rateLine() {
     `1 ${L.sym} = ${fmtRate(fx.rate)} NT$`,
     h('small', null, fx.custom ? '（自訂匯率）' : when ? `（即時匯率・${md(when)} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}）` : '（讀取中…）'),
     h('button', { class: 'link', onclick: () => {
-      const v = prompt(`1 ${L.name} = 多少台幣？（例如信用卡帳單上的匯率）`, fx.rate ? fmtRate(fx.rate) : '');
+      askText(`1 ${L.name} = 多少台幣？`, { text: '例如信用卡帳單上的匯率；留空改回即時匯率', value: fx.rate ? fmtRate(fx.rate) : '', type: 'text', placeholder: '例如 0.21' }).then((v) => {
       if (v === null) return;
       if (!v.trim()) { fx.custom = false; saveFx(); loadFx(true); return; }
       const r = num(v);
       if (!(r > 0 && r < 1000)) return toast('匯率格式不對');
-      Object.assign(fx, { rate: r, custom: true }); saveFx(); render();
+      Object.assign(fx, { rate: r, custom: true }); saveFx(); render(); });
     } }, '改匯率'),
     fx.custom ? h('button', { class: 'link', onclick: () => { fx.custom = false; saveFx(); loadFx(true); } }, '用即時匯率') : null);
 }
@@ -702,8 +750,11 @@ function dayStops(d, P, placesByName) {
   const city = cityOf(d.region?.v);
   const morning = P.stays.find((s) => d.c - 1 >= s.s && d.c - 1 <= s.e) || null;
   const night = d.stay;
-  const hotelStop = (s, label) => s && { kind: 'hotel', label, name: s.hotel?.v || s.name.v, q: s.addr?.v || s.name.v, link: s.hotel?.l };
-  const items = d.items.map((it, i) => ({ kind: 'item', n: i + 1, name: stripDone(it.v), done: isDone(it.v), q: itemQuery(it.v, city, placesByName), link: isMapLink(it.l) ? it.l : placesByName.get(stripDone(it.v))?.name.l }));
+  const hotelStop = (s, label) => s && { kind: 'hotel', label, name: s.hotel?.v || s.name.v, q: mapQ(s.name.l, s.hotel?.l) || s.addr?.v || s.name.v, link: s.hotel?.l || s.name.l };
+  const items = d.items.map((it, i) => {
+    const pl = placesByName.get(stripDone(it.v))?.name.l;
+    return { kind: 'item', n: i + 1, name: stripDone(it.v), done: isDone(it.v), q: mapQ(it.l, pl) || itemQuery(it.v, city, placesByName), link: isMapLink(it.l) ? it.l : pl };
+  });
   // 當天有航班：前一晚沒住宿 → 從抵達機場出發；當晚沒住宿 → 終點是出發機場（回程）
   const fl = d.flights[0];
   const airportStop = (rf, label) => rf?.v && { kind: 'airport', label, name: rf.v, q: airportQuery(rf.v), link: isMapLink(rf.l) ? rf.l : null };
@@ -718,9 +769,16 @@ function airportQuery(text) {
   return m ? `${m[1]} Airport` : `${text} 空港`;
 }
 
+/** 導航用的地點：查詢字串是 Google 地圖連結的話，換成查到的座標（連結不能放進導航網址） */
+function navPt(q) {
+  if (!isMapLink(q)) return q;
+  const g = geoCache[q];
+  return g ? `${g.lat},${g.lng}` : q;
+}
+
 function directionsUrl(stops) {
   const todo = stops.items.filter((x) => !x.done);
-  const pts = [stops.start, ...todo, stops.end || stops.start].filter(Boolean).map((x) => x.q);
+  const pts = [stops.start, ...todo, stops.end || stops.start].filter(Boolean).map((x) => navPt(x.q));
   if (pts.length < 2) return pts.length ? mapUrl(pts[0]) : null;
   const u = new URL('https://www.google.com/maps/dir/');
   u.searchParams.set('api', '1');
@@ -961,7 +1019,7 @@ async function shareSettlement(M, bal, plan) {
     if (navigator.share) { await navigator.share({ title, text }); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(text); toast('結算已複製，可以貼到 LINE'); }
-  catch { prompt('複製下面的文字', text); }
+  catch { showCopy('長按下面的文字複製', text); }
 }
 
 /* ---------- 給司機看（全螢幕大字） ---------- */
@@ -991,7 +1049,7 @@ function driverOverlay() {
       ja ? h('p', { class: 'driver-addr' }, ja) : null,
       t.addr && t.addr !== ja ? h('p', { class: 'driver-sub' }, t.addr) : null,
       h('p', { class: 'driver-hint' }, '（請載我到這裡）'),
-      h('a', { class: 'btn primary-btn', href: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(t.q || t.addr || big), target: '_blank', rel: 'noopener' }, '🧭 Google 地圖導航')));
+      h('a', { class: 'btn primary-btn', href: isMapLink(t.q) && !geoCache[t.q] ? t.q : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(navPt(t.q) || t.addr || big), target: '_blank', rel: 'noopener' }, '🧭 Google 地圖導航')));
 }
 const DRIVER_ASK = {
   JP: 'ここまでお願いします', KR: '여기로 가 주세요', TW: '麻煩載我到這裡', HK: '唔該送我去呢度', MO: '唔該送我去呢度', CN: '请送我到这里',
@@ -1001,7 +1059,7 @@ const DRIVER_ASK = {
 };
 const driverBtn = (target, label = '🚕') => h('button', { class: 'btn driver-btn', title: '給司機看', onclick: () => openDriver(target) }, label);
 // 住宿：民宿名稱司機通常不認得，重點是當地語言的地址
-const stayTarget = (s) => s && { name: s.hotel?.v || s.name.v, local: '', addr: s.addr?.v || '', q: s.addr?.v || s.name.v };
+const stayTarget = (s) => s && { name: s.hotel?.v || s.name.v, local: '', addr: s.addr?.v || '', q: mapQ(s.name.l, s.hotel?.l) || s.addr?.v || s.name.v };
 
 /* ---------- 住宿：新增、設定住幾晚、刪除（Cloudflare 版；Google 版在試算表合併儲存格） ---------- */
 
@@ -1029,8 +1087,8 @@ function stayNightsEditor(s, P) {
     queueOps([stayOp(P, s.s, +sel.value)], { now: true, reload: true });
     toast(`改成住 ${sel.value} 晚…`);
   });
-  const del = h('button', { class: 'link danger', onclick: () => {
-    if (!confirm(`刪除「${s.name.v || s.hotel?.v || '這段住宿'}」？`)) return;
+  const del = h('button', { class: 'link danger', onclick: async () => {
+    if (!(await askOk(`刪除「${s.name.v || s.hotel?.v || '這段住宿'}」？`, { ok: '刪除', danger: true }))) return;
     if (!ensureToken()) return;
     const clears = [];
     for (let r = P.stayRows[0]; r <= P.stayRows[1]; r++) {
@@ -1045,11 +1103,20 @@ function stayNightsEditor(s, P) {
 /** 這晚還沒有住宿：新增一段，從今晚開始住 1 晚（之後可以改晚數） */
 function addStayButton(d, P) {
   if (!canEditStays(P)) return null;
-  return h('button', { class: 'btn add-day', onclick: () => {
-    const name = (prompt('住宿名稱（例如：京都車站前飯店）') || '').trim();
-    if (!name) return;
+  return h('button', { class: 'btn add-day', onclick: async () => {
     if (!ensureToken()) return;
-    queueOps([stayOp(P, d.c, 1), { op: 'set', sheet: '行程表', row: P.stayRows[0] + 2, col: d.c + 1, v: name, old: cell('行程表', P.stayRows[0] + 1, d.c)?.v || '' }], { now: true, reload: true });
+    const r = await uiDialog({ title: '新增住宿（從今晚開始）', ok: '新增', fields: [
+      { name: 'name', label: '住宿名稱', placeholder: '例如：京都車站前飯店' },
+      { name: 'addr', label: '地址或 Google 地圖連結', hint: '選填，地圖和給司機看會比較準', placeholder: '貼上地址或 maps.app.goo.gl/…' }] });
+    const name = (r?.name || '').trim();
+    if (!name) return;
+    const addr = (r.addr || '').trim();
+    const isLink = /^https?:\/\//i.test(addr);
+    const R0 = P.stayRows[0];
+    const rAddr = P.rAddr ?? -1;
+    const ops = [stayOp(P, d.c, 1), { op: 'set', sheet: '行程表', row: R0 + 2, col: d.c + 1, v: name, old: cell('行程表', R0 + 1, d.c)?.v || '', ...(isLink ? { l: addr } : {}) }];
+    if (addr && !isLink && rAddr >= 0) ops.push({ op: 'set', sheet: '行程表', row: rAddr + 1, col: d.c + 1, v: addr, old: cell('行程表', rAddr, d.c)?.v || '' });
+    queueOps(ops, { now: true, reload: true });
     toast('新增住宿中…');
   } }, '＋ 新增住宿（從今晚開始）');
 }
@@ -1079,10 +1146,10 @@ function todayCard() {
   const todo = d.items.filter((x) => !isDone(x.v));
   const next = todo[0];
   const nextP = next && (placesByName.get(stripDone(next.v)));
-  const nextTarget = next && { name: stripDone(next.v), local: nextP?.local?.v || '', addr: nextP?.addr?.v || '', q: itemQuery(next.v, city, placesByName) };
+  const nextTarget = next && { name: stripDone(next.v), local: nextP?.local?.v || '', addr: nextP?.addr?.v || '', q: mapQ(next.l, nextP?.name.l) || itemQuery(next.v, city, placesByName) };
   const night = d.stay;
   const nightT = stayTarget(night);
-  const dir = (q) => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(q);
+  const dir = (q) => (isMapLink(q) && !geoCache[q] ? q : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(navPt(q)));
   return h('section', { class: 'card today' },
     h('div', { class: 'today-head' },
       h('div', null, h('b', null, ico('cal'), `今天 ${md(d.date)}（${WEEK[d.date.getDay()]}）Day ${idx + 1}`),
@@ -1251,8 +1318,8 @@ function renderDay(d, idx, P) {
         state.edit ? h('span', { class: 'order' },
           h('button', { title: '往上移', disabled: i === 0, onclick: () => swapItems(it, d.items[i - 1]) }, '↑'),
           h('button', { title: '往下移', disabled: i === d.items.length - 1, onclick: () => swapItems(it, d.items[i + 1]) }, '↓')) : null,
-        state.edit ? h('button', { class: 'del', title: '刪除', onclick: () => {
-          if (!confirm(`刪除「${text.v}」？`)) return;
+        state.edit ? h('button', { class: 'del', title: '刪除', onclick: async () => {
+          if (!(await askOk(`刪除「${text.v}」？`, { ok: '刪除', danger: true }))) return;
           queueOps([{ op: 'set', sheet: it.sheet, row: it.r + 1, col: it.c + 1, v: '', old: it.v }], { now: true, reload: true });
           setLocal(it.sheet, it.r, it.c, ''); render();
         } }, '✕') : mapBtn(p?.addr?.v || text.v, p?.name.l || it.l));
@@ -1321,7 +1388,7 @@ function addItemForm(onAdd, placeholder = '新增行程，例如：14:00 小樽�
 
 /* 美食景點地圖：同一個 Leaflet 地圖跨重畫沿用，搜尋時只更新標記，不會一直閃 */
 const PM = { el: null, map: null, layer: null, markers: new Map(), sig: '' };
-const placeQuery = (p) => p.addr?.v || p.local?.v || `${p.name.v} ${p.region?.v || ''}`.trim();
+const placeQuery = (p) => mapQ(p.name.l) || p.addr?.v || p.local?.v || `${p.name.v} ${p.region?.v || ''}`.trim();
 const placeKey = (p) => `${p.sheet}:${p.r}`;
 
 function placesMapCard(shown, P, sel) {
@@ -1336,7 +1403,7 @@ function placesMapCard(shown, P, sel) {
 async function updatePlacesMap(shown, P, missing, sel) {
   // 選了日期：只放那天早上出發和晚上要住的地方
   const dayStays = sel ? P.stays.filter((s) => (sel.c - 1 >= s.s && sel.c - 1 <= s.e) || (sel.c >= s.s && sel.c <= s.e)) : P.stays;
-  const stays = dayStays.map((s) => ({ kind: 'hotel', name: s.hotel?.v || s.name.v, sub: s.name.v, q: s.addr?.v || s.name.v, link: s.hotel?.l }));
+  const stays = dayStays.map((s) => ({ kind: 'hotel', name: s.hotel?.v || s.name.v, sub: s.name.v, q: mapQ(s.name.l, s.hotel?.l) || s.addr?.v || s.name.v, link: s.hotel?.l || s.name.l }));
   const pts = shown.map((p) => ({
     kind: p.sheet === '吃' ? 'food' : 'spot', key: placeKey(p), name: p.name.v,
     sub: [p.cat, p.local?.v, p.addr?.v].filter(Boolean).join('・'), q: placeQuery(p), link: isMapLink(p.name.l) ? p.name.l : null,
@@ -1374,7 +1441,7 @@ async function updatePlacesMap(shown, P, missing, sel) {
     const pop = h('div', { class: 'pop' }, h('b', null, x.name), x.sub ? h('div', { class: 'muted' }, x.sub) : null,
       h('div', { class: 'pop-links' },
         h('a', { href: x.link || mapUrl(x.q), target: '_blank', rel: 'noopener' }, 'Google 地圖'),
-        h('a', { href: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(x.q), target: '_blank', rel: 'noopener' }, '導航')));
+        h('a', { href: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(navPt(x.q)), target: '_blank', rel: 'noopener' }, '導航')));
     const m = L.marker(ll, { icon, zIndexOffset: x.kind === 'hotel' ? -100 : 0 }).addTo(PM.layer).bindPopup(pop);
     if (x.key) { PM.markers.set(x.key, m); focus.push(ll); }
     every.push(ll);
@@ -1441,8 +1508,8 @@ function renderPlaces() {
         h('button', { class: 'btn', onclick: () => showOnMap(p) }, '🗺️ 地圖上看'),
         driverBtn({ name: p.name.v, local: p.local?.v || '', addr: p.addr?.v || '', q: placeQuery(p) }, '🚕 給司機看'),
         rPlan >= 0 ? h('button', { class: 'btn add-day', onclick: () => { state.addPlace = placeKey(p); render(); } }, '＋ 加入行程') : null,
-        state.edit ? h('button', { class: 'del', title: '刪除這筆', onclick: () => {
-          if (!confirm(`從「${p.sheet}」刪除「${p.name.v}」？`)) return;
+        state.edit ? h('button', { class: 'del', title: '刪除這筆', onclick: async () => {
+          if (!(await askOk(`從「${p.sheet}」刪除「${p.name.v}」？`, { ok: '刪除', danger: true }))) return;
           queueOps([{ op: 'deleteRow', sheet: p.sheet, row: p.r + 1, col: p.C.name + 1, old: p.name.v }], { now: true, reload: true });
         } }, '✕') : null)))) : emptyHint('找不到符合的美食或景點 😭'),
     state.edit ? addPlaceForm(groups) : null,
@@ -1506,6 +1573,7 @@ function addPlaceForm(groups) {
   const addr = h('input', { class: 'in', placeholder: '地址（選填）' });
   const submit = () => {
     if (!name.value.trim()) return toast('請填名稱');
+    if (!ensureToken(submit)) return;
     const S = kind.value, g = groups[S] || [], C = g.C || { name: 1, region: 0, local: 2, addr: 3 };
     const grp = cat.value === '' ? null : g[+cat.value];
     const cols = {};
@@ -1515,6 +1583,7 @@ function addPlaceForm(groups) {
     queueOps([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }], { now: true, reload: true });
     [name, link, local, region, addr].forEach((x) => (x.value = ''));
     toast('新增中…');
+    if (state.addOpen) openAdd(null);
   };
   return h('section', { class: 'card add-form' }, h('h2', null, '＋ 新增美食 / 景點'),
     h('div', { class: 'form-grid' }, kind, cat, name, link, local, region, addr), h('button', { class: 'primary', onclick: submit }, say('新增到試算表', '新增')));
@@ -1619,8 +1688,8 @@ function expenseRow(it, M, mode) {
       }),
       h('small', { class: 'muted' }, field(it.note, { placeholder: '備註 / 連結' }))),
     h('div', { class: 'exp-paid' }, it.paid.map((p, i) => h('label', null, h('small', null, names[i] + ' 付'), field(p, { numeric: true, noLink: true, placeholder: '0' }))),
-      h('button', { class: 'del', title: '刪除', onclick: () => {
-        if (!confirm(`刪除「${it.item.v}」？`)) return;
+      h('button', { class: 'del', title: '刪除', onclick: async () => {
+        if (!(await askOk(`刪除「${it.item.v}」？`, { ok: '刪除', danger: true }))) return;
         queueOps([{ op: 'deleteRow', sheet: '記帳', row: it.r + 1, col: 2, old: it.item.v }], { now: true, reload: true });
       } }, '✕')));
 }
@@ -1650,10 +1719,15 @@ function addExpenseForm(M, secs) {
   sec.value = String(si >= 0 ? si : 0);
   sec.addEventListener('change', () => {
     if (sec.value !== 'new') { D.sec = secs[+sec.value]?.name; return; }
-    const name = addSectionPrompt(secs);
-    if (name) D.sec = name;
-    const back = secs.findIndex((s) => s.name === D.sec);
-    sec.value = String(back >= 0 ? back : 0);
+    // 先跳回原本的分類，輸入完新分類再換過去
+    const back0 = secs.findIndex((s) => s.name === D.sec);
+    sec.value = String(back0 >= 0 ? back0 : 0);
+    addSectionPrompt(secs).then((name) => {
+      if (!name) return;
+      D.sec = name;
+      const back = secs.findIndex((s) => s.name === D.sec);
+      if (back >= 0) sec.value = String(back);
+    });
   });
   const date = h('input', { type: 'date', class: 'in', 'aria-label': '消費日期' });
   date.value = D.date ?? todayIso();
@@ -1746,14 +1820,82 @@ function sectionNameInput(sec, M) {
 }
 
 /** 新增記帳分類：寫進試算表最後面，Apps Script 會一併更新各分類的小計公式 */
-function addSectionPrompt(sections) {
+async function addSectionPrompt(sections) {
   if (!ensureToken()) return null;
-  const name = (prompt('新分類名稱，例如：門票、交通、伴手禮') || '').trim();
+  const name = ((await askText('新增記帳分類', { placeholder: '例如：門票、交通、伴手禮' })) || '').trim();
   if (!name) return null;
   if (sections.some((s) => s.name === name)) { toast(`已經有「${name}」這個分類`); return name; }
   queueOps([{ op: 'addSection', sheet: '記帳', name }], { now: true, reload: true });
   toast(`新增分類「${name}」中…`);
   return name;
+}
+
+/* ---------- 不在編輯模式也能新增：行程、美食景點（像記帳的「＋ 記一筆」） ---------- */
+
+function openAdd(kind) {
+  state.addOpen = kind;
+  document.body.classList.toggle('sheet-open', !!kind);
+  render();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.addOpen) openAdd(null); });
+
+function addFab() {
+  if (state.edit || state.driver) return null;
+  if (state.view === 'plan' && parsePlan().rPlan >= 0 && parsePlan().days.length)
+    return h('button', { class: 'fab', onclick: () => openAdd('plan'), 'aria-label': '新增行程' }, '＋ 新增行程');
+  if (state.view === 'places') return h('button', { class: 'fab', onclick: () => openAdd('place'), 'aria-label': '新增美食景點' }, '＋ 新增美食景點');
+  return null;
+}
+
+function addSheet() {
+  if (!state.addOpen) return null;
+  const close = () => openAdd(null);
+  let body;
+  if (state.addOpen === 'plan') body = addPlanItemForm(close);
+  else if (state.addOpen === 'place') {
+    body = addPlaceForm(parsePlaces().groups);
+    body.classList.remove('card');
+    body.querySelector('h2')?.remove(); // 標題已經在上面
+  }
+  if (!body) return null;
+  return h('div', { class: 'sheet-backdrop', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'sheet-head' }, h('h2', null, state.addOpen === 'plan' ? '＋ 新增行程' : '＋ 新增美食 / 景點'),
+        h('button', { class: 'icon-close', onclick: close, 'aria-label': '關閉' }, '✕')),
+      body));
+}
+
+/** 新增行程：選哪一天、做什麼、Google 地圖連結（選填） */
+function addPlanItemForm(close) {
+  const P = parsePlan();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const cur = typeof state.day === 'number' ? state.day : (P.days.find((d) => sameDay(d.date, today)) || P.days[0]).c;
+  const day = h('select', { class: 'in', 'aria-label': '哪一天' }, P.days.map((d, i) =>
+    h('option', { value: d.c }, `${md(d.date)}（${WEEK[d.date.getDay()]}）D${i + 1}${d.theme?.v ? '・' + d.theme.v : ''}`)));
+  day.value = String(cur);
+  const text = h('input', { class: 'in', placeholder: '例如：14:00 金閣寺' });
+  const link = h('input', { class: 'in', placeholder: 'Google 地圖連結（選填，地圖會比較準）', inputmode: 'url' });
+  const submit = () => {
+    let v = text.value.trim(), l = link.value.trim();
+    const m = v.match(/https?:\/\/\S+/);
+    if (m && !l) { l = m[0]; v = v.replace(l, '').trim(); }
+    if (!v) return toast('請填行程內容');
+    if (!ensureToken(submit)) return;
+    const c = +day.value;
+    queueOps([{ op: 'append', sheet: '行程表', col: c + 1, startRow: P.rPlan + 2, v, ...(l ? { l } : {}) }], { now: true, reload: true });
+    const rows = sheet('行程表').rows; let r = P.rPlan + 1;
+    while (rows[r]?.[c]) r++;
+    setLocal('行程表', r, c, v, l || undefined);
+    toast(`已加到 ${md(P.days.find((d) => d.c === c).date)}`);
+    close();
+  };
+  text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); });
+  state.afterRender.push(() => text.focus());
+  return h('div', { class: 'add-form plan-add' },
+    h('label', { class: 'cf-field' }, h('span', null, '哪一天'), day),
+    h('label', { class: 'cf-field' }, h('span', null, '要做什麼'), text),
+    h('label', { class: 'cf-field' }, h('span', null, '地點連結', h('small', null, '選填')), link),
+    h('button', { class: 'primary wide', onclick: submit }, '＋ 新增'));
 }
 
 /* 記一筆：從畫面下方彈出的表單 */
@@ -1812,9 +1954,9 @@ function renderPack() {
         addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), '新增物品'))),
       buyCol >= 0 ? h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
         addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西')) : null,
-      h('button', { class: 'add-sec', onclick: () => {
+      h('button', { class: 'add-sec', onclick: async () => {
         if (!ensureToken()) return;
-        const name = (prompt('新分類名稱，例如：滑雪裝備、3C') || '').trim();
+        const name = ((await askText('新增行李分類', { placeholder: '例如：滑雪裝備、3C' })) || '').trim();
         if (!name) return;
         if (cats.some((c) => c.name === name)) return toast(`已經有「${name}」這個分類`);
         // 寫在 A 欄第一個空的列（接在現有分類後面）
@@ -1923,15 +2065,15 @@ function render() {
   const fn = views[state.view] || renderMoney;
   const y = window.scrollY;
   state.afterRender = [];
-  document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), sponsorFooter(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
+  document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), addFab(), sponsorFooter(), addSheet(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
 }
 
 /* ---------- 沒有旅行代號：首頁介紹 / 讀取失敗 ---------- */
 
-function switchTrip() {
-  if (!confirm('要離開這趟旅行，回到 TripKit 首頁嗎？（之後用朋友給的網址就能再打開）')) return;
+async function switchTrip() {
+  if (!(await askOk('要離開這趟旅行，回到 TripKit 首頁嗎？', { text: '之後用朋友給的網址就能再打開', ok: '離開' }))) return;
   CFG.forgetTrip?.();
   location.href = './';
 }
@@ -1941,7 +2083,7 @@ async function shareTripLink() {
   try {
     if (navigator.share) await navigator.share({ title, url });
     else { await navigator.clipboard.writeText(url); toast('已複製網址，貼到 LINE 群組就好'); }
-  } catch (e) { if (e?.name !== 'AbortError') prompt('複製這個網址分享給朋友：', url); }
+  } catch (e) { if (e?.name !== 'AbortError') showCopy('複製這個網址分享給朋友', url); }
 }
 
 /** 貼上的東西 → 旅行代號：可以是整個網站網址（?trip=）、/exec 網址，或部署 ID */
@@ -2016,16 +2158,16 @@ function downloadBackup() {
 }
 
 async function deleteTrip() {
-  if (!confirm('確定要刪除整趟旅行嗎？行程、記帳全部會不見，所有人都打不開，而且救不回來。\n\n（建議先按「下載備份」）')) return;
-  const pw = prompt('請輸入編輯密碼確認刪除：');
+  if (!(await askOk('確定要刪除整趟旅行嗎？', { text: '行程、記帳全部會不見，所有人都打不開，而且救不回來。建議先按「下載備份」。', ok: '刪除', danger: true }))) return;
+  const pw = await askText('請輸入編輯密碼確認刪除', { type: 'password', placeholder: '編輯密碼', ok: '刪除', danger: true });
   if (!pw) return;
   try {
     const j = await (await fetch(CFG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: pw, action: 'delete' }) })).json();
     if (!j.deleted) return toast(j.error || '刪除失敗');
     Object.keys(localStorage).filter((k) => k.startsWith(NS)).forEach((k) => localStorage.removeItem(k));
     CFG.forgetTrip?.();
-    alert('已刪除這趟旅行。');
-    location.href = './';
+    toast('已刪除這趟旅行');
+    setTimeout(() => { location.href = './'; }, 1200);
   } catch (e) { toast('刪除失敗：' + e.message); }
 }
 
@@ -2242,7 +2384,7 @@ document.getElementById('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   state.view = b.dataset.view;
-  if (state.expenseOpen || state.addPlace || state.driver) { state.expenseOpen = false; state.addPlace = null; state.driver = null; document.body.classList.remove('sheet-open'); }
+  if (state.expenseOpen || state.addPlace || state.driver || state.addOpen) { state.expenseOpen = false; state.addPlace = null; state.driver = null; state.addOpen = null; document.body.classList.remove('sheet-open'); }
   history.replaceState(null, '', '#' + state.view);
   render();
   window.scrollTo({ top: 0 });
@@ -2260,7 +2402,7 @@ window.addEventListener('beforeunload', (e) => { if (queue.ops.length || queue.b
 // 自動更新：畫面開著時每隔 REFRESH_MINUTES 分鐘抓一次；切回這個分頁時超過 1 分鐘也會抓。
 // 編輯中、還有修改沒存完、或網頁在背景時都不抓。
 function autoRefresh(minMs) {
-  if (document.visibilityState !== 'visible' || state.edit || state.expenseOpen || state.addPlace || state.driver || queue.ops.length || queue.busy || !state.data) return;
+  if (document.visibilityState !== 'visible' || state.edit || state.expenseOpen || state.addPlace || state.addOpen || state.driver || queue.ops.length || queue.busy || !state.data) return;
   if (Date.now() - (load._last || 0) < minMs) return;
   load._last = Date.now();
   load(true, true, true).catch(() => {});

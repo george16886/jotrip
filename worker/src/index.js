@@ -132,7 +132,7 @@ async function verifyTurnstile(env, token, ip) {
   form.append('secret', env.TURNSTILE_SECRET);
   form.append('response', token);
   if (ip) form.append('remoteip', ip);
-  const r = await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json();
+  const r = await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form, signal: AbortSignal.timeout(8000) })).json();
   return !!r.success;
 }
 
@@ -252,21 +252,79 @@ async function geocode(env, queries, tripCc) {
   for (const [i, q] of todo.slice(0, PER_REQUEST).entries()) {
     if (i) await new Promise((r) => setTimeout(r, 1100));
     let res = null;
-    try {
-      const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language=' + encodeURIComponent(lang) + '&q=' + encodeURIComponent(q);
-      const r = await fetch(u, { headers: { 'User-Agent': 'TripKit/1.0 (travel planner)', 'Accept-Language': lang } });
-      if (r.ok) {
-        const [g] = await r.json();
-        if (g) {
-          const cc = String(g.address?.country_code || '').toUpperCase();
-          res = { lat: Number(g.lat), lng: Number(g.lon), addr: formatAddr(g, cc), cc };
-        }
-      }
-    } catch {}
+    try { res = /^https?:\/\//i.test(q) ? await geocodeLink(q, lang) : await nominatimSearch(q, lang); } catch {}
     out[q] = res;
     await env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(lang + '|' + q, JSON.stringify(res), Date.now()).run();
   }
   return out;
+}
+
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const UA = { 'User-Agent': 'TripKit/1.0 (travel planner)' };
+
+async function nominatimSearch(q, lang) {
+  const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=1&addressdetails=1&accept-language=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const [g] = await r.json();
+  if (!g) return null;
+  const cc = String(g.address?.country_code || '').toUpperCase();
+  return { lat: Number(g.lat), lng: Number(g.lon), addr: formatAddr(g, cc), cc };
+}
+
+async function nominatimReverse(lat, lng, lang) {
+  const r = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=${encodeURIComponent(lang)}&lat=${lat}&lon=${lng}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const g = await r.json();
+  if (!g || g.error) return null;
+  const cc = String(g.address?.country_code || '').toUpperCase();
+  return { addr: formatAddr(g, cc), cc };
+}
+
+/**
+ * Google 地圖連結 → 座標。短網址（maps.app.goo.gl）先跟著轉址拿到完整網址；
+ * 網址裡有座標就用座標（!3d…!4d… 是地點本身，@… 是地圖中心），沒有就用網址裡的地名去查。
+ */
+async function geocodeLink(url, lang) {
+  let u = url;
+  for (let hop = 0; hop < 6; hop++) {
+    let host = '';
+    try { host = new URL(u).hostname; } catch { return null; }
+    if (host === 'consent.google.com') { const c = new URL(u).searchParams.get('continue'); if (c) { u = c; continue; } }
+    if (!/(^|\.)goo\.gl$|^g\.co$/.test(host)) break;
+    const r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+    const loc = r.headers.get('location');
+    if (!loc) break;
+    u = new URL(loc, u).toString();
+  }
+  let full = u;
+  try { full = decodeURIComponent(u); } catch {}
+  const num = '(-?\d{1,3}(?:\.\d+)?)';
+  const m = new RegExp(`!3d${num}!4d${num}`).exec(full)
+    || new RegExp(`[?&](?:q|query|ll|center|destination|daddr|sll)=${num},\s*${num}`).exec(full)
+    || new RegExp(`@${num},${num}`).exec(full);
+  const place = /\/place\/([^/@?]+)/.exec(full)?.[1]?.replace(/\+/g, ' ')
+    || (() => { try { const p = new URL(u).searchParams; return p.get('q') || p.get('query') || p.get('destination') || ''; } catch { return ''; } })();
+  if (m) {
+    const lat = Number(m[1]), lng = Number(m[2]);
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    const rev = await nominatimReverse(lat, lng, lang).catch(() => null);
+    return { lat, lng, addr: rev?.addr || place || '', cc: rev?.cc || '' };
+  }
+  if (place && !/^https?:/i.test(place)) return searchLoose(place, lang);
+  return null;
+}
+
+/** Google 地圖給的地名常是「日本北海道小樽市 小樽運河」：查不到就拿掉國名、只用最後的地點名再試 */
+async function searchLoose(q, lang) {
+  const noCountry = q.replace(/^(日本|대한민국|韓國|台灣|臺灣|中國|中国|泰國|ประเทศไทย|Japan|Korea|Taiwan|Thailand)\s*/i, '');
+  const words = noCountry.split(/\s+/).filter(Boolean);
+  const tries = [...new Set([q, noCountry, words.length > 1 ? `${words.at(-1)} ${words.slice(0, -1).join(' ')}` : '', words.at(-1) || ''].filter(Boolean))];
+  for (const [i, t] of tries.entries()) {
+    if (i) await new Promise((r) => setTimeout(r, 1100));
+    const res = await nominatimSearch(t, lang);
+    if (res) return res;
+  }
+  return null;
 }
 
 /** Nominatim 的地址是「小 → 大」用逗號隔開；東亞習慣「大 → 小」連在一起寫 */

@@ -7,7 +7,7 @@
  */
 
 // 回給網頁的 API 版本（網頁可以用它判斷這份試算表的程式碼新舊）
-var KIT_VERSION = 1;
+var KIT_VERSION = 2; // 2：地理編碼看得懂 Google 地圖連結
 
 // 網頁會讀取的分頁
 var SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
@@ -45,6 +45,7 @@ function geocode_(queries) {
 }
 
 function geocodeOne_(q) {
+  if (/^https?:\/\//i.test(q)) return geocodeLink_(q);
   try {
     var r = Maps.newGeocoder().setLanguage('zh-TW').geocode(q);
     if (r.status !== 'OK' || !r.results.length) return null;
@@ -663,6 +664,48 @@ function tplPhrases_(sh, T) {
   sh.getRange(1, 1, 1, 3).setValues([[P[0], '英文', '中文']]).setFontWeight('bold');
   if (T.sample) sh.getRange(2, 1, P[1].length, 3).setValues(P[1]);
   sh.setColumnWidths(1, 3, 180);
+}
+
+/**
+ * Google 地圖連結 → 座標：短網址（maps.app.goo.gl）先跟著轉址，網址裡有座標就用座標反查地址，
+ * 沒有座標就用網址裡的地名去查。
+ */
+function geocodeLink_(url) {
+  var u = url;
+  for (var hop = 0; hop < 6; hop++) {
+    var host = (/^https?:\/\/([^/?#]+)/i.exec(u) || [])[1] || '';
+    if (host === 'consent.google.com') { var c = /[?&]continue=([^&]+)/.exec(u); if (c) { u = decodeURIComponent(c[1]); continue; } }
+    if (!/(^|\.)goo\.gl$|^g\.co$/.test(host)) break;
+    try {
+      var r = UrlFetchApp.fetch(u, { followRedirects: false, muteHttpExceptions: true });
+      var loc = r.getHeaders()['Location'] || r.getHeaders()['location'];
+      if (!loc) break;
+      u = loc;
+    } catch (err) { break; }
+  }
+  var full = u;
+  try { full = decodeURIComponent(u.replace(/\+/g, ' ')); } catch (err) {}
+  var n = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  var m = new RegExp('!3d' + n + '!4d' + n).exec(full)
+    || new RegExp('[?&](?:q|query|ll|center|destination|daddr|sll)=' + n + ',\\s*' + n).exec(full)
+    || new RegExp('@' + n + ',' + n).exec(full);
+  var place = ((/\/place\/([^/@?]+)/.exec(full) || [])[1]) || ((/[?&](?:q|query|destination)=([^&]+)/.exec(full) || [])[1]) || '';
+  if (m) {
+    var lat = Number(m[1]), lng = Number(m[2]);
+    var res = { lat: lat, lng: lng, addr: place, cc: '' };
+    try {
+      var g = Maps.newGeocoder().setLanguage('zh-TW').reverseGeocode(lat, lng);
+      if (g.status === 'OK' && g.results.length) {
+        (g.results[0].address_components || []).forEach(function (c) { if ((c.types || []).indexOf('country') >= 0) res.cc = c.short_name; });
+        var lang = GEO_LANG[res.cc] || 'en';
+        var g2 = lang === 'zh-TW' ? g : Maps.newGeocoder().setLanguage(lang).reverseGeocode(lat, lng);
+        if (g2.status === 'OK' && g2.results.length) res.addr = g2.results[0].formatted_address;
+      }
+    } catch (err) {}
+    return res;
+  }
+  if (place && !/^https?:/i.test(place)) return geocodeOne_(place);
+  return null;
 }
 
 /** 區域文字 → 國家代碼（JP、KR…），查不到回傳空字串 */

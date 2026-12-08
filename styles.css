@@ -118,8 +118,12 @@ body.editing #editBtn { background: linear-gradient(160deg, #fff8dc, #ffe7a3); b
   .edit-bar .save-state { white-space: nowrap; font-size: 0.78rem; }
   .edit-bar button { flex: 0 0 auto; }
 }
-@media (max-width: 899px) { .edit-bar { padding-right: 118px; min-height: 60px; } } /* 讓出右上角的按鈕 */
-.edit-bar button { border: 0; background: #6b5300; color: #fff; border-radius: 999px; padding: 4px 14px; }
+/* 編輯中：右上角的重新整理／編輯圓鈕先藏起來（編輯時不會自動更新，筆的功能由「完成」取代），「完成」放在編輯列最右邊 */
+body.editing .hero-actions { display: none; }
+.edit-bar { min-height: 52px; }
+.edit-bar button { border: 0; background: #6b5300; color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 700; font-size: 0.92rem;
+  box-shadow: 0 2px 6px rgba(107, 83, 0, 0.25); }
+.edit-bar button:active { transform: scale(0.95); }
 @media (min-width: 900px) { .edit-bar { top: 51px; } }
 
 /* ---------- 主要內容 ---------- */
@@ -620,3 +624,20 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 /* 住宿：設定住幾晚 */
 .stay-nights { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #dde6ef; font-weight: 700; color: var(--navy); }
 .stay-nights .link.danger { margin-left: auto; font-weight: 400; }
+.plan-add { display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- 網頁自己的對話框（取代瀏覽器的 prompt / confirm） ---------- */
+.ui-dialog { position: fixed; inset: 0; z-index: 60; background: rgba(15, 30, 50, 0.45); display: flex; align-items: center; justify-content: center;
+  padding: 20px; animation: ui-fade 0.15s ease-out; }
+.ui-dialog-box { background: #fff; border-radius: 18px; padding: 18px 18px 14px; width: min(400px, 100%); box-shadow: 0 12px 40px rgba(10, 30, 55, 0.3);
+  display: flex; flex-direction: column; gap: 10px; animation: ui-pop 0.18s ease-out; }
+.ui-dialog-box h3 { margin: 0; font-size: 1.05rem; color: var(--navy); }
+.ui-dialog-box p { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.ui-dialog-box .in { width: 100%; font-size: 1rem; padding: 9px 10px; }
+.ui-field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: var(--navy); font-size: 0.9rem; }
+.ui-field small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.ui-dialog-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.ui-dialog-btns .btn { padding: 8px 18px; font-size: 0.95rem; }
+.btn.primary-btn.danger { background: #c0392b; }
+@keyframes ui-fade { from { opacity: 0; } }
+@keyframes ui-pop { from { transform: scale(0.94); opacity: 0; } }
