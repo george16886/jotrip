@@ -13,7 +13,7 @@ window.TRIP_CONFIG = {
   DEMO_TRIP: '',
 
   // 網頁最下方的贊助連結（Buy Me a Coffee、Ko-fi、Portaly…），留空就不顯示
-  SPONSOR_URL: '',
+  SPONSOR_URL: 'https://portaly.cc/george16886',
   SPONSOR_TEXT: '☕ 喜歡 TripKit 嗎？請作者喝杯咖啡',
 
   // 網頁開著時每隔幾分鐘自動抓一次試算表（編輯中不會抓）
