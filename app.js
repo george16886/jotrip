@@ -1972,9 +1972,14 @@ function createTripForm() {
     h(attrs.tag || 'input', { class: 'in', name, ...attrs, tag: undefined }));
   const form = h('form', { class: 'cf-form' },
     f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '例如：🌸2027 京都賞櫻' }),
-    h('div', { class: 'cf-row' },
-      f('start', '出發日', { type: 'date', required: true, value: todayIso(start) }),
-      f('end', '回程日', { type: 'date', required: true, value: todayIso(new Date(start.getTime() + 4 * 864e5)) })),
+    // 日期：自己畫的日曆，先點出發日、再點回程日，點完自動收起來（不用按系統日曆的「完成」）
+    h('input', { type: 'hidden', name: 'start', value: todayIso(start) }),
+    h('input', { type: 'hidden', name: 'end', value: todayIso(new Date(start.getTime() + 4 * 864e5)) }),
+    h('div', { class: 'cf-dates' },
+      h('button', { type: 'button', class: 'cf-date', 'data-pick': 'start' }, h('small', null, '出發日'), h('b')),
+      h('span', { class: 'cf-arrow' }, '→'),
+      h('button', { type: 'button', class: 'cf-date', 'data-pick': 'end' }, h('small', null, '回程日'), h('b'))),
+    h('div', { class: 'cal', hidden: true }),
     h('p', { class: 'cf-days' }),
     f('region', '要去哪裡', { required: true, maxlength: 80, placeholder: '例如：京都市、首爾、曼谷' }, '城市名稱，查天氣、地圖、匯率用'),
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
@@ -1988,30 +1993,67 @@ function createTripForm() {
     const a = new Date(form.elements.start.value + 'T00:00'), b = new Date(form.elements.end.value + 'T00:00');
     return isNaN(a) || isNaN(b) ? 0 : Math.round((b - a) / 864e5) + 1;
   };
+  const cal = form.querySelector('.cal');
+  const dateLabel = (iso) => { const d = new Date(iso + 'T00:00'); return `${d.getFullYear()}/${md(d)}（${WEEK[d.getDay()]}）`; };
+  let picking = null; // 'start' | 'end' | null（日曆收起來）
+  let month = null;   // 日曆目前顯示的那個月（1 號）
   const showDays = () => {
     const n = daysOf(), out = form.querySelector('.cf-days');
-    form.elements.end.min = form.elements.start.value;
     out.className = 'cf-days' + (n >= 1 && n <= 60 ? '' : ' bad');
     out.textContent = n >= 1 && n <= 60 ? `🗓️ 共 ${n} 天${n > 1 ? ` ${n - 1} 夜` : '（當天來回）'}` : n > 60 ? '最多 60 天' : '回程日要在出發日之後';
+    form.querySelectorAll('.cf-date').forEach((b) => {
+      b.querySelector('b').textContent = dateLabel(form.elements[b.dataset.pick].value);
+      b.classList.toggle('active', picking === b.dataset.pick);
+    });
+  };
+  const drawCal = () => {
+    cal.hidden = !picking;
+    if (!picking) return;
+    const s0 = form.elements.start.value, e0 = form.elements.end.value;
+    const y = month.getFullYear(), m = month.getMonth();
+    const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate();
+    const todayS = todayIso();
+    const cells = [];
+    for (let i = 0; i < first; i++) cells.push(h('span'));
+    for (let d = 1; d <= last; d++) {
+      const iso = todayIso(new Date(y, m, d));
+      const cls = ['cal-day', iso === s0 ? 'sel-start' : '', iso === e0 ? 'sel-end' : '', iso > s0 && iso < e0 ? 'in-range' : '', iso === todayS ? 'today' : ''].filter(Boolean).join(' ');
+      cells.push(h('button', { type: 'button', class: cls, onclick: () => pickDay(iso) }, d));
+    }
+    const nav = (k) => () => { month = new Date(y, m + k, 1); drawCal(); };
+    cal.replaceChildren(
+      h('div', { class: 'cal-head' },
+        h('button', { type: 'button', class: 'cal-nav', onclick: nav(-1), 'aria-label': '上個月' }, '‹'),
+        h('b', null, `${y} 年 ${m + 1} 月`),
+        h('button', { type: 'button', class: 'cal-nav', onclick: nav(1), 'aria-label': '下個月' }, '›')),
+      h('p', { class: 'cal-hint' }, picking === 'start' ? '👆 點出發日' : '👆 再點回程日'),
+      h('div', { class: 'cal-grid' }, WEEK.map((w) => h('span', { class: 'cal-w' }, w)), cells));
+  };
+  const open = (which) => {
+    picking = which;
+    const d = new Date(form.elements[which].value + 'T00:00');
+    month = new Date(d.getFullYear(), d.getMonth(), 1);
+    showDays(); drawCal();
   };
   let lastDays = 5;
-  form.elements.start.addEventListener('change', () => {
-    // 改出發日時，回程日跟著移動，保持同樣天數
-    const a = new Date(form.elements.start.value + 'T00:00');
-    if (!isNaN(a)) form.elements.end.value = todayIso(new Date(a.getTime() + (lastDays - 1) * 864e5));
-    showDays();
-    if (!isNaN(a)) openEndPicker();
-  });
-  // 手機：選好出發日，接著自動打開回程日的日曆（電腦用鍵盤打日期時不跳，免得每打一個數字就彈出來）
-  const openEndPicker = () => {
-    if (!matchMedia('(pointer: coarse)').matches) return;
-    const end = form.elements.end;
-    end.classList.add('flash');
-    setTimeout(() => end.classList.remove('flash'), 1200);
-    // 要在同一個點擊事件裡打開，iPhone 才會接受（延遲之後 Safari 會忽略）
-    try { end.showPicker(); } catch { end.focus(); }
+  const pickDay = (iso) => {
+    if (picking === 'start') {
+      // 選好出發日：回程日先照原本的天數往後排，接著選回程日
+      form.elements.start.value = iso;
+      form.elements.end.value = todayIso(new Date(new Date(iso + 'T00:00').getTime() + (lastDays - 1) * 864e5));
+      picking = 'end';
+    } else if (iso < form.elements.start.value) {
+      // 回程日點到出發日之前：當成重新選出發日
+      form.elements.start.value = iso;
+      form.elements.end.value = todayIso(new Date(new Date(iso + 'T00:00').getTime() + (lastDays - 1) * 864e5));
+    } else {
+      form.elements.end.value = iso;
+      lastDays = daysOf();
+      picking = null; // 兩個都選好了，收起來
+    }
+    showDays(); drawCal();
   };
-  form.elements.end.addEventListener('change', () => { if (daysOf() >= 1) lastDays = daysOf(); showDays(); });
+  form.querySelectorAll('.cf-date').forEach((b) => b.addEventListener('click', () => (picking === b.dataset.pick ? (picking = null, showDays(), drawCal()) : open(b.dataset.pick))));
   showDays();
   const ts = form.querySelector?.('.ts-box');
   if (ts) {

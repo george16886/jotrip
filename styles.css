@@ -580,3 +580,26 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .cf-note { font-size: 0.85rem; margin: 0; }
 .cf-field .in.flash { animation: flash-in 1.2s ease-out; }
 @keyframes flash-in { 0%, 40% { outline: 3px solid #f6c453; background: #fff4cc; } 100% { outline: 3px solid transparent; } }
+
+/* ---------- 建立旅行：自己畫的日期範圍日曆 ---------- */
+.cf-dates { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.cf-date { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid #e3d48f; background: #fffdf3;
+  border-radius: 10px; padding: 7px 10px; font: inherit; color: var(--navy); cursor: pointer; min-width: 0; }
+.cf-date small { color: var(--muted); font-size: 0.78rem; }
+.cf-date b { font-size: 0.95rem; white-space: nowrap; }
+.cf-date.active { outline: 2px solid var(--accent); background: #fff; }
+.cf-arrow { color: var(--muted); }
+.cal { border: 1px solid #dde6ef; border-radius: 14px; padding: 10px; background: #fff; }
+.cal[hidden] { display: none; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-nav { width: 36px; height: 36px; border-radius: 50%; background: var(--ice); color: var(--navy); font-size: 1.3rem; line-height: 1; border: 0; cursor: pointer; }
+.cal-hint { margin: 4px 0 6px; text-align: center; color: var(--accent); font-weight: 700; font-size: 0.88rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 3px; text-align: center; }
+.cal-w { font-size: 0.75rem; color: var(--muted); padding-bottom: 2px; }
+.cal-day { height: 38px; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; border-radius: 10px; }
+.cal-day.today { font-weight: 800; text-decoration: underline; }
+.cal-day.in-range { background: #e3f0fb; border-radius: 0; }
+.cal-day.sel-start, .cal-day.sel-end { background: var(--navy); color: #fff; font-weight: 700; }
+.cal-day.sel-start { border-radius: 10px 0 0 10px; }
+.cal-day.sel-end { border-radius: 0 10px 10px 0; }
+.cal-day.sel-start.sel-end { border-radius: 10px; }
