@@ -2,9 +2,12 @@
 (() => {
   const D = '#3a4a5c';      // 眼睛、線條
   const BL = '#ff8fa3';     // 腮紅
-  const eyes = (x1, x2, y, r = 1.35) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${D}"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${D}"/>`;
-  const smile = (x, y, w = 2.6) => `<path d="M${x - w / 2} ${y}q${w / 2} ${w / 2} ${w} 0" fill="none" stroke="${D}" stroke-width="1.3" stroke-linecap="round"/>`;
-  const blush = (x1, x2, y, r = 1.7, c = BL) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${c}" opacity=".6"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${c}" opacity=".6"/>`;
+  // 亮晶晶的眼睛：深色圓點 + 右上角白色反光
+  const eyes = (x1, x2, y, r = 1.35) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${D}"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${D}"/>` +
+    (r >= 0.9 ? `<circle cx="${x1 + r * .35}" cy="${y - r * .4}" r="${r * .36}" fill="#fff"/><circle cx="${x2 + r * .35}" cy="${y - r * .4}" r="${r * .36}" fill="#fff"/>` : '');
+  const smile = (x, y, w = 2.6) => `<path d="M${x - w * .4} ${y}q${w * .4} ${w * .4} ${w * .8} 0" fill="none" stroke="${D}" stroke-width="1.05" stroke-linecap="round"/>`;
+  // 橢圓腮紅
+  const blush = (x1, x2, y, r = 1.7, c = BL) => `<ellipse cx="${x1}" cy="${y}" rx="${r * 1.05}" ry="${r * .62}" fill="${c}" opacity=".72"/><ellipse cx="${x2}" cy="${y}" rx="${r * 1.05}" ry="${r * .62}" fill="${c}" opacity=".72"/>`;
   const face = (x1, x2, y, b) => eyes(x1, x2, y) + smile((x1 + x2) / 2, y + 2.3) + (b ? blush(b[0], b[1], y + 2.2) : '');
   const kawaii = (x1, x2, y, r = 1.3, bc = BL) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${D}"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${D}"/>` +
     `<circle cx="${x1 + r * .35}" cy="${y - r * .4}" r="${r * .36}" fill="#fff"/><circle cx="${x2 + r * .35}" cy="${y - r * .4}" r="${r * .36}" fill="#fff"/>` +
