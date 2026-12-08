@@ -98,9 +98,34 @@ function tkClient_() {
     u.addEventListener('paste', function () { setTimeout(function () { if (/\/exec\/?\s*$/.test(u.value)) go(); }, 50); });
   }
   var f = $('f');
+  // 天數：出發日和回程日自動算（含頭尾），顯示「共 5 天 4 夜」
+  var iso = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  function daysOf() {
+    var a = new Date(f.start.value + 'T00:00'), b = new Date(f.end.value + 'T00:00');
+    return isNaN(a) || isNaN(b) ? 0 : Math.round((b - a) / 864e5) + 1;
+  }
+  function showDays() {
+    var n = daysOf(), out = $('days');
+    f.end.min = f.start.value;
+    out.style.color = n >= 1 && n <= 60 ? '#16324f' : '#c0392b';
+    out.textContent = n >= 1 && n <= 60 ? '🗓️ 共 ' + n + ' 天' + (n > 1 ? ' ' + (n - 1) + ' 夜' : '（當天來回）') : n > 60 ? '最多 60 天' : '回程日要在出發日之後';
+  }
+  if (f) {
+    var lastDays = 5;
+    f.start.onchange = function () {
+      // 改出發日時，回程日跟著移動，保持同樣天數
+      var a = new Date(f.start.value + 'T00:00');
+      if (!isNaN(a)) f.end.value = iso(a.getTime() + (lastDays - 1) * 864e5);
+      showDays();
+    };
+    f.end.onchange = function () { if (daysOf() >= 1) lastDays = daysOf(); showDays(); };
+    showDays();
+  }
   if (f) f.onsubmit = function (e) {
     e.preventDefault();
-    var d = { title: f.title.value, start: f.start.value, days: f.days.value, region: f.region.value, people: f.people.value, password: f.password.value, sample: f.sample.checked };
+    var n = daysOf();
+    if (!(n >= 1 && n <= 60)) { err(n > 60 ? '旅行最多 60 天' : '回程日要在出發日之後'); return; }
+    var d = { title: f.title.value, start: f.start.value, days: n, region: f.region.value, people: f.people.value, password: f.password.value, sample: f.sample.checked };
     $('b').disabled = true;
     $('w').textContent = '建立中，大約 20 秒…';
     $('m').className = 'msg';
@@ -126,20 +151,22 @@ function tkShowSetup() {
   }
   var start = new Date(); start.setDate(start.getDate() + 30);
   var startIso = Utilities.formatDate(start, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var endIso = Utilities.formatDate(new Date(start.getTime() + 4 * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var name = ss.getName().replace(/^(的)?副本\s*[-–]?\s*|^Copy of\s*|\s*的副本$/gi, '');
   if (/範本|TripKit/i.test(name)) name = '';
   tkDialog_(
     '<div id="main"><form id="f">' +
     '<label>旅行名稱 <small>（也是網頁標題，可以加 emoji）</small></label><input name="title" required maxlength="60" value="' + tkEsc_(name) + '" placeholder="例如：🌸2027 京都賞櫻">' +
     '<div class="row"><div><label>出發日</label><input name="start" type="date" required value="' + startIso + '"></div>' +
-    '<div><label>共幾天</label><input name="days" type="number" min="1" max="60" required value="5"></div></div>' +
+    '<div><label>回程日</label><input name="end" type="date" required value="' + endIso + '"></div></div>' +
+    '<div id="days" style="font-weight:700;margin-top:6px"></div>' +
     '<label>要去哪裡 <small>（城市名稱，查天氣、地圖、匯率用）</small></label><input name="region" required placeholder="例如：京都市、首爾、曼谷">' +
     '<label>成員 <small>（記帳用，用逗號或空白隔開，最多 8 人）</small></label><textarea name="people" required placeholder="例如：小明, 小華, 小美"></textarea>' +
     '<label>編輯密碼 <small>（朋友在網頁上記帳、修改時要輸入）</small></label><input name="password" required minlength="4" maxlength="40" placeholder="至少 4 個字">' +
     '<label style="font-weight:400"><input name="sample" type="checkbox" checked style="width:auto"> 放一些範例資料（看懂格式後可以刪掉）</label>' +
     '<div class="actions"><button class="btn red" id="b">🚀 建立我的旅行網頁</button><span id="w"></span></div></form></div>' +
     '<div class="msg" id="m"></div>',
-    '🚀 建立旅行網頁', 620, tkDeployData_('form'));
+    '🚀 建立旅行網頁', 650, tkDeployData_('form'));
 }
 
 /** 由設定表單呼叫 */
