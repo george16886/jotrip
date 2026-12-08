@@ -223,7 +223,7 @@ async function editTrip(req, env, id) {
 const LANG = { JP: 'ja', KR: 'ko', TW: 'zh-TW', HK: 'zh-HK', MO: 'zh-HK', CN: 'zh-CN', TH: 'th', VN: 'vi', ID: 'id', MY: 'ms',
   FR: 'fr', DE: 'de', AT: 'de', CH: 'de', IT: 'it', ES: 'es', MX: 'es', PT: 'pt', BR: 'pt', NL: 'nl', CZ: 'cs', TR: 'tr', PL: 'pl' };
 const BIG_TO_SMALL = new Set(['JP', 'KR', 'CN', 'TW', 'HK', 'MO']);
-const PER_REQUEST = 6;
+const PER_REQUEST = 4; // 每個地點最多試幾種寫法，Cloudflare 免費版每個請求最多 50 次對外連線
 
 async function geocodeRoute(env, id, raw) {
   const row = await env.DB.prepare('SELECT cc FROM trips WHERE id = ?').bind(id).first();
@@ -244,7 +244,8 @@ async function geocode(env, queries, tripCc) {
   for (let q of queries) {
     q = String(q || '').trim().slice(0, 200);
     if (!q || q in out) continue;
-    const hit = await env.DB.prepare('SELECT json, ts FROM geo WHERE k = ?').bind(lang + '|' + q).first();
+    const ck = `v2|${tripCc}|${lang}|${q}`; // v2：查詢限定國家、逐步放寬
+    const hit = await env.DB.prepare('SELECT json, ts FROM geo WHERE k = ?').bind(ck).first();
     // 查不到的結果 7 天後再試
     if (hit && (hit.json !== 'null' || Date.now() - hit.ts < 7 * 864e5)) out[q] = JSON.parse(hit.json);
     else todo.push(q);
@@ -252,9 +253,9 @@ async function geocode(env, queries, tripCc) {
   for (const [i, q] of todo.slice(0, PER_REQUEST).entries()) {
     if (i) await new Promise((r) => setTimeout(r, 1100));
     let res = null;
-    try { res = /^https?:\/\//i.test(q) ? await geocodeLink(q, lang) : await nominatimSearch(q, lang); } catch {}
+    try { res = /^https?:\/\//i.test(q) ? await geocodeLink(q, lang, tripCc) : await searchLoose(q, lang, tripCc); } catch {}
     out[q] = res;
-    await env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(lang + '|' + q, JSON.stringify(res), Date.now()).run();
+    await env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(`v2|${tripCc}|${lang}|${q}`, JSON.stringify(res), Date.now()).run();
   }
   return out;
 }
@@ -262,8 +263,9 @@ async function geocode(env, queries, tripCc) {
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const UA = { 'User-Agent': 'TripKit/1.0 (travel planner)' };
 
-async function nominatimSearch(q, lang) {
-  const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=1&addressdetails=1&accept-language=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
+async function nominatimSearch(q, lang, onlyCc = '') {
+  const only = onlyCc ? `&countrycodes=${onlyCc.toLowerCase()}` : ''; // 限定在旅行的國家，免得跑到別的國家去
+  const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=1&addressdetails=1&accept-language=${encodeURIComponent(lang)}${only}&q=${encodeURIComponent(q)}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) return null;
   const [g] = await r.json();
   if (!g) return null;
@@ -284,7 +286,7 @@ async function nominatimReverse(lat, lng, lang) {
  * Google 地圖連結 → 座標。短網址（maps.app.goo.gl）先跟著轉址拿到完整網址；
  * 網址裡有座標就用座標（!3d…!4d… 是地點本身，@… 是地圖中心），沒有就用網址裡的地名去查。
  */
-async function geocodeLink(url, lang) {
+async function geocodeLink(url, lang, cc = '') {
   let u = url;
   for (let hop = 0; hop < 6; hop++) {
     let host = '';
@@ -310,18 +312,40 @@ async function geocodeLink(url, lang) {
     const rev = await nominatimReverse(lat, lng, lang).catch(() => null);
     return { lat, lng, addr: rev?.addr || place || '', cc: rev?.cc || '' };
   }
-  if (place && !/^https?:/i.test(place)) return searchLoose(place, lang);
+  if (place && !/^https?:/i.test(place)) return searchLoose(place, lang, cc);
   return null;
 }
 
-/** Google 地圖給的地名常是「日本北海道小樽市 小樽運河」：查不到就拿掉國名、只用最後的地點名再試 */
-async function searchLoose(q, lang) {
-  const noCountry = q.replace(/^(日本|대한민국|韓國|台灣|臺灣|中國|中国|泰國|ประเทศไทย|Japan|Korea|Taiwan|Thailand)\s*/i, '');
-  const words = noCountry.split(/\s+/).filter(Boolean);
-  const tries = [...new Set([q, noCountry, words.length > 1 ? `${words.at(-1)} ${words.slice(0, -1).join(' ')}` : '', words.at(-1) || ''].filter(Boolean))];
-  for (const [i, t] of tries.entries()) {
+/**
+ * 地名、地址逐步放寬再查：OpenStreetMap 查不到完整的門牌（例如「305新竹縣新埔鎮新民里中正路533號錢都日式涮涮鍋」），
+ * 就依序試：拿掉國名和郵遞區號 → 拿掉店名 → 拿掉村里 → 只到路名 → 只到鄉鎮區。
+ */
+function looseCandidates(q) {
+  const out = [q];
+  let a = q.replace(/^(日本|대한민국|韓國|台灣|臺灣|中國|中国|泰國|ประเทศไทย|Japan|Korea|Taiwan|Thailand)\s*(?=\S)/i, '').replace(/^〒?\d{3}-?\d{0,4}\s*/, '').trim();
+  out.push(a);
+  const words = a.split(/\s+/).filter(Boolean);
+  if (words.length > 1) { out.push(`${words.at(-1)} ${words.slice(0, -1).join(' ')}`, words.at(-1)); a = words.join(''); }
+  const hao = a.search(/[號号番](?!地)/);
+  if (hao > 0) {
+    const addr = a.slice(0, hao + 1);
+    const shop = a.slice(hao + 1).trim();
+    out.push(addr, addr.replace(/[^縣市區鎮鄉]{1,4}[里村](?=.*[路街道])/, ''));
+    var shopTown = shop && /^(.*?[縣市]?.*?[區鎮鄉市])/.exec(addr)?.[1];
+  }
+  // 先試路名（至少在對的那條路上），店名放後面（容易配到同名的別家）
+  const road = /^(.*?(?:路|街|大道|通り|通|筋)(?:[一二三四五六七八九十\d]+段)?)/.exec(a.replace(/[^縣市區鎮鄉]{1,4}[里村](?=.*[路街道])/, ''))?.[1];
+  if (road) out.push(road);
+  if (shopTown) out.push(`${a.slice(hao + 1).trim()} ${shopTown}`);
+  const town2 = /^(.{2,}?[區鎮鄉区町])/.exec(a)?.[1];
+  if (town2) out.push(town2);
+  return [...new Set(out.map((x) => x.trim()).filter((x) => x.length >= 2))].slice(0, 6);
+}
+
+async function searchLoose(q, lang, cc = '') {
+  for (const [i, t] of looseCandidates(q).entries()) {
     if (i) await new Promise((r) => setTimeout(r, 1100));
-    const res = await nominatimSearch(t, lang);
+    const res = await nominatimSearch(t, lang, cc);
     if (res) return res;
   }
   return null;
