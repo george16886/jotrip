@@ -2040,7 +2040,10 @@ function createTripForm() {
         h('button', { type: 'button', class: 'cal-nav', onclick: nav(-1), 'aria-label': '上個月' }, '‹'),
         h('b', null, `${y} 年 ${m + 1} 月`),
         h('button', { type: 'button', class: 'cal-nav', onclick: nav(1), 'aria-label': '下個月' }, '›')),
-      h('p', { class: 'cal-hint' }, picking === 'start' ? '👆 點出發日' : '👆 再點回程日'),
+      h('p', { class: 'cal-hint' },
+        h('span', { class: 'cal-step' + (picking === 'start' ? ' on' : ' done') }, h('i', null, '1'), '出發日'),
+        h('span', { class: 'cal-step-line' }),
+        h('span', { class: 'cal-step' + (picking === 'end' ? ' on' : '') }, h('i', null, '2'), '回程日')),
       h('div', { class: 'cal-grid' }, WEEK.map((w) => h('span', { class: 'cal-w' }, w)), cells));
   };
   const open = (which) => {

@@ -45,7 +45,11 @@ function tkDialog_(body, title, height, data) {
     '.cf-date small{color:#6b7c8f;font-size:12px}.cf-date b{white-space:nowrap}.cf-date.active{outline:2px solid #2f80c9}' +
     '.cal{border:1px solid #dde6ef;border-radius:12px;padding:8px;margin-top:8px}.cal[hidden]{display:none}' +
     '.cal-head{display:flex;align-items:center;justify-content:space-between}.cal-nav{width:32px;height:32px;border-radius:50%;background:#eef4fa;color:#16324f;border:0;font-size:18px;cursor:pointer}' +
-    '.cal-hint{margin:2px 0 4px;text-align:center;color:#2f80c9;font-weight:700;font-size:13px}' +
+    '.cal-hint{margin:4px 0 6px;display:flex;align-items:center;justify-content:center;gap:6px}' +
+    '.cal-step{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 3px;border-radius:999px;background:#eef4fa;color:#6b7c8f;font-size:12px;font-weight:700}' +
+    '.cal-step i{width:17px;height:17px;border-radius:50%;background:#c9d6e3;color:#fff;font-style:normal;font-size:11px;display:inline-flex;align-items:center;justify-content:center}' +
+    '.cal-step.on{background:#16324f;color:#fff}.cal-step.on i{background:#f6c453;color:#16324f}.cal-step.done i{background:#6fbf8e}' +
+    '.cal-step-line{width:14px;height:2px;border-radius:1px;background:#c9d6e3}' +
     '.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;text-align:center}.cal-w{font-size:12px;color:#6b7c8f}' +
     '.cal-day{height:32px;border:0;background:none;font:inherit;color:#1c2b3a;cursor:pointer;border-radius:8px}.cal-day:hover{background:#eef4fa}' +
     '.cal-day.today{font-weight:800;text-decoration:underline}.cal-day.in-range{background:#e3f0fb;border-radius:0}' +
@@ -134,7 +138,8 @@ function tkClient_() {
     var s0 = f.start.value, e0 = f.end.value, y = month.getFullYear(), m = month.getMonth();
     var first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate(), today = iso(Date.now());
     var html = '<div class="cal-head"><button type="button" class="cal-nav" data-k="-1">‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button type="button" class="cal-nav" data-k="1">›</button></div>' +
-      '<p class="cal-hint">' + (picking === 'start' ? '👆 點出發日' : '👆 再點回程日') + '</p><div class="cal-grid">' +
+      '<p class="cal-hint"><span class="cal-step ' + (picking === 'start' ? 'on' : 'done') + '"><i>1</i>出發日</span><span class="cal-step-line"></span>' +
+      '<span class="cal-step ' + (picking === 'end' ? 'on' : '') + '"><i>2</i>回程日</span></p><div class="cal-grid">' +
       WEEK.map(function (w) { return '<span class="cal-w">' + w + '</span>'; }).join('');
     for (var i = 0; i < first; i++) html += '<span></span>';
     for (var d = 1; d <= last; d++) {
