@@ -1,5 +1,9 @@
 # 🧳 TripKit 旅行網頁
 
+[![開始使用](https://img.shields.io/badge/🌐_開始使用-e2574c?style=for-the-badge)](https://george16886.github.io/tripkit/?new)
+[![使用說明](https://img.shields.io/badge/📖_使用說明-2f80c9?style=for-the-badge)](https://george16886.github.io/tripkit/help.html)
+[![贊助](https://img.shields.io/badge/☕_請作者喝杯咖啡-f6c453?style=for-the-badge)](https://portaly.cc/george16886)
+
 全團共用的旅行 App：記帳分攤、每日行程、地圖、天氣、美食景點、行李清單、「給司機看」。
 
 兩種存資料的方式，共用同一個網站：
@@ -93,7 +97,12 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 
 ## 安全與隱私
 
-- 資料存在每個使用者自己的 Google 雲端硬碟；網頁應用程式以試算表擁有者身分執行。
-- 知道網址的人能讀行程。寫入需要編輯密碼，存在指令碼屬性 `EDIT_TOKEN`。
-- 不要在試算表寫護照號碼、訂位代號、信用卡資料。
-- 要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。
+- 知道網址的人能讀行程；寫入需要編輯密碼。不要寫護照號碼、訂位代號、信用卡資料。
+- **Cloudflare 版**：資料存在網站擁有者的 Cloudflare D1。密碼只存雜湊。旅程最後一天過後 30 天自動刪除；之前可以在「備註」頁下載備份或刪除整趟旅行。
+- **Google 試算表版**：資料存在每個使用者自己的 Google 雲端硬碟，網頁應用程式以試算表擁有者身分執行，密碼存在指令碼屬性 `EDIT_TOKEN`。不會自動刪除；要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。
+
+## 贊助
+
+TripKit 免費、沒有廣告、不用註冊。覺得好用的話，歡迎 [☕ 請作者喝杯咖啡](https://portaly.cc/george16886)，贊助會用在網站維護和開發新功能。
+
+網站每一頁最下方也有贊助按鈕，網址設定在 `config.js` 的 `SPONSOR_URL`。
