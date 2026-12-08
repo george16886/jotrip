@@ -164,7 +164,7 @@ function tkClient_() {
   // 旅行名稱：依目的地和日期自動產生（跟網站一樣）；自己改過就不再覆蓋，清空會恢復自動
   function autoTitle(region, startIso) {
     var short = function (p) {
-      return p.replace(/^(日本|韓國|南韓|泰國|中國|台灣|臺灣)\s*/, '').replace(/^北海道\s*(?=\S)/, '').replace(/^東京都$/, '東京').replace(/^(.{2,})[市縣县]$/, '$1');
+      return p.replace(/^(日本|韓國|南韓|泰國|中國|台灣|臺灣)\s*(?=\S)/, '').replace(/^北海道\s*(?=\S)/, '').replace(/^東京都$/, '東京').replace(/^(.{2,})[市縣县]$/, '$1');
     };
     var parts = String(region || '').split(/->|→|、|,|，|\//).map(function (x) { return short(x.trim()); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
     if (!parts.length) return '';

@@ -2262,7 +2262,7 @@ async function deleteTrip() {
 
 /** 自動產生旅行名稱：「京都市」+ 2027/4/3 →「🌸2027 京都之旅」（季節符號看出發月份） */
 function autoTitle(region, startIso) {
-  const short = (p) => p.replace(/^(日本|韓國|南韓|泰國|中國|台灣|臺灣)\s*/, '').replace(/^北海道\s*(?=\S)/, '')
+  const short = (p) => p.replace(/^(日本|韓國|南韓|泰國|中國|台灣|臺灣)\s*(?=\S)/, '').replace(/^北海道\s*(?=\S)/, '')
     .replace(/^東京都$/, '東京').replace(/^(.{2,})[市縣县]$/, '$1');
   const parts = [...new Set(String(region || '').split(/->|→|、|,|，|\//).map((x) => short(x.trim())).filter(Boolean))];
   if (!parts.length) return '';
