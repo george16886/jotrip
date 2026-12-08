@@ -617,3 +617,6 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .sponsor a { display: inline-block; background: #fff3d6; color: #8a5a00; text-decoration: none; font-weight: 700; font-size: 0.88rem;
   border-radius: 999px; padding: 7px 16px; box-shadow: 0 2px 8px rgba(138, 90, 0, 0.12); }
 .sponsor a:active { transform: scale(0.96); }
+/* 住宿：設定住幾晚 */
+.stay-nights { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #dde6ef; font-weight: 700; color: var(--navy); }
+.stay-nights .link.danger { margin-left: auto; font-weight: 400; }

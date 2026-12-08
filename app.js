@@ -184,7 +184,9 @@ function parsePlan() {
       if (x) d.items.push(ref(S, r, d.c));
     }
   });
-  return { days, flights, stays, rPlan, flightRows };
+  // 住宿那幾列（從 0 開始），新增住宿、改晚數用
+  const stayRows = rStay >= 0 ? [rStay, rStayPrice >= 0 ? rStayPrice : rStay + 5] : null;
+  return { days, flights, stays, rPlan, flightRows, stayRows };
 }
 
 /* ---------- 解析：吃 / 景點 ---------- */
@@ -1001,6 +1003,57 @@ const driverBtn = (target, label = '🚕') => h('button', { class: 'btn driver-b
 // 住宿：民宿名稱司機通常不認得，重點是當地語言的地址
 const stayTarget = (s) => s && { name: s.hotel?.v || s.name.v, local: '', addr: s.addr?.v || '', q: s.addr?.v || s.name.v };
 
+/* ---------- 住宿：新增、設定住幾晚、刪除（Cloudflare 版；Google 版在試算表合併儲存格） ---------- */
+
+const canEditStays = (P) => CFG.BACKEND === 'cf' && state.edit && P.stayRows;
+const stayOp = (P, col, nights) => ({ op: 'setStay', sheet: '行程表', col: col + 1, nights, r1: P.stayRows[0] + 1, r2: P.stayRows[1] + 1 });
+
+/** 這段住宿最多可以住幾晚：到下一段住宿前，或到回程日前一晚 */
+function maxNights(s0, P) {
+  const next = P.stays.filter((x) => x.s > s0).sort((a, b) => a.s - b.s)[0];
+  const lastCol = P.days.at(-1)?.c ?? s0;
+  return Math.max(1, (next ? next.s : lastCol) - s0); // 最後一天是回程日，最多住到前一晚
+}
+
+function stayNightsEditor(s, P) {
+  if (!canEditStays(P)) return null;
+  const n = s.e - s.s + 1, max = maxNights(s.s, P);
+  const dateOf = (c) => P.days.find((d) => d.c === c)?.date;
+  const sel = h('select', { class: 'mini', 'aria-label': '住幾晚' }, Array.from({ length: max }, (_, i) => {
+    const out = dateOf(s.s + i + 1);
+    return h('option', { value: i + 1 }, `${i + 1} 晚${out ? `（${md(out)} 退房）` : ''}`);
+  }));
+  sel.value = String(Math.min(n, max));
+  sel.addEventListener('change', () => {
+    if (!ensureToken()) return;
+    queueOps([stayOp(P, s.s, +sel.value)], { now: true, reload: true });
+    toast(`改成住 ${sel.value} 晚…`);
+  });
+  const del = h('button', { class: 'link danger', onclick: () => {
+    if (!confirm(`刪除「${s.name.v || s.hotel?.v || '這段住宿'}」？`)) return;
+    if (!ensureToken()) return;
+    const clears = [];
+    for (let r = P.stayRows[0]; r <= P.stayRows[1]; r++) {
+      const x = cell('行程表', r, s.s);
+      if (x?.v) clears.push({ op: 'set', sheet: '行程表', row: r + 1, col: s.s + 1, v: '', old: x.v });
+    }
+    queueOps([stayOp(P, s.s, 1), ...clears], { now: true, reload: true });
+  } }, '刪除這段住宿');
+  return h('div', { class: 'stay-nights' }, h('span', null, '住'), sel, del);
+}
+
+/** 這晚還沒有住宿：新增一段，從今晚開始住 1 晚（之後可以改晚數） */
+function addStayButton(d, P) {
+  if (!canEditStays(P)) return null;
+  return h('button', { class: 'btn add-day', onclick: () => {
+    const name = (prompt('住宿名稱（例如：京都車站前飯店）') || '').trim();
+    if (!name) return;
+    if (!ensureToken()) return;
+    queueOps([stayOp(P, d.c, 1), { op: 'set', sheet: '行程表', row: P.stayRows[0] + 2, col: d.c + 1, v: name, old: cell('行程表', P.stayRows[0] + 1, d.c)?.v || '' }], { now: true, reload: true });
+    toast('新增住宿中…');
+  } }, '＋ 新增住宿（從今晚開始）');
+}
+
 /* ---------- 今天卡片（記帳首頁最上面） ---------- */
 
 function todayCard() {
@@ -1173,7 +1226,9 @@ function renderDay(d, idx, P) {
         s.people ? [h('dt', null, '人數'), h('dd', null, field(s.people, { numeric: true, noLink: true, empty: '—' }))] : null,
         s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => 'NT$ ' + fmtMoney(num(v)), empty: '—' }))] : null,
         s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `🚆 從上一站約 ${s.travel.v.replace('hour', '小時').replace('hours', '小時').replace(/mins?/, '分')}`)] : null),
-    ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'));
+      stayNightsEditor(s, P),
+    ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'),
+    !s ? addStayButton(d, P) : null);
 
   const groundFilled = d.ground.some((g) => g.v) || d.groundPrice?.v;
   const ground = groundFilled || state.edit ? h('section', { class: 'card' },

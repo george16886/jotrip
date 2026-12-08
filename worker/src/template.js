@@ -61,7 +61,7 @@ export function buildTrip(T) {
     const nights = Math.max(1, n - 1);
     const half = nights >= 2 ? Math.ceil(nights / 2) : nights;
     const stays = nights >= 2 ? [[2, half], [2 + half, nights - half]] : [[2, 1]];
-    stays.forEach(([c, w]) => { if (w > 1) for (let r = R.stay; r <= R.stayPrice; r++) g.merge(r, c, 1, w); });
+    if (T.sample) stays.forEach(([c, w]) => { if (w > 1) for (let r = R.stay; r <= R.stayPrice; r++) g.merge(r, c, 1, w); });
 
     if (T.sample) {
       const dest = tokyo ? '成田 (NRT)' : '（目的地機場）';

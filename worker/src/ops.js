@@ -7,6 +7,7 @@
 //  {op:'deleteRow', sheet, row, col, old}                     刪整列（col/old 確認刪的是同一筆）
 //  {op:'addSection', sheet:'記帳', name}                      記帳新增分類
 //  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?}  整列搬到另一個範圍（記帳改分類）
+//  {op:'setStay', sheet:'行程表', col, nights, r1, r2}       住宿從 col 那天開始住 nights 晚：r1～r2 列（住宿那幾列）合併 col～col+nights-1
 
 const MAX_ROWS = 2000;
 const MAX_COLS = 120;
@@ -134,6 +135,26 @@ export function applyOp(sheets, op) {
     sh.rows[t.row - 1] = copy;
     deleteRow(sh, src);
     return { ok: true, row: t.row > src ? t.row - 1 : t.row };
+  }
+  if (op.op === 'setStay') {
+    const r1 = Number(op.r1), r2 = Number(op.r2), n = Number(op.nights);
+    if (!(r1 >= 1 && r2 >= r1 && r2 - r1 <= 10)) return { ok: false, error: '住宿列的範圍不對' };
+    if (!(col >= 2 && n >= 1 && n <= 60)) return { ok: false, error: '住宿晚數要在 1～60 之間' };
+    const c0 = col - 1, c1 = col - 1 + n - 1; // 從 0 開始的欄
+    const inRows = (m) => m[0] >= r1 - 1 && m[0] <= r2 - 1;
+    const anchorEmpty = (c) => { for (let r = r1; r <= r2; r++) if (cellV(sh, r, c + 1) !== '') return false; return true; };
+    // 跟別段住宿重疊就不行；空的合併範圍（沒填資料的舊住宿）直接拿掉
+    for (const m of sh.merges.filter(inRows)) {
+      if (m[1] === c0 || m[3] < c0 || m[1] > c1) continue;
+      if (!anchorEmpty(m[1])) return { ok: false, error: '跟其他住宿的日期重疊了' };
+    }
+    for (let c = c0 + 1; c <= c1; c++) {
+      if (sh.merges.some((m) => inRows(m) && m[1] <= c && m[3] >= c)) continue; // 會被拿掉的空合併範圍
+      if (!anchorEmpty(c)) return { ok: false, error: '跟其他住宿的日期重疊了' };
+    }
+    sh.merges = sh.merges.filter((m) => !(inRows(m) && m[1] <= c1 && m[3] >= c0));
+    if (n > 1) for (let r = r1; r <= r2; r++) sh.merges.push([r - 1, c0, r - 1, c1]);
+    return { ok: true };
   }
   if (op.op === 'deleteRow') {
     const cur = cellV(sh, row, col);
