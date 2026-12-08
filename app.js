@@ -1866,7 +1866,7 @@ function render() {
   const fn = views[state.view] || renderMoney;
   const y = window.scrollY;
   state.afterRender = [];
-  document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
+  document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), sponsorFooter(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
 }
@@ -1896,6 +1896,13 @@ function parseTripInput(v) {
   return '';
 }
 const openTrip = (t) => { location.href = './?trip=' + encodeURIComponent(t); };
+
+/** 每一頁最下方的贊助連結（config.js 的 SPONSOR_URL 有填才顯示） */
+function sponsorFooter() {
+  if (!/^https:\/\//.test(CFG.SPONSOR_URL || '')) return null;
+  return h('footer', { class: 'sponsor' },
+    h('a', { href: CFG.SPONSOR_URL, target: '_blank', rel: 'noopener' }, CFG.SPONSOR_TEXT || '☕ 贊助 TripKit'));
+}
 
 /** 剛建好的旅行：最上面顯示分享卡片，直到按關閉 */
 function newTripCard() {
@@ -2152,7 +2159,8 @@ function showLanding() {
         h('li', null, '🍙 美食景點清單，一鍵排進行程或導航'),
         h('li', null, '🚕 給司機看：當地語言大字地址'),
         h('li', null, '🧳 行李清單，每個人勾自己的'),
-        h('li', null, '✏️ 全團一起改，即時同步')))].filter(Boolean));
+        h('li', null, '✏️ 全團一起改，即時同步'))),
+    sponsorFooter()].filter(Boolean));
   window.applyScene?.(null);
 }
 

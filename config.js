@@ -12,6 +12,10 @@ window.TRIP_CONFIG = {
   // 首頁「看範例」用的旅行代號（某一份已部署的試算表的部署 ID），留空就不顯示
   DEMO_TRIP: '',
 
+  // 網頁最下方的贊助連結（Buy Me a Coffee、Ko-fi、Portaly…），留空就不顯示
+  SPONSOR_URL: '',
+  SPONSOR_TEXT: '☕ 喜歡 TripKit 嗎？請作者喝杯咖啡',
+
   // 網頁開著時每隔幾分鐘自動抓一次試算表（編輯中不會抓）
   REFRESH_MINUTES: 3,
 

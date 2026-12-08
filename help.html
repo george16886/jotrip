@@ -50,6 +50,9 @@
     .btns .red { background: #e2574c; } .btns .blue { background: #2f80c9; } .btns .green { background: #1f9d6b; }
     html { scroll-behavior: smooth; }
     footer { text-align: center; color: var(--muted); font-size: 0.85rem; }
+    footer .sponsor { margin: 14px 0 0; }
+    footer .sponsor a { display: inline-block; background: #fff3d6; color: #8a5a00; text-decoration: none; font-weight: 700; border-radius: 999px; padding: 7px 16px; box-shadow: 0 2px 8px rgba(138, 90, 0, 0.12); }
+    footer .sponsor[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -233,7 +236,8 @@
       <p class="tip">💡 用網站建立的旅行（上面「最快」那種）才會在旅程結束 30 天後自動刪除。</p>
     </section>
 
-    <footer>祝大家玩得開心 ✈️ <a href="./" data-trip>TripKit</a></footer>
+    <footer>祝大家玩得開心 ✈️ <a href="./" data-trip>TripKit</a>
+      <p class="sponsor" id="sponsor" hidden><a target="_blank" rel="noopener"></a></p></footer>
   </main>
 
   <script src="config.js?v=dev"></script>
@@ -248,6 +252,10 @@
       document.querySelectorAll('[data-trip]').forEach(function (a) { a.href = L(a.getAttribute('href')); });
       if (C.TEMPLATE_COPY_URL) document.getElementById('copyBtn').href = C.TEMPLATE_COPY_URL;
       if (!C.CF_API) document.getElementById('cfBtn').hidden = true;
+      if (/^https:\/\//.test(C.SPONSOR_URL || '')) {
+        var sp = document.getElementById('sponsor'), sa = sp.querySelector('a');
+        sa.href = C.SPONSOR_URL; sa.textContent = C.SPONSOR_TEXT || '☕ 贊助 TripKit'; sp.hidden = false;
+      }
       else document.getElementById('copyBtn').hidden = true;
       // 場景用：城市座標存在網站的手機暫存裡（網站查過才有）
       var geo = {};
