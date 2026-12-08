@@ -1951,7 +1951,7 @@ function createTripForm() {
     h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
   const ts = form.querySelector?.('.cf-turnstile');
   if (ts) {
-    window.tkTurnstileReady = () => window.turnstile.render(ts, { sitekey: CFG.TURNSTILE_SITEKEY, callback: (t) => (form.dataset.ts = t) });
+    window.tkTurnstileReady = () => window.turnstile.render(ts, { sitekey: CFG.TURNSTILE_SITEKEY, theme: 'light', language: 'zh-tw', callback: (t) => (form.dataset.ts = t) });
     document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=tkTurnstileReady', async: true }));
   }
   form.addEventListener('submit', async (e) => {
