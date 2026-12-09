@@ -98,6 +98,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
   - `doGet` 回傳的 `kit` 是 API 版本，網頁可以用它判斷舊試算表。
 - **範本試算表的 Apps Script**：用 `node tools/deploy.js` 把 `WebApi.gs`、`Setup.gs` 推到範本，之後新複製的試算表就是新版。
   - 第一次要先做：到 <https://script.google.com/home/usersettings> 開啟「Google Apps Script API」，執行 `npx @google/clasp@2.4.2 login`（憑證存在家目錄的 `.clasprc.json`，不要 commit），再把 `deploy.example.json` 複製成 `deploy.json`（已在 `.gitignore`），填範本的 Script ID（Apps Script →「⚙️ 專案設定」→ ID）。
+  - 日常用語的句子在 `worker/src/phrases.js`，改了先跑 `node tools/sync_phrases.js` 同步到 `WebApi.gs`。
   - 會先跑 `tools/test.js`，不過就不部署。線上的 `appsscript.json` 會保留；跟 repo 的不一樣時會提醒。
   - 線上有 repo 沒有的程式檔時會先停下來列出來（push 會刪掉它們），要留的加進 `deploy.json` 的 `"keep"`，可以刪的話加 `--force`。
   - 不會動到觸發條件、指令碼屬性和試算表內容。部署和 `git push` 是兩件事。

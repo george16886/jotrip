@@ -2,6 +2,7 @@
 // 格子格式：rows[r][c] = { v: 文字, l?: 連結 } 或 null；merges = [[r0, c0, r1, c1], ...]（都從 0 開始）
 
 import { packList } from './packlist.js';
+import { phraseList } from './phrases.js';
 
 export const SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
 
@@ -30,12 +31,6 @@ function grid() {
   return { set, setRow, merge, done };
 }
 
-const PHRASES = {
-  JP: ['日文', [['ありがとうございます', 'Thank you', '謝謝'], ['すみません', 'Excuse me', '不好意思'], ['これをください', "I'll take this", '我要這個'], ['いくらですか', 'How much is it?', '多少錢？']]],
-  KR: ['韓文', [['감사합니다', 'Thank you', '謝謝'], ['저기요', 'Excuse me', '不好意思'], ['이거 주세요', "I'll take this", '我要這個'], ['얼마예요?', 'How much is it?', '多少錢？']]],
-  TH: ['泰文', [['ขอบคุณครับ/ค่ะ', 'Thank you', '謝謝'], ['ขอโทษครับ/ค่ะ', 'Excuse me', '不好意思'], ['เอาอันนี้', "I'll take this", '我要這個'], ['เท่าไหร่', 'How much is it?', '多少錢？']]],
-  _: ['當地語言', [['', 'Thank you', '謝謝'], ['', 'Excuse me', '不好意思'], ['', "I'll take this", '我要這個'], ['', 'How much is it?', '多少錢？']]],
-};
 
 /**
  * T = { title, start: 'yyyy-MM-dd', days, people: [...], region, sample, cc, pack }（pack: false 不放建議行李）
@@ -167,9 +162,10 @@ export function buildTrip(T) {
   // ---------- 日常用語 ----------
   {
     const g = grid();
-    const P = PHRASES[T.cc] || PHRASES._;
-    g.setRow(1, 1, [P[0], '英文', '中文']);
-    if (T.sample) P[1].forEach((row, i) => g.setRow(i + 2, 1, row));
+    // 依目的地帶入常用句子（phrases.js）；講中文的地方不帶
+    const P = phraseList(T.cc);
+    g.setRow(1, 1, P ? P[0] : ['當地語言', '英文', '中文']);
+    if (P) P[1].forEach((row, i) => g.setRow(i + 2, 1, row));
     sheets['日常用語'] = g.done();
   }
 

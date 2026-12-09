@@ -22,7 +22,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   }
 
   const mods = {};
-  for (const m of ['ops', 'packlist', 'template']) {
+  for (const m of ['ops', 'packlist', 'phrases', 'template']) {
     let err = '';
     try { mods[m] = await import(pathToFileURL(path.join(ROOT, 'worker/src', m + '.js')).href); } catch (e) { err = e.message; }
     check(!err, `worker/src/${m}.js 載入${err ? '失敗：' + err : '正常'}`);
@@ -43,6 +43,19 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const r = mods.ops.applyOp(s, { op: 'set', sheet: '備註', row: 9, col: 1, v: 'hi', old: '' });
     check(r.ok && s['備註'].rows[8][0].v === 'hi', '修改（set）正常');
     check(mods.ops.applyOp(s, { op: 'setting', sheet: '設定', key: '主題', v: '亂填' }).ok === false, '設定只收認得的值');
+  }
+
+  // 日常用語：Apps Script 版（WebApi.gs 的 TPL_PHRASES，tools/sync_phrases.js 產生）要跟 phrases.js 一樣
+  if (mods.phrases) {
+    const ctx = {};
+    vm.createContext(ctx);
+    let err = '';
+    try { vm.runInContext(api, ctx); } catch (e) { err = e.message; }
+    const ccs = ['JP', 'KR', 'TH', 'VN', 'FR', 'DE', 'AT', 'ES', 'MX', 'IT', 'HK', 'US', 'GB', 'SG', 'TW', 'CN', 'BR', ''];
+    const diff = err ? ccs : ccs.filter((cc) => JSON.stringify(ctx.tplPhraseList_(cc)) !== JSON.stringify(mods.phrases.phraseList(cc)));
+    check(!diff.length, `WebApi.gs 的日常用語跟 phrases.js 一樣${diff.length ? `（不一樣：${diff.join(',') || '空白'}；跑 node tools/sync_phrases.js）` : ''}`);
+    const lens = Object.values(mods.phrases.PHRASE_DATA.langs).map((L) => L[1].length);
+    check(lens.every((n) => n === mods.phrases.PHRASE_DATA.base.length), '每種語言的句子數跟英文、中文對得上');
   }
 
   if (failed) { console.error(`\n${failed} 項沒通過`); process.exit(1); }

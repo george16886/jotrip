@@ -2627,6 +2627,9 @@ function renderNotes() {
       state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
       ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map((row, i) => h('tr', null, [0, 1, 2].map((c) => h('td', null, field(ref('日常用語', i + 1, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
+      ['TW', 'CN'].includes(tripCountry()) ? null
+        : !ph.length ? h('button', { class: 'add-sec phrase-add', onclick: suggestPhrases }, '＋ 依目的地帶入常用語', h('small', null, '打招呼、點餐、結帳、廁所、給司機看的地址…'))
+          : state.edit ? h('button', { class: 'link phrase-more', onclick: suggestPhrases }, '✨ 補上常用語') : null,
       state.edit ? addPhraseForm() : null)), sortCard('notes', 'theme', themeCard())]),
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
@@ -2639,8 +2642,39 @@ function renderNotes() {
   ];
 }
 
+/** 依目的地帶入常用的日常用語（句子在 worker/src/phrases.js，跟建立新旅行同一份）：只補還沒有的（用中文那欄比對） */
+async function suggestPhrases() {
+  if (!ensureToken(suggestPhrases)) return;
+  let mod;
+  try { mod = await import('./worker/src/phrases.js'); } catch { return toast('常用語載入失敗，請檢查網路'); }
+  const P = mod.phraseList(tripCountry());
+  if (!P) return toast('目的地講中文，不用帶日常用語 😄');
+  const S = '日常用語';
+  const rows = sheet(S).rows;
+  const have = new Set(rows.slice(1).map((r) => mod.phraseKey(r?.[2]?.v)).filter(Boolean));
+  const need = P[1].filter((r) => !have.has(mod.phraseKey(r[2])));
+  if (!need.length) return toast('常用的句子都已經有了 👍');
+  const lang = P[0][0];
+  if (!(await askOk(`帶入 ${need.length} 句${lang === '當地語言' ? '常用語' : lang + '常用語'}？`, {
+    text: need.map((r) => r[2]).join('、') + (lang === '當地語言' ? '（先放英文，當地語言可以自己補）' : ''), ok: '帶入' }))) return;
+  const ops = [];
+  // 表頭：空的就寫上；原本是「當地語言」而現在知道是哪種語言，就改成那種語言
+  P[0].forEach((v, c) => {
+    const cur = rows[0]?.[c]?.v || '';
+    if (v && (!cur || (c === 0 && cur === '當地語言' && v !== cur))) ops.push({ op: 'set', sheet: S, row: 1, col: c + 1, v, old: cur });
+  });
+  for (const r of need) {
+    const cols = {};
+    r.forEach((v, i) => { if (v) cols[i + 1] = { v }; });
+    ops.push({ op: 'insert', sheet: S, startRow: 2, cols, checkCols: [1, 2, 3] });
+  }
+  queueOps(ops, { now: true, reload: true });
+  toast(`帶入 ${need.length} 句常用語中…`);
+}
+
 function addPhraseForm() {
-  const ins = ['日文', '英文', '中文'].map((p) => h('input', { class: 'in', placeholder: p }));
+  const head = sheet('日常用語').rows[0] || [];
+  const ins = ['當地語言', '英文', '中文'].map((p, i) => h('input', { class: 'in', placeholder: head[i]?.v || p }));
   return h('div', { class: 'add-row' }, ins, h('button', { class: 'primary', onclick: () => {
     if (!ins.some((x) => x.value.trim())) return;
     const cols = {};
