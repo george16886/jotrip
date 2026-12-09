@@ -162,7 +162,7 @@ async function createTrip(req, env) {
   let cc = '';
   try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
   const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc }); // 預設不放範例，讓使用者自己填
-  if (d.theme === '繪本風') applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: '繪本風' });
+  if (d.theme === '繪本風' || d.theme === '像素風') applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: d.theme });
   const id = newId();
   const salt = newId();
   const now = Date.now();

@@ -1,0 +1,248 @@
+/* 像素風主題：body 有 .theme-pixel 才會套用（app.js 的 applyTheme 依「設定」分頁或這支手機的選擇加上）
+ * 畫風參考像素 Miji 錶面：深夜藍天空、Garmin 64 色、方角粗框、缺角的像素邊框、俐方體 11 號像素字
+ * 頁首的咪幾、魚乾、天氣圖示是錶面的原圖（tools/pixel_sprites.py 轉成 SVG，在最下面的 sprites 區塊）
+ * 俐方體只在用到時才下載（@font-face 沒被用到不會載入），SIL Open Font License 1.1
+ */
+@font-face {
+  font-family: "Cubic 11";
+  src: url("https://cdn.jsdelivr.net/gh/ACh-K/Cubic-11@v1.500/fonts/web/Cubic_11.woff2") format("woff2");
+  font-display: swap;
+}
+body.theme-pixel {
+  --px-bg: #000033;
+  --px-card: #001a4d;
+  --px-surface: #002266;
+  --px-line: #0055aa;
+  --px-hi: #55aaff;
+  --px-cyan: #55ffff;
+  --px-yellow: #ffff55;
+  --px-orange: #ffaa00;
+  --px-red: #ff5555;
+  --px-green: #55ff55;
+  --px-pink: #ffaaaa;
+  --px-dark: #000022;
+  /* 缺角的像素框：上下左右各一條影子，四個角留空 */
+  --px-frame: 0 -3px 0 0 var(--px-line), 0 3px 0 0 var(--px-line), -3px 0 0 0 var(--px-line), 3px 0 0 0 var(--px-line);
+  /* 按鈕右下的暗邊（像按得下去的磚塊） */
+  --px-bevel: inset -3px -3px 0 0 rgba(0, 0, 0, 0.35);
+  --navy: var(--px-cyan);
+  --navy-2: #8fb3d9;
+  --ice: var(--px-surface);
+  --ice-2: var(--px-line);
+  --card: var(--px-card);
+  --text: #e8f4ff;
+  --muted: #8fb3d9;
+  --accent: var(--px-hi);
+  --warm: var(--px-red);
+  --good: var(--px-green);
+  --radius: 0;
+  --shadow: none;
+  color-scheme: dark;
+  font-family: "Cubic 11", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", monospace;
+  background: var(--px-bg);
+}
+.theme-pixel a { color: var(--px-cyan); }
+.theme-pixel b, .theme-pixel strong, .theme-pixel h1, .theme-pixel h2, .theme-pixel h3 { font-weight: 400; }
+.theme-pixel ::selection { background: var(--px-yellow); color: var(--px-bg); }
+
+/* ---------- 頁首：一格一格的夜空、像素星星、棋盤格地面、咪幾和魚乾 ---------- */
+.theme-pixel .hero { color: #fff; padding-bottom: 34px; }
+.theme-pixel .scene-bg { background: linear-gradient(180deg, #000033 0 30%, #001144 30% 55%, #002266 55% 78%, #003388 78%); }
+html[data-scene="spring"] .theme-pixel .scene-bg { background: linear-gradient(180deg, #220033 0 30%, #441155 30% 55%, #662266 55% 78%, #994488 78%); }
+html[data-scene="summer"] .theme-pixel .scene-bg { background: linear-gradient(180deg, #002255 0 30%, #003388 30% 55%, #0055aa 55% 78%, #0077cc 78%); }
+html[data-scene="autumn"] .theme-pixel .scene-bg { background: linear-gradient(180deg, #220a00 0 30%, #441800 30% 55%, #662a08 55% 78%, #994411 78%); }
+.theme-pixel .hero h1 { text-shadow: 3px 3px 0 #000; letter-spacing: 0.06em; }
+.theme-pixel .status, .theme-pixel .status.live { color: var(--px-green); opacity: 1; }
+.theme-pixel .badge { background: var(--px-dark); border: 2px solid var(--px-cyan); border-radius: 0; color: var(--px-cyan); font-weight: 400; }
+.theme-pixel .scene-fx {
+  opacity: 0.9; background-size: 160px 120px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120' shape-rendering='crispEdges'%3E%3Cg fill='%23fff'%3E%3Crect x='14' y='18' width='3' height='3'/%3E%3Crect x='70' y='64' width='2' height='2'/%3E%3Crect x='118' y='12' width='3' height='3'/%3E%3Crect x='42' y='96' width='2' height='2'/%3E%3Crect x='136' y='80' width='3' height='3'/%3E%3C/g%3E%3Cg fill='%23ffff55'%3E%3Crect x='96' y='40' width='2' height='2'/%3E%3Crect x='24' y='58' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E");
+  animation: px-fall 12s steps(60) infinite;
+}
+html[data-scene="spring"] .theme-pixel .scene-fx { filter: sepia(1) saturate(4) hue-rotate(290deg) brightness(1.3); }
+html[data-scene="autumn"] .theme-pixel .scene-fx { filter: sepia(1) saturate(5) hue-rotate(-20deg); }
+html[data-scene="summer"] .theme-pixel .scene-fx { animation-name: px-rise; }
+@keyframes px-fall { to { background-position: 40px 120px; } }
+@keyframes px-rise { to { background-position: -40px -120px; } }
+/* 地面：主題色實線 + 灰色棋盤格（同錶面） */
+.theme-pixel .scene-hills {
+  left: 0; right: 0; bottom: 0; height: 14px;
+  border-top: 3px solid var(--px-cyan);
+  background: repeating-conic-gradient(#555 0 25%, #333 0 50%) 0 0 / 8px 8px;
+}
+html[data-scene="spring"] .theme-pixel .scene-hills { border-top-color: var(--px-pink); }
+html[data-scene="summer"] .theme-pixel .scene-hills { border-top-color: var(--px-yellow); }
+html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px-orange); }
+/* 吉祥物換成咪幾（站在地面上，每兩秒跳一下），左邊一條魚乾 */
+.theme-pixel .hero-snowman {
+  bottom: 14px; width: 44px; height: 44px; filter: none; transform-origin: 50% 100%;
+  background: var(--px-miji) no-repeat center / contain; image-rendering: pixelated;
+  animation: px-hop 2s steps(1) infinite;
+}
+.theme-pixel .hero-snowman svg { display: none; }
+.theme-pixel.px-happy .hero-snowman { background-image: var(--px-miji-happy); animation: px-hop 0.3s steps(1) 4; }
+.theme-pixel .hero::after {
+  content: ""; position: absolute; bottom: 14px; width: 24px; height: 12px; pointer-events: none;
+  right: calc(max(18px, calc((100vw - 1100px) / 2 + 18px)) + 52px);
+  background: var(--px-fish) no-repeat center / contain; image-rendering: pixelated;
+}
+@keyframes px-hop { 0% { transform: translateY(0); } 85% { transform: translateY(-4px); } }
+
+.theme-pixel .help-btn, .theme-pixel .help-btn.install-btn, .theme-pixel .range-btn {
+  background: var(--px-dark); color: var(--px-cyan); border: 2px solid var(--px-cyan); border-radius: 0; box-shadow: var(--px-bevel);
+}
+.theme-pixel .help-btn:hover, .theme-pixel .range-btn:hover { background: var(--px-surface); }
+.theme-pixel .icon-btn {
+  border-radius: 0; background: var(--px-dark); color: var(--px-cyan); border: 3px solid var(--px-cyan); box-shadow: var(--px-bevel);
+}
+.theme-pixel .icon-btn svg { stroke-linecap: square; stroke-linejoin: miter; }
+.theme-pixel #refreshBtn { color: var(--px-cyan); }
+.theme-pixel #editBtn { color: var(--px-yellow); border-color: var(--px-yellow); }
+.theme-pixel.editing #editBtn { background: var(--px-yellow); color: var(--px-bg); }
+@media (max-width: 899px) {
+  body.theme-pixel.scrolled .hero-actions { background: var(--px-dark); border-bottom: 3px solid var(--px-line); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body.theme-pixel.scrolled .hero-actions .icon-btn { border-color: var(--px-cyan); }
+  body.theme-pixel.scrolled .hero-actions #editBtn { border-color: var(--px-yellow); }
+}
+
+/* ---------- 分頁列 ---------- */
+.theme-pixel .tabs { background: var(--px-dark); border-top: 3px solid var(--px-line); box-shadow: none; }
+.theme-pixel .tabs button { color: var(--muted); }
+.theme-pixel .tabs button.active { color: var(--px-cyan); font-weight: 400; }
+.theme-pixel .tabs button span { border-radius: 0; filter: grayscale(0.5); }
+.theme-pixel .tabs button.active span { filter: none; background: var(--px-surface); box-shadow: inset 0 -3px 0 0 var(--px-cyan); animation: px-tab 0.3s steps(2); }
+@keyframes px-tab { 50% { transform: translateY(-4px); } }
+@media (min-width: 900px) {
+  .theme-pixel .tabs { border-top: 0; border-bottom: 3px solid var(--px-line); }
+  .theme-pixel .tabs button { border-radius: 0; }
+  .theme-pixel .tabs button.active { background: var(--px-cyan); color: var(--px-bg); }
+}
+.theme-pixel .edit-bar { background: var(--px-yellow); color: var(--px-bg); border-bottom: 3px solid var(--px-orange); }
+.theme-pixel .edit-bar button { background: var(--px-bg); color: var(--px-yellow); border-radius: 0; box-shadow: var(--px-bevel); }
+
+/* ---------- 卡片 ---------- */
+.theme-pixel main { padding-left: 17px; padding-right: 17px; }
+.theme-pixel .card, .theme-pixel .help-link { box-shadow: var(--px-frame); border-radius: 0; }
+.theme-pixel .card h2 { font-weight: 400; color: var(--px-cyan); }
+.theme-pixel .today { background: var(--px-card); border: 0; --px-line: var(--px-yellow); }
+.theme-pixel .today-head b { color: var(--px-yellow); }
+.theme-pixel .today-next, .theme-pixel .flight, .theme-pixel .stat, .theme-pixel .checkout, .theme-pixel .settle {
+  background: var(--px-surface); border: 2px solid var(--px-line); border-radius: 0;
+}
+.theme-pixel .today-items li label { background: var(--px-surface); border: 2px solid var(--px-line); border-radius: 0; }
+.theme-pixel .stat b, .theme-pixel .big-date b, .theme-pixel .fl-time { color: var(--px-yellow); font-weight: 400; }
+.theme-pixel .my-balance { border-radius: 0; border: 2px solid currentColor; }
+.theme-pixel .my-balance.pos { background: #003300; color: var(--px-green); }
+.theme-pixel .my-balance.neg { background: #330000; color: var(--px-red); }
+.theme-pixel .people tr.me td { background: #333300; }
+.theme-pixel .day-map, .theme-pixel .places-map, .theme-pixel .overview-map { border: 3px solid var(--px-line); border-radius: 0; }
+.theme-pixel .help-link { background: var(--px-card); color: var(--px-cyan); }
+.theme-pixel .add-sec { border: 3px dashed var(--px-line); color: var(--px-cyan); border-radius: 0; }
+.theme-pixel .add-sec:hover { background: var(--px-surface); }
+.theme-pixel .new-trip { background: var(--px-card); --px-line: var(--px-yellow); border: 0; }
+.theme-pixel .stay-nights { border-top-color: var(--px-line); }
+.theme-pixel .sponsor a { background: var(--px-dark); color: var(--px-yellow); border: 2px solid var(--px-yellow); border-radius: 0; box-shadow: var(--px-bevel); }
+.theme-pixel .hold-row.lifted { box-shadow: var(--px-frame), 8px 8px 0 0 #000; }
+.theme-pixel .checklist li.hold-row.lifted, .theme-pixel .notes li.hold-row.lifted { border-radius: 0; box-shadow: 0 0 0 3px var(--px-cyan); }
+
+/* ---------- 日期、標籤、按鈕 ---------- */
+.theme-pixel .chip { background: var(--px-card); border: 2px solid var(--px-line); border-radius: 0; }
+.theme-pixel .chip b { font-weight: 400; }
+.theme-pixel .chip.active { background: var(--px-cyan); border-color: var(--px-cyan); color: var(--px-bg); box-shadow: var(--px-bevel); }
+.theme-pixel .chip.active small { color: var(--px-bg); }
+.theme-pixel .chip.today:not(.active) { border-color: var(--px-yellow); }
+.theme-pixel .tag { background: var(--px-surface); border-radius: 0; color: var(--text); }
+.theme-pixel .tag.active { background: var(--px-cyan); color: var(--px-bg); }
+.theme-pixel .pill { border-radius: 0; background: var(--px-surface); color: var(--text); }
+.theme-pixel .pill.food { background: #440011; color: var(--px-pink); }
+.theme-pixel .pill.spot { background: #003311; color: var(--px-green); }
+.theme-pixel .pill.planned { background: #002255; color: var(--px-hi); }
+.theme-pixel .pill.split { background: #332200; color: var(--px-orange); }
+.theme-pixel .btn, .theme-pixel button.btn { background: var(--px-surface); color: var(--px-cyan); border-radius: 0; box-shadow: var(--px-bevel); }
+.theme-pixel .btn.primary-btn { background: var(--px-cyan); color: var(--px-bg); }
+.theme-pixel .btn.add-day { background: #332200; color: var(--px-orange); }
+.theme-pixel .btn.primary-btn.danger { background: var(--px-red); color: #fff; }
+.theme-pixel .primary { background: var(--px-cyan); color: var(--px-bg); border-radius: 0; box-shadow: var(--px-bevel); }
+.theme-pixel .land-go { background: var(--px-red); color: #fff; border-radius: 0; box-shadow: var(--px-bevel); }
+.theme-pixel .land-go.ghost { background: var(--px-surface); color: var(--px-cyan); }
+.theme-pixel .seg { background: var(--px-dark); border: 2px solid var(--px-line); border-radius: 0; box-shadow: none; }
+.theme-pixel .seg button { border-radius: 0; color: var(--muted); }
+.theme-pixel .seg button.active { background: var(--px-cyan); color: var(--px-bg); }
+.theme-pixel .fab { background: var(--px-red); color: #fff; border-radius: 0; box-shadow: var(--px-bevel), 4px 4px 0 0 #000; }
+.theme-pixel .day-nav button { background: var(--px-surface); color: var(--px-cyan); border-radius: 0; box-shadow: var(--px-bevel); }
+.theme-pixel .map-btn { background: var(--px-surface); border-radius: 0; box-shadow: var(--px-bevel); }
+.theme-pixel .icon-close { background: var(--px-surface); border-radius: 0; color: var(--px-cyan); }
+.theme-pixel .del { background: #440011; color: var(--px-red); border-radius: 0; }
+.theme-pixel .link-btn, .theme-pixel .order button { background: var(--px-surface); border-color: var(--px-line); border-radius: 0; }
+.theme-pixel .legend-item, .theme-pixel .day-pick-btn { background: var(--px-surface); border: 2px solid var(--px-line); border-radius: 0; }
+.theme-pixel .day-pick-btn.near { background: #003366; border-color: var(--px-hi); }
+.theme-pixel .sun-chip { border-radius: 0; border: 2px solid; }
+.theme-pixel .sun-chip.rise { background: #332200; border-color: var(--px-orange); color: var(--px-orange); }
+.theme-pixel .sun-chip.set { background: #330022; border-color: var(--px-pink); color: var(--px-pink); }
+.theme-pixel .sun-chip.len { background: var(--px-surface); border-color: var(--px-line); color: var(--text); }
+.theme-pixel .sun-chip.snow { background: #002244; border-color: var(--px-hi); color: var(--px-hi); }
+.theme-pixel .in, .theme-pixel .search, .theme-pixel select, .theme-pixel .cf-date {
+  border: 2px solid var(--px-line); border-radius: 0; background: var(--px-dark); color: var(--text);
+}
+.theme-pixel .in:focus, .theme-pixel .search:focus { outline: 2px solid var(--px-cyan); outline-offset: 0; background: var(--px-dark); }
+.theme-pixel .cf-date.active { outline: 2px solid var(--px-cyan); background: var(--px-surface); }
+.theme-pixel .cal { background: var(--px-dark); border: 2px solid var(--px-line); border-radius: 0; }
+.theme-pixel .cal-nav, .theme-pixel .cal-day, .theme-pixel .cal-step, .theme-pixel .cal-step i { border-radius: 0 !important; }
+.theme-pixel .cal-day.in-range { background: var(--px-surface); }
+.theme-pixel .cal-day.sel-start, .theme-pixel .cal-day.sel-end, .theme-pixel .cal-step.on { background: var(--px-cyan); color: var(--px-bg); }
+.theme-pixel .cal-step.on i { background: var(--px-yellow); color: var(--px-bg); }
+.theme-pixel .progress { background: var(--px-dark); border: 2px solid var(--px-line); border-radius: 0; height: 14px; }
+.theme-pixel .progress div { background: repeating-linear-gradient(90deg, var(--px-green) 0 8px, transparent 8px 10px); transition: width 0.3s steps(6); }
+.theme-pixel .toast { background: var(--px-dark); color: #fff; border: 3px solid var(--px-cyan); border-radius: 0; box-shadow: 4px 4px 0 0 #000; }
+.theme-pixel .toast-undo { border-radius: 0; background: var(--px-surface); color: var(--px-yellow); }
+.theme-pixel .sheet, .theme-pixel .ui-dialog-box { background: var(--px-card); border-radius: 0; box-shadow: var(--px-frame); }
+.theme-pixel .sheet-backdrop, .theme-pixel .ui-dialog { background: rgba(0, 0, 20, 0.75); }
+.theme-pixel .expenses li.exp-edit { background: var(--px-surface); border: 2px solid var(--px-line); border-radius: 0; }
+
+/* ---------- 行程卡片 ---------- */
+.theme-pixel .items li, .theme-pixel .items .item-row {
+  background: var(--px-surface); border-radius: 0; border-left: 6px solid var(--px-cyan); box-shadow: var(--px-bevel);
+}
+.theme-pixel .items li.swipe-row { background: none; border-left: 0; box-shadow: none; }
+.theme-pixel .items .item-row.done, .theme-pixel .items li.done { background: #002211; border-left-color: var(--px-green); }
+.theme-pixel .swipe-under { border-radius: 0; }
+.theme-pixel .swipe-row.lifted .item-row { box-shadow: 6px 6px 0 0 #000; }
+.theme-pixel .timeline li { border-radius: 0; border-bottom: 2px dashed var(--px-line); }
+
+/* ---------- 天氣圖示換成錶面的像素圖 ---------- */
+.theme-pixel [class*="ico-w-"] svg { display: none; }
+.theme-pixel [class*="ico-w-"] { background: no-repeat center / contain; image-rendering: pixelated; }
+.theme-pixel .ico-w-sun { background-image: var(--px-wx-sun); }
+.theme-pixel .ico-w-partly { background-image: var(--px-wx-partly); }
+.theme-pixel .ico-w-cloudy { background-image: var(--px-wx-cloudy); }
+.theme-pixel .ico-w-drizzle, .theme-pixel .ico-w-rain { background-image: var(--px-wx-rain); }
+.theme-pixel .ico-w-thunder { background-image: var(--px-wx-thunder); }
+.theme-pixel .ico-w-snow { background-image: var(--px-wx-snow); }
+.theme-pixel .ico-w-fog { background-image: var(--px-wx-fog); }
+
+/* ---------- 動畫：換分頁、換日期時卡片一格一格滑上來，咪幾開心一下 ---------- */
+.theme-pixel #app.pop > * { animation: px-pop 0.32s steps(4) backwards; }
+.theme-pixel #app.pop > :nth-child(2) { animation-delay: 0.04s; }
+.theme-pixel #app.pop > :nth-child(3) { animation-delay: 0.08s; }
+.theme-pixel #app.pop > :nth-child(n+4) { animation-delay: 0.12s; }
+.theme-pixel #app.pop .chip.active { animation: px-tab 0.3s steps(2); }
+@keyframes px-pop { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) {
+  .theme-pixel .scene-fx, .theme-pixel .hero-snowman, .theme-pixel .tabs button.active span,
+  .theme-pixel #app.pop > *, .theme-pixel #app.pop .chip.active { animation: none !important; }
+}
+
+/* sprites:start（tools/pixel_sprites.py 產生，不要手動修改） */
+body.theme-pixel {
+  --px-miji: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFAAAA' d='M2 1h2v1h-2zM2 2h3v1h-3zM2 3h4v1h-4zM2 4h2v1h-2zM5 4h2v1h-2zM2 5h2v1h-2zM6 5h1v1h-1zM2 6h2v1h-2zM2 7h1v1h-1zM2 17h4v1h-4zM16 17h4v1h-4zM4 18h2v1h-2zM16 18h2v1h-2z'/%3E%3Cpath fill='%23555555' d='M19 1h1v1h-1zM17 2h3v1h-3zM16 3h4v1h-4zM15 4h2v1h-2zM19 4h1v1h-1zM7 5h9v1h-9zM19 5h1v1h-1zM5 6h3v1h-3zM9 6h1v1h-1zM12 6h5v1h-5zM19 6h1v1h-1zM3 7h7v1h-7zM12 7h8v1h-8zM2 8h8v1h-8zM12 8h8v1h-8zM2 9h3v1h-3zM6 9h4v1h-4zM12 9h4v1h-4zM17 9h3v1h-3zM1 10h9v1h-9zM12 10h9v1h-9zM1 11h4v1h-4zM7 11h2v1h-2zM13 11h2v1h-2zM17 11h4v1h-4zM1 12h3v1h-3zM8 12h1v1h-1zM13 12h1v1h-1zM18 12h3v1h-3zM1 13h3v1h-3zM8 13h1v1h-1zM13 13h1v1h-1zM18 13h3v1h-3zM1 14h3v1h-3zM18 14h3v1h-3zM1 15h3v1h-3zM18 15h3v1h-3zM8 17h1v1h-1zM10 17h2v1h-2zM13 17h1v1h-1zM9 18h1v1h-1zM12 18h1v1h-1z'/%3E%3Cpath fill='%23FF5555' d='M4 4h1v1h-1zM17 4h2v1h-2zM4 5h2v1h-2zM16 5h3v1h-3zM4 6h1v1h-1zM17 6h2v1h-2zM10 16h2v1h-2z'/%3E%3Cpath fill='%23AAAAAA' d='M8 6h1v1h-1zM5 9h1v1h-1zM16 9h1v1h-1zM5 20h12v1h-12z'/%3E%3Cpath fill='%23FFFFFF' d='M10 6h2v1h-2zM10 7h2v1h-2zM10 8h2v1h-2zM10 9h2v1h-2zM10 10h2v1h-2zM9 11h4v1h-4zM5 12h1v1h-1zM9 12h4v1h-4zM15 12h1v1h-1zM9 13h4v1h-4zM8 14h6v1h-6zM4 15h14v1h-14zM1 16h9v1h-9zM12 16h9v1h-9zM6 17h2v1h-2zM9 17h1v1h-1zM12 17h1v1h-1zM14 17h2v1h-2zM2 18h2v1h-2zM6 18h3v1h-3zM10 18h2v1h-2zM13 18h3v1h-3zM18 18h2v1h-2zM3 19h16v1h-16z'/%3E%3Cpath fill='%2355AA00' d='M5 11h2v1h-2zM15 11h2v1h-2z'/%3E%3Cpath fill='%23AAFF55' d='M4 12h1v1h-1zM7 12h1v1h-1zM14 12h1v1h-1zM17 12h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1zM4 14h1v1h-1zM7 14h1v1h-1zM14 14h1v1h-1zM17 14h1v1h-1z'/%3E%3Cpath fill='%23000000' d='M6 12h1v1h-1zM16 12h1v1h-1zM5 13h2v1h-2zM15 13h2v1h-2zM5 14h2v1h-2zM15 14h2v1h-2z'/%3E%3C/svg%3E");
+  --px-miji-happy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFAAAA' d='M2 1h2v1h-2zM2 2h3v1h-3zM2 3h4v1h-4zM2 4h2v1h-2zM5 4h2v1h-2zM2 5h2v1h-2zM6 5h1v1h-1zM2 6h2v1h-2zM2 7h1v1h-1zM2 17h4v1h-4zM16 17h4v1h-4zM4 18h2v1h-2zM16 18h2v1h-2z'/%3E%3Cpath fill='%23555555' d='M19 1h1v1h-1zM17 2h3v1h-3zM16 3h4v1h-4zM15 4h2v1h-2zM19 4h1v1h-1zM7 5h9v1h-9zM19 5h1v1h-1zM5 6h3v1h-3zM9 6h1v1h-1zM12 6h5v1h-5zM19 6h1v1h-1zM3 7h7v1h-7zM12 7h8v1h-8zM2 8h8v1h-8zM12 8h8v1h-8zM2 9h3v1h-3zM6 9h4v1h-4zM12 9h4v1h-4zM17 9h3v1h-3zM1 10h9v1h-9zM12 10h9v1h-9zM1 11h8v1h-8zM13 11h8v1h-8zM1 12h4v1h-4zM7 12h2v1h-2zM13 12h2v1h-2zM17 12h4v1h-4zM1 13h3v1h-3zM5 13h2v1h-2zM8 13h1v1h-1zM13 13h1v1h-1zM15 13h2v1h-2zM18 13h3v1h-3zM1 14h7v1h-7zM14 14h7v1h-7zM1 15h3v1h-3zM18 15h3v1h-3zM8 17h1v1h-1zM10 17h2v1h-2zM13 17h1v1h-1zM9 18h1v1h-1zM12 18h1v1h-1z'/%3E%3Cpath fill='%23FF5555' d='M4 4h1v1h-1zM17 4h2v1h-2zM4 5h2v1h-2zM16 5h3v1h-3zM4 6h1v1h-1zM17 6h2v1h-2zM10 16h2v1h-2z'/%3E%3Cpath fill='%23AAAAAA' d='M8 6h1v1h-1zM5 9h1v1h-1zM16 9h1v1h-1zM5 20h12v1h-12z'/%3E%3Cpath fill='%23FFFFFF' d='M10 6h2v1h-2zM10 7h2v1h-2zM10 8h2v1h-2zM10 9h2v1h-2zM10 10h2v1h-2zM9 11h4v1h-4zM9 12h4v1h-4zM9 13h4v1h-4zM8 14h6v1h-6zM4 15h14v1h-14zM1 16h9v1h-9zM12 16h9v1h-9zM6 17h2v1h-2zM9 17h1v1h-1zM12 17h1v1h-1zM14 17h2v1h-2zM2 18h2v1h-2zM6 18h3v1h-3zM10 18h2v1h-2zM13 18h3v1h-3zM18 18h2v1h-2zM3 19h16v1h-16z'/%3E%3Cpath fill='%23000000' d='M5 12h2v1h-2zM15 12h2v1h-2zM4 13h1v1h-1zM7 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1z'/%3E%3C/svg%3E");
+  --px-fish: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 6' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFAA00' d='M6 0h4v1h-4zM0 1h2v1h-2zM4 1h7v1h-7zM1 2h8v1h-8zM10 2h2v1h-2zM1 3h11v1h-11zM0 4h2v1h-2zM4 4h7v1h-7zM6 5h4v1h-4z'/%3E%3Cpath fill='%23FFFFFF' d='M9 2h1v1h-1z'/%3E%3C/svg%3E");
+  --px-wx-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFAA00' d='M11 0h1v1h-1zM11 1h1v1h-1zM11 2h1v1h-1zM5 3h1v1h-1zM18 3h1v1h-1zM6 4h1v1h-1zM17 4h1v1h-1zM9 5h6v1h-6zM8 6h8v1h-8zM7 7h10v1h-10zM7 8h10v1h-10zM7 9h10v1h-10zM2 10h3v1h-3zM7 10h10v1h-10zM19 10h3v1h-3zM7 11h10v1h-10zM7 12h10v1h-10zM8 13h8v1h-8zM9 14h6v1h-6zM6 15h1v1h-1zM17 15h1v1h-1zM5 16h1v1h-1zM18 16h1v1h-1zM12 17h1v1h-1zM12 18h1v1h-1zM12 19h1v1h-1z'/%3E%3C/svg%3E");
+  --px-wx-partly: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFAA00' d='M15 0h1v1h-1zM15 1h1v1h-1zM10 2h1v1h-1zM15 2h1v1h-1zM21 2h1v1h-1zM11 3h1v1h-1zM20 3h1v1h-1zM13 4h5v1h-5zM12 5h7v1h-7zM13 6h6v1h-6zM14 7h6v1h-6zM21 7h3v1h-3zM15 8h5v1h-5zM16 9h3v1h-3zM17 10h2v1h-2zM20 11h1v1h-1zM21 12h1v1h-1z'/%3E%3Cpath fill='%23FFFFFF' d='M7 7h6v1h-6zM6 8h8v1h-8zM5 9h10v1h-10zM5 10h10v1h-10zM3 11h14v1h-14zM2 12h16v1h-16zM2 13h16v1h-16zM2 14h16v1h-16zM2 15h16v1h-16zM3 16h14v1h-14z'/%3E%3Cpath fill='%23AAAAAA' d='M4 17h3v1h-3zM14 17h1v1h-1z'/%3E%3C/svg%3E");
+  --px-wx-cloudy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFFFFF' d='M10 4h5v1h-5zM9 5h7v1h-7zM8 6h9v1h-9zM7 7h11v1h-11zM7 8h11v1h-11zM5 9h15v1h-15zM4 10h17v1h-17zM3 11h19v1h-19zM3 12h19v1h-19zM3 13h19v1h-19zM3 14h19v1h-19zM4 15h17v1h-17z'/%3E%3Cpath fill='%23AAAAAA' d='M5 16h4v1h-4zM16 16h4v1h-4z'/%3E%3C/svg%3E");
+  --px-wx-rain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFFFFF' d='M9 0h7v1h-7zM8 1h9v1h-9zM7 2h11v1h-11zM7 3h11v1h-11zM6 4h12v1h-12zM4 5h17v1h-17zM3 6h18v1h-18zM3 7h19v1h-19zM3 8h19v1h-19zM3 9h19v1h-19zM3 10h18v1h-18zM4 11h6v1h-6zM12 11h1v1h-1zM15 11h6v1h-6z'/%3E%3Cpath fill='%23AAAAAA' d='M6 12h2v1h-2z'/%3E%3Cpath fill='%2355AAFF' d='M5 14h1v1h-1zM15 14h1v1h-1zM5 15h1v1h-1zM15 15h1v1h-1zM5 16h1v1h-1zM10 16h1v1h-1zM15 16h1v1h-1zM20 16h1v1h-1zM10 17h1v1h-1zM20 17h1v1h-1zM10 18h1v1h-1zM20 18h1v1h-1z'/%3E%3C/svg%3E");
+  --px-wx-thunder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFFFFF' d='M9 0h7v1h-7zM8 1h9v1h-9zM7 2h11v1h-11zM7 3h11v1h-11zM6 4h12v1h-12zM4 5h17v1h-17zM3 6h18v1h-18zM3 7h19v1h-19zM3 8h19v1h-19zM3 9h19v1h-19zM3 10h18v1h-18zM4 11h6v1h-6zM12 11h1v1h-1zM15 11h6v1h-6z'/%3E%3Cpath fill='%23AAAAAA' d='M6 12h2v1h-2z'/%3E%3Cpath fill='%23FFFF55' d='M12 12h2v1h-2zM11 13h2v1h-2zM10 14h2v1h-2zM13 14h1v1h-1zM10 15h5v1h-5zM12 16h2v1h-2zM11 17h2v1h-2zM10 18h1v1h-1zM9 19h1v1h-1z'/%3E%3C/svg%3E");
+  --px-wx-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFFFFF' d='M9 0h7v1h-7zM8 1h9v1h-9zM7 2h11v1h-11zM7 3h11v1h-11zM6 4h12v1h-12zM4 5h17v1h-17zM3 6h18v1h-18zM3 7h19v1h-19zM3 8h19v1h-19zM3 9h19v1h-19zM3 10h18v1h-18zM4 11h6v1h-6zM12 11h1v1h-1zM15 11h6v1h-6zM6 13h1v1h-1zM18 13h1v1h-1zM5 14h3v1h-3zM17 14h3v1h-3zM4 15h5v1h-5zM12 15h1v1h-1zM16 15h5v1h-5zM5 16h3v1h-3zM11 16h3v1h-3zM17 16h3v1h-3zM6 17h1v1h-1zM10 17h5v1h-5zM18 17h1v1h-1zM11 18h3v1h-3zM12 19h1v1h-1z'/%3E%3Cpath fill='%23AAAAAA' d='M6 12h2v1h-2z'/%3E%3C/svg%3E");
+  --px-wx-fog: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' shape-rendering='crispEdges'%3E%3Cpath fill='%23AAAAAA' d='M4 0h8v1h-8zM10 3h4v1h-4zM1 4h8v1h-8zM0 6h23v1h-23zM0 10h13v1h-13z'/%3E%3Cpath fill='%23555555' d='M17 4h5v1h-5zM14 9h10v1h-10zM1 12h8v1h-8zM11 13h13v1h-13zM4 15h18v1h-18zM8 19h10v1h-10z'/%3E%3C/svg%3E");
+}
+/* sprites:end */
