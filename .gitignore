@@ -3,3 +3,4 @@ deploy.json
 promo/record/node_modules/
 promo/record/video/
 promo/record/package*.json
+promo/record/frames/

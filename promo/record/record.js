@@ -1,5 +1,4 @@
-// 錄 Threads 宣傳影片：線上網站的「建立旅行」表單（不送出）＋ 範例旅行（?demo，只在瀏覽器裡跑）
-const fs = require('fs');
+// 錄 Threads 宣傳影片（node record.js → frames/，再 node build.js 組成 ../threads.mp4）：線上網站的「建立旅行」表單（不送出）＋ 範例旅行（?demo，只在瀏覽器裡跑）
 const { setup, SITE } = require('./common');
 
 const OVERLAY_CSS = `
@@ -13,8 +12,7 @@ const OVERLAY_CSS = `
 .rec-hide{display:none!important}`;
 
 (async () => {
-  const { b, ctx, p } = await setup(true);
-  const T0 = Date.now();
+  const { b, ctx, p } = await setup();
   const wait = (ms) => p.waitForTimeout(ms);
   // 範例旅行的黃色提示框（.demo-card）：影片裡不需要，藏起來留空間
   const inject = () => p.evaluate((css) => {
@@ -47,6 +45,7 @@ const OVERLAY_CSS = `
   const cdp = await ctx.newCDPSession(p);
   const swipe = async (loc, dx, ms = 450) => {
     const bb = await loc.boundingBox();
+    // boundingBox 和觸控事件都是網頁的 CSS 座標，不用乘放大倍數
     const y = bb.y + bb.height / 2, x0 = bb.x + (dx > 0 ? 30 : bb.width - 30);
     const n = 14;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
@@ -57,7 +56,7 @@ const OVERLAY_CSS = `
   // ---------- 0. 開場 ----------
   await p.goto(SITE + '?new', { waitUntil: 'networkidle' });
   await inject();
-  console.log('INTRO_AT', (Date.now() - T0) / 1000);
+  await p.startRec();
   await card(`<div style="font-size:64px">🧳</div><div class="big">TripKit</div><div class="mid">全團共用的旅行 App</div>
     <div class="sm">記帳分攤・每日行程・美食景點・行李清單</div><div class="pill">免費・免註冊・不用下載</div>`, 2800);
 
@@ -186,9 +185,7 @@ const OVERLAY_CSS = `
     <div class="sm">免費・沒有廣告・不用註冊<br>手機加到主畫面就像 App</div>
     <div class="pill">搜尋 TripKit 或看留言連結</div>`, 3200);
 
-  await ctx.close();
+  await p.stopRec();
   await b.close();
-  const f = fs.readdirSync('video').filter((x) => x.endsWith('.webm')).map((x) => 'video/' + x).sort((a, c) => fs.statSync(c).mtimeMs - fs.statSync(a).mtimeMs)[0];
-  console.log('VIDEO', f);
 })().catch((e) => { console.error(e); process.exit(1); });
 
