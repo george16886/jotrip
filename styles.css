@@ -124,7 +124,7 @@ body.editing .hero-actions { display: none; }
 .edit-bar button { border: 0; background: #6b5300; color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 700; font-size: 0.92rem;
   box-shadow: 0 2px 6px rgba(107, 83, 0, 0.25); }
 .edit-bar button:active { transform: scale(0.95); }
-@media (min-width: 900px) { .edit-bar { top: 51px; } }
+@media (min-width: 900px) { .edit-bar { top: 51px; padding-left: max(16px, calc(50% - 536px)); padding-right: max(16px, calc(50% - 536px)); } }
 
 /* ---------- 主要內容 ---------- */
 main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
