@@ -3123,7 +3123,10 @@ function showLanding() {
     CFG.CF_API
       ? h('details', { class: 'card landing-card land-google' }, h('summary', null, ico('memo'), '想用自己的 Google 試算表？'), ...googleSteps)
       : h('section', { class: 'card landing-card' }, h('h2', null, ico('map'), '幫自己的旅行做一個'), ...googleSteps),
-    CFG.DEMO !== false ? h('a', { class: 'land-demo', href: './?demo' }, '👀 先看範例旅行（可以隨便改，不會存）') : null,
+    CFG.DEMO !== false ? h('section', { class: 'card landing-card' },
+      h('h2', null, ico('sakura'), '先看範例旅行'),
+      h('p', { class: 'muted' }, '東京 5 天的範例：記帳、打勾、改行程都可以試，重新整理就恢復原狀，不會存。'),
+      h('a', { class: 'land-go ghost', href: './?demo' }, '👀 打開範例旅行')) : null,
     h('section', { class: 'card landing-card' },
       h('h2', null, ico('memo'), '能做什麼'),
       h('ul', { class: 'land-feat' },

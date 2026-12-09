@@ -614,7 +614,6 @@ body.landing main { padding-bottom: 40px; }
 .land-feat { list-style: none; padding-left: 0; }
 .land-go { display: block; text-align: center; background: #e2574c; color: #fff; text-decoration: none; font-weight: 700;
   border-radius: 999px; padding: 12px; margin: 6px 0 8px; box-shadow: 0 4px 12px rgba(226, 87, 76, 0.3); }
-.land-demo { display: block; text-align: center; margin: 0 0 14px; font-weight: 700; color: var(--navy); }
 .switch-trip { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin: 0 0 12px; }
 body.landing .hero-actions, body.landing .status { display: none; }
 body.no-data .tabs, body.no-data #editBtn { display: none; }
