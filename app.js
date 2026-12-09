@@ -6,6 +6,14 @@ const CFG = window.TRIP_CONFIG || {};
 const NS = CFG.NS || 'tk:';
 const CACHE_KEY = NS + 'data';
 const TOKEN_KEY = NS + 'edit-token';
+// Cloudflare 版：伺服器每次回應附上的 D1 bookmark，下次讀取帶回去（讀取副本才不會讀到比自己剛改的還舊的資料）
+const BM_KEY = NS + 'd1-bookmark';
+const saveBookmark = (j) => { if (j?.bookmark) try { localStorage.setItem(BM_KEY, j.bookmark); } catch {} };
+const withBookmark = (url) => {
+  let b = '';
+  try { b = CFG.BACKEND === 'cf' ? localStorage.getItem(BM_KEY) || '' : ''; } catch {}
+  return b ? url + (url.includes('?') ? '&' : '?') + 'b=' + encodeURIComponent(b) : url;
+};
 const PACK_KEY = NS + 'pack-checked';
 const link = (href) => (CFG.withTrip ? CFG.withTrip(href) : href);
 /** 依後端換說法：Google 版講「試算表」，Cloudflare 版沒有試算表 */
@@ -326,12 +334,13 @@ async function load(force, quiet, auto) {
   }
   let data = null, err = '';
   try {
-    const res = await fetch(CFG.APPS_SCRIPT_URL, { cache: 'no-store' });
+    const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL), { cache: 'no-store' });
     const text = await res.text();
     try { data = JSON.parse(text); } catch { err = /<html/i.test(text) ? 'notpublic' : 'bad'; }
     if (data && !data.sheets) { err = data.error || 'bad'; data = null; }
   } catch (e) { console.warn('Apps Script 讀取失敗', e); err = 'net'; }
   if (data) {
+    saveBookmark(data);
     state.syncedAt = Date.now(); // 這支手機最後一次成功跟伺服器同步的時間（左上角顯示）
     setData(data, { auto });
     if (force && !quiet) toast('已重新載入');
@@ -467,6 +476,7 @@ async function flush() {
     if (conflicts.length) toast(`有 ${conflicts.length} 格已被別人改過，已改成${say('試算表上', '')}的最新內容`, 4000);
     else if (errs.length) toast(errs[0].error, 4000);
     setSaveState('✓ 已儲存');
+    saveBookmark(j);
     delete j.ok; delete j.results; delete j.conflicts;
     state.data = j;
     state.syncedAt = Date.now();
@@ -1174,7 +1184,7 @@ async function geocodeFetch(queries) {
   // 沒查過的要查；查不到的隔一天再試
   const need = [...new Set(queries)].filter((q) => q && (geoCache[q] === undefined || (geoCache[q] === null && Date.now() - (geoCache['miss:' + q] || 0) > 864e5)));
   if (!need.length || !CFG.APPS_SCRIPT_URL) return;
-  const res = await fetch(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(need)));
+  const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(need))));
   const j = await res.json();
   if (!j.geo) { state.geoOutdated = true; return; }
   for (const q of need) {
@@ -2995,6 +3005,7 @@ function createTripForm() {
       // 建立的人不用再輸入一次密碼
       try {
         localStorage.setItem('tk:' + j.id.slice(-16) + ':edit-token', body.password);
+        if (j.bookmark) localStorage.setItem('tk:' + j.id.slice(-16) + ':d1-bookmark', j.bookmark);
         sessionStorage.setItem('tk-new', j.id);
       } catch {}
       location.href = './?trip=' + j.id;

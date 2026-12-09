@@ -3,7 +3,8 @@
 //
 //  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, pack?, password, turnstile?} → {ok, id}
 //                              pack: 'none' 行李清單空白（預設帶依目的地和季節的建議清單）
-//  GET  /api/t/:id             讀取 {title, updated, source, kit, sheets}
+//  GET  /api/t/:id?b=…         讀取 {title, updated, source, kit, sheets, bookmark}
+//                              讀取走最近的 D1 讀取副本；b 是上次拿到的 bookmark，保證至少讀到那時候的資料
 //  GET  /api/t/:id?geocode=[…] 地名 → 座標（OpenStreetMap Nominatim，結果存在 D1）
 //  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
 //                              刪除整趟旅行 {token, action:'delete'}
@@ -39,8 +40,9 @@ export default {
       if (url.pathname === '/api/trips' && req.method === 'POST') return await createTrip(req, env);
       const m = /^\/api\/t\/([A-Za-z0-9]{12})$/.exec(url.pathname);
       if (m && req.method === 'GET') {
-        if (url.searchParams.has('geocode')) return await geocodeRoute(env, m[1], url.searchParams.get('geocode'));
-        return await readTrip(env, m[1]);
+        const bm = url.searchParams.get('b') || '';
+        if (url.searchParams.has('geocode')) return await geocodeRoute(env, m[1], url.searchParams.get('geocode'), bm);
+        return await readTrip(env, m[1], bm);
       }
       if (m && req.method === 'POST') return await editTrip(req, env, m[1]);
       if (url.pathname === '/' || url.pathname === '/api') return json({ ok: true, name: 'TripKit API', kit: KIT_VERSION });
@@ -53,6 +55,23 @@ export default {
 };
 
 /* ---------- 共用 ---------- */
+
+/* D1 讀取副本：讀取從最近的副本拿（歐美打開比較快），寫入一律回主資料庫。
+ * 副本可能晚一點點才更新，所以每次回應都附上 bookmark，網頁下次讀取帶回來（?b=），
+ * 就一定讀得到自己剛改的、剛建立的。沒開讀取副本時全部都走主資料庫，一樣能用。 */
+const BOOKMARK_RE = /^[\w.:-]{1,200}$/;
+function readSession(env, bm) {
+  try { return env.DB.withSession(BOOKMARK_RE.test(bm || '') ? bm : 'first-unconstrained'); }
+  catch { return env.DB.withSession('first-unconstrained'); }
+}
+/** 讀一列；副本上找不到（例如朋友在旅行剛建好時就打開）再問一次主資料庫 */
+async function readRow(env, bm, sql, id) {
+  let db = readSession(env, bm), row = null;
+  try { row = await db.prepare(sql).bind(id).first(); }
+  catch (e) { if (!bm) throw e; } // bookmark 壞掉：當成沒帶，下面改問主資料庫
+  if (!row) { db = env.DB.withSession('first-primary'); row = await db.prepare(sql).bind(id).first(); }
+  return { row, bookmark: db.getBookmark() || '' };
+}
 
 function newId() {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -167,18 +186,19 @@ async function createTrip(req, env) {
   const id = newId();
   const salt = newId();
   const now = Date.now();
-  await env.DB.prepare(
+  const db = env.DB.withSession('first-primary');
+  await db.prepare(
     'INSERT INTO trips (id, title, data, salt, pw, cc, version, created, updated, end_date) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
   ).bind(id, title, JSON.stringify(sheets), salt, await hashPassword(salt, password), cc, now, now, endDateOf(sheets, now)).run();
-  return json({ ok: true, id });
+  return json({ ok: true, id, bookmark: db.getBookmark() || '' });
 }
 
 /* ---------- 讀取 ---------- */
 
-async function readTrip(env, id) {
-  const row = await env.DB.prepare('SELECT title, data, updated FROM trips WHERE id = ?').bind(id).first();
+async function readTrip(env, id, bm) {
+  const { row, bookmark } = await readRow(env, bm, 'SELECT title, data, updated FROM trips WHERE id = ?', id);
   if (!row) return fail('找不到這趟旅行', 404);
-  return json(payload(row, JSON.parse(row.data)));
+  return json({ ...payload(row, JSON.parse(row.data)), bookmark });
 }
 
 /* ---------- 修改 ---------- */
@@ -186,18 +206,20 @@ async function readTrip(env, id) {
 async function editTrip(req, env, id) {
   const body = await readBody(req);
   for (let attempt = 0; attempt < 4; attempt++) {
-    const row = await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first();
+    // 修改一律在主資料庫讀、寫；重試時開新的，才讀得到別人剛存的版本
+    const db = env.DB.withSession('first-primary');
+    const row = await db.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first();
     if (!row) return fail('找不到這趟旅行', 404);
     // 密碼錯太多次：10 分鐘內最多 20 次
     const now = Date.now();
     const recentFails = now - (row.fail_ts || 0) < 10 * 60e3 ? row.fails || 0 : 0;
     if (recentFails >= 20) return fail('密碼錯太多次，請 10 分鐘後再試', 429, { auth: false });
     if (!sameString(await hashPassword(row.salt, body.token || ''), row.pw)) {
-      await env.DB.prepare('UPDATE trips SET fails = ?, fail_ts = ? WHERE id = ?').bind(recentFails + 1, now, id).run();
+      await db.prepare('UPDATE trips SET fails = ?, fail_ts = ? WHERE id = ?').bind(recentFails + 1, now, id).run();
       return fail('編輯密碼錯誤', 403, { auth: false });
     }
     if (body.action === 'delete') {
-      await env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(id).run();
+      await db.prepare('DELETE FROM trips WHERE id = ?').bind(id).run();
       return json({ ok: true, deleted: true });
     }
     const sheets = JSON.parse(row.data);
@@ -213,10 +235,10 @@ async function editTrip(req, env, id) {
     const data = JSON.stringify(sheets);
     if (data.length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
     // 樂觀鎖：別人剛好同時存檔的話重來一次
-    const upd = await env.DB.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0, end_date = ? WHERE id = ? AND version = ?')
+    const upd = await db.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0, end_date = ? WHERE id = ? AND version = ?')
       .bind(data, now, endDateOf(sheets, now), id, row.version).run();
     if (!upd.meta.changes) continue;
-    return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts });
+    return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts, bookmark: db.getBookmark() || '' });
   }
   return fail('太多人同時在存檔，請再試一次', 409);
 }
@@ -229,8 +251,8 @@ const BIG_TO_SMALL = new Set(['JP', 'KR', 'CN', 'TW', 'HK', 'MO']);
 const GOOGLE_PER_REQUEST = 15;
 const PER_REQUEST = 4; // 每個地點最多試幾種寫法，Cloudflare 免費版每個請求最多 50 次對外連線
 
-async function geocodeRoute(env, id, raw) {
-  const row = await env.DB.prepare('SELECT cc FROM trips WHERE id = ?').bind(id).first();
+async function geocodeRoute(env, id, raw, bm) {
+  const { row } = await readRow(env, bm, 'SELECT cc FROM trips WHERE id = ?', id);
   if (!row) return fail('找不到這趟旅行', 404);
   let qs;
   try { qs = JSON.parse(raw); } catch { return fail('geocode 格式不對'); }
