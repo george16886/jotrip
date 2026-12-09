@@ -4,68 +4,103 @@
 [![使用說明](https://img.shields.io/badge/📖_使用說明-2f80c9?style=for-the-badge)](https://george16886.github.io/tripkit/help.html)
 [![贊助](https://img.shields.io/badge/☕_請作者喝杯咖啡-f6c453?style=for-the-badge)](https://portaly.cc/george16886/support)
 
-全團共用的旅行 App：記帳分攤、每日行程、地圖、天氣、美食景點、行李清單、「給司機看」。
+全團共用的旅行 App：一個網址分享給大家，手機打開就能一起看、一起改。
 
-兩種存資料的方式，共用同一個網站：
+- **記帳分攤**：誰付了什麼、怎麼分，自動算出誰該給誰多少，換算當地貨幣。
+- **每日行程**：日期切換、時間軸、交通方式、今晚住宿、今日地圖、天氣、日出日落。
+- **美食景點**：分類、地區篩選、地圖，當地語言的店名和地址。
+- **行李清單**：依目的地和季節建議的物品、「須採購」、每個人在自己手機打勾；最上面有「出發前要辦」（Visit Japan Web 之類）。
+- **給司機看**：用當地語言顯示「請載我到這個地址」。
+- **日常用語**：依目的地帶入 11 句常用語，日、韓、泰、廣東話附羅馬拼音。
+- **分享圖、列印**：把一天或整趟行程做成 IG 限時動態／貼文的圖，或排成 A4 黑白版面存 PDF。
+- **三種外觀**：經典、繪本風、像素風，可以設定整趟旅行的預設，每個人也能在自己手機另外選。
+- **手機手勢**：行程卡片右滑完成、左滑刪除（可以復原）、長按編輯、長按拖曳排序。
+- **加到主畫面**：像 App 一樣打開，沒網路時看上次的資料。
+
+不想先建立旅行的話，可以 [先看範例旅行](https://george16886.github.io/tripkit/?demo)。
+
+## 兩種存資料的方式
+
+兩種共用同一個網站，讀寫格式一樣：
 
 | | Cloudflare 版（預設） | Google 試算表版 |
 | --- | --- | --- |
 | 建立 | 網站首頁填表，30 秒 | 複製範本試算表 → 選單 → 部署一次，約 3 分鐘 |
 | 需要 | 什麼都不用 | Google 帳號 |
 | 資料在 | 網站擁有者的 Cloudflare D1 | 使用者自己的雲端硬碟 |
+| 保留多久 | 旅程最後一天過後 30 天自動刪除 | 不會自動刪除 |
 | 旅行代號 `?trip=` | 12 碼英數字 | Apps Script 部署 ID（20 碼以上）或 `/exec` 網址 |
 | 後端程式 | `worker/` | `apps-script/` |
 
-**一般使用者不用碰這個 repo**：複製範本試算表 → 選單「🧳 旅行網頁 → 🚀 建立旅行網頁」→ 填表，就會拿到分享網址。詳細步驟在網站的 `help.html#own`。
+**一般使用者不用碰這個 repo**。Google 試算表版的步驟是：複製範本試算表 → 選單「🧳 旅行網頁 → 🚀 建立旅行網頁」→ 填表，就會拿到分享網址。詳細步驟在網站的 `help.html#own`。
 
 > 📍 **地圖位置要準，最好貼 Google 地圖連結**：新增或編輯行程、住宿、美食景點時，在 Google 地圖找到那個地方 → 「分享」→ 複製連結，貼到「Google 地圖連結」或地址欄（`maps.app.goo.gl` 短網址也可以），就會精準到門牌。只打店名的話，小店常常只查得到在哪個鄉鎮。
-
-「建立旅行網頁」建好分頁後，同一個對話框會帶著使用者到 Apps Script 按一次「部署」，把 `/exec` 網址貼回來（部署預設值來自 `appsscript.json` 的 `webapp`）。
-
-> 為什麼不自動部署：用 Apps Script API 從試算表裡部署，需要在程式的 Google Cloud 專案啟用 API。複製試算表時 Google 自動建立的預設專案，一般使用者沒辦法啟用（實測錯誤：`Apps Script API has not been used in project … or it is disabled`）。
 
 ## 運作方式
 
 ```
-朋友的手機 ──► TripKit 網站（GitHub Pages，大家共用一個）
-                 │  ?trip=<部署 ID>
-                 ▼
-               每趟旅行自己的 Google 試算表 + Apps Script 網頁應用程式（存在使用者自己的雲端硬碟）
+朋友的手機 ──► TripKit 網站（GitHub Pages，大家共用一個，純靜態檔案）
+                 │  ?trip=<旅行代號>
+                 ├──► Cloudflare 版：Worker + D1（網站擁有者的帳號）
+                 └──► Google 試算表版：每趟旅行自己的試算表 + Apps Script 網頁應用程式
 ```
 
-- 網站是純靜態檔案，不存任何人的資料；網址的 `?trip=` 決定要讀哪一份試算表的 `/exec`。
+- 網站不存任何人的資料；網址的 `?trip=` 決定要讀哪一份資料（12 碼是 Cloudflare 版，其他是 Apps Script）。
+- 兩種後端回應的格式一樣（`sheets` 是試算表格子），網頁只有一套。
 - 手機會記住上次開的旅行（`localStorage` 的 `tk-last-trip`），所以「加到主畫面」後不帶參數也能打開。
-- 每趟旅行的快取、編輯密碼、行李打勾、「我是誰」都用 `tk:<ID 末 16 碼>:` 分開存。
-- 城市座標、國家由 Apps Script 查 Google 地理編碼（存在指令碼屬性），網頁再依國家決定：
+- 每趟旅行的快取、編輯密碼、行李打勾、「我是誰」、自己選的外觀、卡片順序都用 `tk:<ID 末 16 碼>:` 分開存在手機上。
+- 城市座標和國家由後端查（Google 試算表版用 Apps Script 的地理編碼，Cloudflare 版見下面），網頁再依國家決定：
   - 當地貨幣和匯率（open.er-api.com）
-  - 「給司機看」的語言和地址語言
+  - 「給司機看」和日常用語的語言
   - 時區（Open-Meteo `timezone=auto`，日出日落用）
-  - 南北半球、熱帶 → 頁首季節場景
+  - 南北半球、熱帶 → 頁首季節場景、建議行李
+- 當地語言的店名、地址、日常用語標成 `translate="no"`，用瀏覽器翻譯時不會被翻掉。
 
 ## 檔案
 
 | 檔案 | 用途 |
 | --- | --- |
 | `index.html`、`app.js`、`styles.css` | 網站本體；沒有旅行代號時顯示 TripKit 首頁 |
-| `config.js` | 網站擁有者的設定（範本連結、範例旅行），以及解析 `?trip=` |
-| `help.html` | 使用說明，含「做自己的旅行網頁」步驟 |
+| `config.js` | 網站擁有者的設定（範本連結、Cloudflare API、Turnstile、範例旅行、贊助連結），以及解析 `?trip=` |
+| `demo.js` | 範例旅行（`?demo`）：在瀏覽器裡用 `worker/src` 的範本和修改邏輯，不需要後端 |
+| `share.js`、`print.js` | 分享圖、列印 / 存 PDF |
+| `ehon.css`、`pixel.css` | 繪本風、像素風主題（經典是 `styles.css`） |
 | `icons.js`、`scene.js`、`scene.css` | 插圖、依季節換的頁首場景 |
+| `help.html` | 使用說明，含「做自己的旅行網頁」步驟 |
 | `sw.js`、`manifest.webmanifest`、`icon.svg` | 加到主畫面、離線看上次的資料 |
+| `worker/` | Cloudflare 版後端（見下面） |
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
 | `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含發布引導）、分享網址、更改密碼 |
 | `apps-script/appsscript.json` | Apps Script 設定：時區、網頁應用程式預設以我執行、所有人可存取 |
+| `geocoder/Geocoder.gs` | 網站擁有者部署的 Google 地點查詢服務，給 Cloudflare 版用 |
+| `tools/` | 開發工具（見「更新程式碼」） |
+| `.github/workflows/deploy.yml` | push 到 `main` 時部署 GitHub Pages |
+| `TODO.md` | 待辦和做過的點子 |
+| `reference.md` | 設計參考（SlowMate、繪本風的原始提示詞） |
+
+### 同一份資料，好幾個地方用
+
+| 資料 | 唯一來源 | 也用在 |
+| --- | --- | --- |
+| 新旅行的範本 | `worker/src/template.js` | Cloudflare 建立旅行、範例旅行；`WebApi.gs` 的 `setupTemplate` 是同樣版面（手動維持） |
+| 建議行李清單 | `worker/src/packlist.js` | 上面兩個、行李頁「補上建議」、`WebApi.gs` 的 `TPL_PACK`（`tools/sync_packlist.js` 產生） |
+| 日常用語 | `worker/src/phrases.js` | 上面兩個、更多頁「帶入常用語」、`WebApi.gs` 的 `TPL_PHRASES`（`tools/sync_phrases.js` 產生） |
+| 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；行為照 `WebApi.gs` 的 `applyOp_` |
+| 出發前要辦 | `app.js` 和 `worker/src/template.js` 的 `PREP` | 兩邊要一起改 |
+
+`worker/src` 的這些模組網頁也會載入，所以 `deploy.yml` 和 `sw.js` 的檔案清單都要有它們。
 
 ## Cloudflare 版後端（`worker/`）
 
-- Worker + D1。API 回應格式和 Apps Script 版一樣（`sheets` 是試算表格子），網頁不用分兩套。
-- 寫入操作（set / append / insert / deleteRow / addSection / moveRow）在 `worker/src/ops.js`，行為照 `WebApi.gs` 的 `applyOp_`。
-- 新旅行的範本在 `worker/src/template.js`（和 `setupTemplate` 同樣版面）。
+- Worker + D1，入口是 `worker/src/index.js`，資料表在 `worker/schema.sql`。
 - 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。
-- 地理編碼：先問網站擁有者部署的 Google 地點查詢服務（`geocoder/Geocoder.gs`，Apps Script 的免費 Google 地圖服務，Worker secret `GOOGLE_GEO_URL`、`GOOGLE_GEO_KEY`）；查不到或額度用完才用 OpenStreetMap Nominatim（限定旅行的國家、地址逐步放寬，每秒 1 次）。結果存 D1 共用。
+- 地理編碼：先問 `geocoder/Geocoder.gs`（Apps Script 的免費 Google 地圖服務，Worker secret `GOOGLE_GEO_URL`、`GOOGLE_GEO_KEY`）；查不到或額度用完才用 OpenStreetMap Nominatim（限定旅行的國家、地址逐步放寬，每秒 1 次）。結果存 D1 共用。
+- 讀取副本：打開旅行、查地點從最近的 D1 副本讀（歐美比較快），修改和建立一律在主資料庫。回應附 bookmark，網頁下次帶 `?b=`，保證讀得到自己剛改的。要到 Cloudflare 後台 D1 → tripkit → Settings 開 Read Replication；沒開就全部走主資料庫，一樣能用。
 - 自動刪除：每次存檔記下行程表最後一天（`end_date`，沒有日期就用最後修改日），每天台灣時間 03:00 的排程刪掉過了 30 天的旅行，也清掉半年沒用到的地點快取。網頁在旅程結束後會提醒下載備份。
 - 防濫用：每個 IP 每天最多建 20 趟、全站每天 1000 趟；可以再開 Cloudflare Turnstile（`TURNSTILE_SITEKEY` + `TURNSTILE_SECRET`）。
+- 金鑰只放 Worker secrets（`npx wrangler secret put …`），本機開發放 `worker/.dev.vars`（不進 git）。
 
-部署：
+第一次部署：
 
 ```sh
 cd worker
@@ -78,38 +113,62 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 
 本機開發：`npx wrangler d1 execute tripkit --local --file schema.sql`，再 `npx wrangler dev`。
 
+## Google 試算表版
+
+- 「建立旅行網頁」建好分頁後，同一個對話框會帶著使用者到 Apps Script 按一次「部署」，把 `/exec` 網址貼回來（部署預設值來自 `appsscript.json` 的 `webapp`）。
+- 為什麼不自動部署：用 Apps Script API 從試算表裡部署，需要在程式的 Google Cloud 專案啟用 API。複製試算表時 Google 自動建立的預設專案，一般使用者沒辦法啟用（實測錯誤：`Apps Script API has not been used in project … or it is disabled`）。
+- 整趟旅行的外觀預設存在試算表的「設定」分頁。
+
 ## 網站擁有者：第一次架設
 
 1. **GitHub Pages**：repo 的 Settings → Pages → Source 選 **GitHub Actions**。push 到 `main` 就會部署。
-2. **範本試算表**：
+2. **Cloudflare 版後端**：照上面「第一次部署」做，把 Worker 網址填進 `config.js` 的 `CF_API`。
+3. **範本試算表**：
    1. 開一份新的 Google 試算表 → 擴充功能 → Apps Script。
-   2. 把 `apps-script/` 的三個檔案貼進去：`WebApi.gs`、`Setup.gs`、`appsscript.json`（建議，部署時的預設值會是對的）。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。
+   2. 把 `apps-script/` 的三個檔案貼進去：`WebApi.gs`、`Setup.gs`、`appsscript.json`（建議，部署時的預設值會是對的）。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。之後的更新可以用 `node tools/deploy.js`，不用再手動貼。
    3. 確認 `Setup.gs` 的 `TK_SITE` 是網站網址。
    4. 函式選單選 `tkMakeTemplate` → 執行，會建好「👋 開始」說明頁。
    5. 試算表右上「共用」→ 知道連結的任何人可以**檢視**。
-3. 把範本的「建立副本」連結填進 `config.js` 的 `TEMPLATE_COPY_URL`：`https://docs.google.com/spreadsheets/d/<範本 ID>/copy`
-4. 首頁的「先看範例旅行」（`?demo`）完全在瀏覽器裡跑（`demo.js` 用 `worker/src/template.js`、`ops.js` 產生範例和套用修改），不需要後端；不想顯示就把 `config.js` 的 `DEMO` 改成 `false`。
+4. 把範本的「建立副本」連結填進 `config.js` 的 `TEMPLATE_COPY_URL`：`https://docs.google.com/spreadsheets/d/<範本 ID>/copy`
+5. 首頁的「先看範例旅行」不想顯示的話，把 `config.js` 的 `DEMO` 改成 `false`。
 
 ## 更新程式碼
 
-- **網站**（`app.js` 等）：push 就好，所有旅行馬上用新版。`?v=` 在部署時換成 commit SHA。
-- **Apps Script**：已經複製出去的試算表不會自動更新。改 `WebApi.gs` 時要保持向下相容：
-  - 網頁不能依賴新欄位才能運作。
-  - `doGet` 回傳的 `kit` 是 API 版本，網頁可以用它判斷舊試算表。
-- **範本試算表的 Apps Script**：用 `node tools/deploy.js` 把 `WebApi.gs`、`Setup.gs` 推到範本，之後新複製的試算表就是新版。
+| 改了什麼 | 怎麼上線 |
+| --- | --- |
+| 網站（`app.js` 等） | push 到 `main` 就好，所有旅行馬上用新版。`?v=dev` 在部署時換成 commit SHA |
+| `worker/` | 在 `worker/` 執行 `npx wrangler deploy` |
+| `apps-script/` | `node tools/deploy.js` 推到範本試算表，之後新複製的試算表就是新版 |
+| `worker/src/phrases.js` | 先跑 `node tools/sync_phrases.js` 同步到 `WebApi.gs`，再照上面部署 |
+| `worker/src/packlist.js` | 先跑 `node tools/sync_packlist.js` 同步到 `WebApi.gs`，再照上面部署（只能用 Apps Script 也有的語法） |
+
+部署、`git push` 是分開的兩件事，各自要做。
+
+### Apps Script 要向下相容
+
+已經複製出去的試算表不會自動更新，所以改 `WebApi.gs` 時：
+
+- 網頁不能依賴新欄位才能運作。
+- `doGet` 回傳的 `kit` 是 API 版本，網頁可以用它判斷舊試算表。
+
+### `tools/`
+
+- `node tools/test.js`：部署前的檢查。檢查所有 `.gs`、網站 `.js` 的語法，`worker/src` 模組載入得了，範本格式正確，`WebApi.gs` 的日常用語和行李清單跟 `worker/src` 一樣，Apps Script 裡沒有寫死金鑰。
+- `node tools/deploy.js`：先跑 `test.js`，沒過就不部署。
   - 第一次要先做：到 <https://script.google.com/home/usersettings> 開啟「Google Apps Script API」，執行 `npx @google/clasp@2.4.2 login`（憑證存在家目錄的 `.clasprc.json`，不要 commit），再把 `deploy.example.json` 複製成 `deploy.json`（已在 `.gitignore`），填範本的 Script ID（Apps Script →「⚙️ 專案設定」→ ID）。
-  - 日常用語的句子在 `worker/src/phrases.js`，改了先跑 `node tools/sync_phrases.js` 同步到 `WebApi.gs`。
-  - 建議行李清單在 `worker/src/packlist.js`，改了先跑 `node tools/sync_packlist.js` 同步到 `WebApi.gs`。
-  - 會先跑 `tools/test.js`，不過就不部署。線上的 `appsscript.json` 會保留；跟 repo 的不一樣時會提醒。
+  - 線上的 `appsscript.json` 會保留；跟 repo 的不一樣時會提醒。
   - 線上有 repo 沒有的程式檔時會先停下來列出來（push 會刪掉它們），要留的加進 `deploy.json` 的 `"keep"`，可以刪的話加 `--force`。
-  - 不會動到觸發條件、指令碼屬性和試算表內容。部署和 `git push` 是兩件事。
-- **Cloudflare 版後端**：在 `worker/` 執行 `npx wrangler deploy`。
+  - 不會動到觸發條件、指令碼屬性和試算表內容。`.deploy/` 是它的工作目錄（不進 git）。
+- `node tools/sync_phrases.js`、`node tools/sync_packlist.js`：把 `worker/src` 的資料寫進 `WebApi.gs` 標記起來的區塊，那段不要手改。
+- `python tools/pixel_sprites.py`：把像素風的咪幾、魚乾、天氣圖轉成 SVG 寫進 `pixel.css`。
 
 ## 安全與隱私
 
 - 知道網址的人能讀行程；寫入需要編輯密碼。不要寫護照號碼、訂位代號、信用卡資料。
 - **Cloudflare 版**：資料存在網站擁有者的 Cloudflare D1。密碼只存雜湊。旅程最後一天過後 30 天自動刪除；之前可以在「更多」頁下載備份或刪除整趟旅行。
 - **Google 試算表版**：資料存在每個使用者自己的 Google 雲端硬碟，網頁應用程式以試算表擁有者身分執行，密碼存在指令碼屬性 `EDIT_TOKEN`。不會自動刪除；要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。
+- 分享圖和列印版不放金額；分享圖不放旅行網址。
+- 金鑰（Turnstile secret、地點查詢金鑰）只放 Worker secrets 和 Apps Script 的指令碼屬性，不寫進程式碼；`tools/test.js` 會檢查。
 
 ## 贊助
 
