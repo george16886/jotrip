@@ -1,0 +1,6 @@
+{
+  "TEMPLATE": {
+    "scriptId": "PASTE_TEMPLATE_SCRIPT_ID",
+    "files": ["apps-script/WebApi.gs", "apps-script/Setup.gs"]
+  }
+}
