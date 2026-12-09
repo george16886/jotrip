@@ -68,7 +68,8 @@
 | `icons.js`、`scene.js`、`scene.css` | 插圖、依季節換的頁首場景 |
 | `help.html` | 使用說明，含「做自己的旅行網頁」步驟 |
 | `sw.js`、`manifest.webmanifest` | 加到主畫面、離線看上次的資料 |
-| `icon.svg`、`apple-touch-icon.png`、`icon-512.png` | 網站圖示；PNG 是從 `icon.svg` 轉出來的（iPhone 主畫面不吃 SVG），改了 SVG 要重轉 |
+| `icon.svg`、`apple-touch-icon.png`、`icon-512.png` | 主圖示（行李箱寶寶站在地球上）：主畫面、分享用；PNG 給 iPhone（不吃 SVG）和 Android |
+| `icon-spring.svg` 等四季 | 分頁小圖示，`scene.js` 跟著頁首季節換；全部圖示都由 `node tools/make_icons.js` 產生，不要手改 |
 | `worker/` | Cloudflare 版後端（見下面） |
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
 | `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含發布引導）、分享網址、更改密碼 |
@@ -162,6 +163,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
   - 線上有 repo 沒有的程式檔時會先停下來列出來（push 會刪掉它們），要留的加進 `deploy.json` 的 `"keep"`，可以刪的話加 `--force`。
   - 不會動到觸發條件、指令碼屬性和試算表內容。`.deploy/` 是它的工作目錄（不進 git）。
 - `node tools/sync_phrases.js`、`node tools/sync_packlist.js`：把 `worker/src` 的資料寫進 `WebApi.gs` 標記起來的區塊，那段不要手改。
+- `node tools/make_icons.js`：產生主圖示、四季分頁圖示和 PNG（PNG 需要 playwright）。
 - `python tools/pixel_sprites.py`：把像素風的咪幾、魚乾、天氣圖轉成 SVG 寫進 `pixel.css`。
 
 ## 安全與隱私

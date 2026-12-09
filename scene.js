@@ -65,6 +65,9 @@
     if (meta && !document.body.matches('.theme-ehon, .theme-pixel')) meta.setAttribute('content', SCENES[s].color);
     var icon = (window.ICONS || {})[SCENES[s].mascot] || '';
     document.querySelectorAll('[data-scene-mascot]').forEach(function (el) { el.innerHTML = icon; });
+    // 分頁小圖示也跟著季節換（icon-spring.svg…，tools/make_icons.js 產生）；主畫面圖示固定用 icon.svg
+    var fav = document.querySelector('link[rel="icon"]');
+    if (fav) fav.setAttribute('href', 'icon-' + s + '.svg');
     return s;
   };
 })();

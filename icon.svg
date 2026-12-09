@@ -1,62 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#25507f"/><stop offset="1" stop-color="#6fa8dc"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
-  <!-- 星星 -->
-  <g fill="#fff4b8">
-    <path d="M86 78q4 22 24 26q-20 4-24 26q-4-22-24-26q20-4 24-26z"/>
-    <path d="M430 70q3 16 18 19q-15 3-18 19q-3-16-18-19q15-3 18-19z"/>
-    <path d="M452 206q2 11 12 13q-10 2-12 13q-2-11-12-13q10-2 12-13z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath><g clip-path="url(#r)"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6fb0"/><stop offset="1" stop-color="#8cc6f0"/></linearGradient></defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <path d="M58 196Q150 64 318 86" fill="none" stroke="#fff" stroke-width="8" stroke-dasharray="3 20" stroke-linecap="round" opacity=".85"/>
+  <g transform="translate(404 98) rotate(-18) scale(0.82)">
+    <path d="M-2-14-28-54h18l34 40z" fill="#b5d3f0"/>
+    <path d="M-60-12-72-46h16l22 30z" fill="#ff8fa3"/>
+    <path d="M-72 0c0-14 16-20 34-20h78c22 0 40 10 40 20s-18 20-40 20h-78c-18 0-34-6-34-20z" fill="#fff"/>
+    <path d="M58-15c10 3 18 9 21 15H56z" fill="#7cb8f0"/>
+    <circle cx="-26" cy="-4" r="5.5" fill="#7cb8f0"/><circle cx="-6" cy="-4" r="5.5" fill="#7cb8f0"/><circle cx="14" cy="-4" r="5.5" fill="#7cb8f0"/><circle cx="34" cy="-4" r="5.5" fill="#7cb8f0"/>
+    <path d="M-66 8h120" stroke="#ff8fa3" stroke-width="5" stroke-linecap="round"/>
+    <path d="M-4 10-34 56h18l42-46z" fill="#d9e9f8"/></g>
+  <path d="M70 64q3.5999999999999996 16.4 20 20q-16.4 3.5999999999999996-20 20q-3.5999999999999996-16.4-20-20q16.4-3.5999999999999996 20-20z" fill="#fff4b8"/><path d="M454 223q2.34 10.66 13 13q-10.66 2.34-13 13q-2.34-10.66-13-13q10.66-2.34 13-13z" fill="#fff4b8"/><path d="M150 31q1.6199999999999999 7.38 9 9q-7.38 1.6199999999999999-9 9q-1.6199999999999999-7.38-9-9q7.38-1.6199999999999999 9-9z" fill="#fff4b8"/>
+  <clipPath id="earth"><circle cx="256" cy="712" r="320"/></clipPath>
+  <circle cx="256" cy="712" r="320" fill="#4fb0ec"/>
+  <g clip-path="url(#earth)">
+    <path d="M10 440c40-30 100-26 130 0s40 60 10 80-90 10-120-10-50-50-20-70z" fill="#8fd16a"/>
+    <path d="M330 420c30-24 90-30 130-6s50 60 20 80-70 4-100-10-80-40-50-64z" fill="#8fd16a"/>
+    <path d="M210 486c20-10 60-10 80 4s0 30-40 26-60-20-40-30z" fill="#8fd16a"/>
+    <path d="M-64 470Q256 360 576 470M-64 530Q256 430 576 530" fill="none" stroke="#fff" stroke-width="5" opacity=".35"/>
+    <circle cx="256" cy="712" r="320" fill="none" stroke="#fff" stroke-width="14" opacity=".25"/>
   </g>
-  <g fill="#fff" opacity="0.8">
-    <circle cx="150" cy="52" r="5"/><circle cx="372" cy="128" r="5"/><circle cx="58" cy="226" r="6"/><circle cx="470" cy="300" r="4"/>
-  </g>
-  <!-- 雪地 -->
-  <ellipse cx="256" cy="540" rx="340" ry="120" fill="#eef6ff"/>
-  <!-- 身體 -->
-  <ellipse cx="256" cy="452" rx="128" ry="96" fill="#fff"/>
-  <circle cx="256" cy="452" r="9" fill="#ff8fa3"/><circle cx="256" cy="486" r="9" fill="#ff8fa3"/>
-  <!-- 頭 -->
-  <circle cx="256" cy="268" r="130" fill="#fff"/>
-  <ellipse cx="256" cy="350" rx="104" ry="40" fill="#e6f0fb" opacity="0.7"/>
-  <circle cx="256" cy="268" r="130" fill="none"/>
-  <!-- 毛帽 -->
-  <clipPath id="hat"><path d="M138 236C138 92 374 92 374 236z"/></clipPath>
-  <path d="M138 236C138 92 374 92 374 236z" fill="#ff8fa3"/>
-  <g clip-path="url(#hat)" stroke="#ff7590" stroke-width="10" fill="none" stroke-linecap="round" opacity="0.55">
-    <path d="M196 100q-10 60-6 130M256 90v140M316 100q10 60 6 130"/>
-  </g>
-  <rect x="126" y="212" width="260" height="48" rx="24" fill="#ffd3dc"/>
-  <g stroke="#ffb3c3" stroke-width="7" stroke-linecap="round">
-    <path d="M156 222v28M186 222v28M216 222v28M246 222v28M276 222v28M306 222v28M336 222v28M362 222v28"/>
-  </g>
-  <circle cx="256" cy="96" r="34" fill="#fff"/>
-  <path d="M232 110a34 34 0 0 0 52 4a30 30 0 0 1-52-4z" fill="#ffe3e9"/>
-  <!-- 臉 -->
-  <ellipse cx="208" cy="302" rx="21" ry="25" fill="#22344a"/>
-  <ellipse cx="304" cy="302" rx="21" ry="25" fill="#22344a"/>
-  <circle cx="216" cy="292" r="8.5" fill="#fff"/><circle cx="312" cy="292" r="8.5" fill="#fff"/>
-  <circle cx="201" cy="313" r="4" fill="#fff"/><circle cx="297" cy="313" r="4" fill="#fff"/>
-  <ellipse cx="172" cy="342" rx="25" ry="15" fill="#ffb3c3" opacity="0.85"/>
-  <ellipse cx="340" cy="342" rx="25" ry="15" fill="#ffb3c3" opacity="0.85"/>
-  <path d="M248 326q8-6 16 0l-8 9z" fill="#ffa24c" stroke="#ffa24c" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M234 350q11 12 22 0q11 12 22 0" fill="none" stroke="#22344a" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- 圍巾 -->
-  <rect x="150" y="384" width="212" height="42" rx="21" fill="#7fd6c8"/>
-  <rect x="300" y="396" width="42" height="86" rx="16" fill="#7fd6c8" transform="rotate(-10 321 396)"/>
-  <g stroke="#5fbfb0" stroke-width="7" stroke-linecap="round">
-    <path d="M190 392v26M226 392v26M262 392v26"/>
-    <path d="M308 436l36-6M312 458l36-6" transform="rotate(-10 321 396)"/>
-  </g>
-  <!-- 小行李箱 -->
-  <g transform="rotate(-8 128 438)">
-    <path d="M106 392v-14q0-12 12-12h20q12 0 12 12v14" fill="none" stroke="#8a5a2b" stroke-width="9" stroke-linecap="round"/>
-    <rect x="76" y="390" width="104" height="84" rx="18" fill="#ffd36e"/>
-    <rect x="76" y="420" width="104" height="14" fill="#f2a93b"/>
-    <path d="M128 446c-6-8-20-4-16 6c3 7 16 14 16 14s13-7 16-14c4-10-10-14-16-6z" fill="#ff7f8e"/>
-    <circle cx="94" cy="480" r="7" fill="#22344a"/><circle cx="162" cy="480" r="7" fill="#22344a"/>
-  </g>
-</svg>
+  <g transform="translate(256 0) scale(.84) translate(-256 0) translate(0 12)">
+  <ellipse cx="256" cy="452" rx="128" ry="16" fill="#22344a" opacity=".18"/>
+  <path d="M212 182v-42q0-22 22-22h44q22 0 22 22v42" fill="none" stroke="#8a5a2b" stroke-width="20" stroke-linecap="round"/>
+  <rect x="140" y="170" width="232" height="262" rx="54" fill="#ffd36e"/>
+  <rect x="188" y="170" width="26" height="262" fill="#f2a93b"/><rect x="298" y="170" width="26" height="262" fill="#f2a93b"/>
+  <ellipse cx="222" cy="292" rx="17" ry="21" fill="#22344a"/><ellipse cx="290" cy="292" rx="17" ry="21" fill="#22344a"/>
+  <circle cx="229" cy="283" r="7" fill="#fff"/><circle cx="297" cy="283" r="7" fill="#fff"/>
+  <circle cx="216" cy="301" r="3.5" fill="#fff"/><circle cx="284" cy="301" r="3.5" fill="#fff"/>
+  <ellipse cx="190" cy="326" rx="20" ry="12" fill="#ff9fb2" opacity=".85"/><ellipse cx="322" cy="326" rx="20" ry="12" fill="#ff9fb2" opacity=".85"/>
+  <path d="M238 322q9 10 18 0q9 10 18 0" fill="none" stroke="#22344a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="rotate(14 336 214)"><rect x="312" y="194" width="52" height="40" rx="10" fill="#fff"/><path d="M338 212c-5-6-16-3-13 5c2 5 13 10 13 10s11-5 13-10c3-8-8-11-13-5z" fill="#ff7f8e"/></g>
+  <g transform="rotate(-10 176 392)"><circle cx="176" cy="392" r="22" fill="#7fd6c8"/><path d="M176 380l3.5 7.5 8 1-6 5.5 1.6 8-7.1-4-7.1 4 1.6-8-6-5.5 8-1z" fill="#fff"/></g>
+  <circle cx="186" cy="440" r="15" fill="#22344a"/><circle cx="326" cy="440" r="15" fill="#22344a"/>
+  </g></g></svg>
