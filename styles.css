@@ -211,7 +211,9 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 .fl-arrow { color: var(--accent); font-size: 1.3rem; }
 
 /* 總覽 */
-.overview { display: grid; gap: 0; }
+.overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+/* 格線裡的卡片不要被一長串不換行的字撐開（例如訂位編號），否則手機上整頁會比螢幕寬 */
+.overview > *, .day > *, .day .col > * { min-width: 0; }
 .stay-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ice); }
 .stay-row:last-child { border-bottom: 0; }
 .stay-dates { flex: 0 0 auto; min-width: 96px; font-weight: 700; color: var(--navy); display: flex; flex-direction: column; white-space: nowrap; }
