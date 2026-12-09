@@ -644,7 +644,7 @@ document.addEventListener('pointerdown', (e) => { if (openSwipe && !openSwipe.ro
 document.addEventListener('click', (e) => { if (Date.now() < eatTapUntil) { eatTapUntil = 0; e.preventDefault(); e.stopPropagation(); } }, true);
 window.addEventListener('scroll', closeSwipe, { passive: true });
 
-function swipeRow(row, fg, onDone, onLong) {
+function swipeRow(row, fg, onDone, onLong, onReorder) {
   const DEL = 92, TRIG = 72, EDGE = 24, HOLD = 500;
   let s = null, holdT = 0, pressT = 0;
   const unpress = () => { clearTimeout(holdT); clearTimeout(pressT); row.classList.remove('pressing'); };
@@ -653,24 +653,25 @@ function swipeRow(row, fg, onDone, onLong) {
   row.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || state.edit || e.target.closest('.swipe-del')) return;
     if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
-    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0, long: false };
-    // 長按：按住不動 0.5 秒就跳出編輯（卡片先微微縮一下當提示）
+    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0, long: false, drag: null };
+    // 長按：按住不動 0.5 秒卡片會浮起來；直接放開＝編輯，按著移動＝拖曳排序
     unpress();
     if (onLong && !s.base) {
       const mine = s;
       pressT = setTimeout(() => { if (s === mine && !s.lock) row.classList.add('pressing'); }, 150);
       holdT = setTimeout(() => {
         if (s !== mine || s.lock) return;
-        s.long = true; row.classList.remove('pressing'); eat();
+        s.long = true; row.classList.remove('pressing'); row.classList.add('lifted'); eat();
         if (navigator.vibrate) navigator.vibrate(12);
-        onLong();
       }, HOLD);
     }
   });
   row.addEventListener('contextmenu', (e) => { if (s || row._eat) e.preventDefault(); });
+  // 浮起來之後，手指上下移動是在拖卡片，不要讓畫面捲動
+  row.addEventListener('touchmove', (e) => { if (s?.long && e.cancelable) e.preventDefault(); }, { passive: false });
   row.addEventListener('pointermove', (e) => {
     if (!s || e.pointerId !== s.id) return;
-    if (s.long) return;
+    if (s.long) { if (onReorder) dragMove(e.clientY); return; }
     const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
     if (Math.abs(dx) > 8 || Math.abs(dy) > 8) unpress();
     if (!s.lock) {
@@ -687,10 +688,71 @@ function swipeRow(row, fg, onDone, onLong) {
     row.classList.toggle('armed', x > TRIG);
     move(x);
   });
+
+  // ---- 拖曳排序 ----
+  const dragStart = () => {
+    const sibs = [...row.parentNode.children];
+    const sy = window.scrollY;
+    const box = sibs.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + sy, h: r.height }; });
+    const idx = sibs.indexOf(row);
+    const gap = sibs.length > 1 ? Math.max(0, (idx > 0 ? box[idx].top - box[idx - 1].top - box[idx - 1].h : box[1].top - box[0].top - box[0].h)) : 8;
+    s.drag = { sibs, box, idx, to: idx, gap, scroll0: sy, lastY: s.y0, raf: 0 };
+    row.classList.add('dragging');
+    sibs.forEach((el) => { if (el !== row) el.style.transition = 'transform .18s ease'; });
+    const tick = () => {
+      if (!s?.drag) return;
+      const y = s.drag.lastY, top = 70, bottom = window.innerHeight - 110;
+      const list = row.parentNode.getBoundingClientRect();
+      let v = y < top ? -Math.ceil((top - y) / 6) : y > bottom ? Math.ceil((y - bottom) / 6) : 0;
+      // 清單的頭尾已經在畫面裡就不用再捲
+      if ((v < 0 && list.top > top) || (v > 0 && list.bottom < bottom)) v = 0;
+      if (v) { window.scrollBy(0, Math.max(-18, Math.min(18, v))); dragMove(y, true); }
+      s.drag.raf = requestAnimationFrame(tick);
+    };
+    s.drag.raf = requestAnimationFrame(tick);
+  };
+  const dragMove = (y, fromTick) => {
+    if (!s.drag) { if (Math.abs(y - s.y0) < 6) return; dragStart(); }
+    const d = s.drag; if (!fromTick) d.lastY = y;
+    const me = d.box[d.idx], last = d.box[d.box.length - 1];
+    let off = (y - s.y0) + (window.scrollY - d.scroll0);
+    off = Math.max(d.box[0].top - me.top, Math.min(last.top + last.h - (me.top + me.h), off));
+    row.style.transform = `translateY(${off}px)`;
+    let to = d.idx;
+    // 往上拖：卡片上緣過了別張的中線就換位；往下拖：下緣過了中線就換位
+    const topEdge = me.top + off, botEdge = me.top + me.h + off;
+    d.box.forEach((b, j) => {
+      if (j < d.idx && topEdge < b.top + b.h / 2) to = Math.min(to, j);
+      if (j > d.idx && botEdge > b.top + b.h / 2) to = Math.max(to, j);
+    });
+    if (to !== d.to) { d.to = to; if (navigator.vibrate) navigator.vibrate(6); }
+    const shift = me.h + d.gap;
+    d.sibs.forEach((el, j) => {
+      if (el === row) return;
+      el.style.transform = j > d.idx && j <= to ? `translateY(${-shift}px)` : j < d.idx && j >= to ? `translateY(${shift}px)` : '';
+    });
+  };
+  const dragEnd = (commit) => {
+    const d = s?.drag; if (!d) return;
+    cancelAnimationFrame(d.raf);
+    const done = () => { d.sibs.forEach((el) => { el.style.transition = ''; el.style.transform = ''; }); row.classList.remove('dragging', 'lifted'); };
+    if (commit && d.to !== d.idx) { done(); onReorder(d.idx, d.to); return; }
+    row.style.transition = 'transform .18s ease'; row.style.transform = '';
+    d.sibs.forEach((el) => { if (el !== row) el.style.transform = ''; });
+    setTimeout(() => { row.style.transition = ''; done(); }, 200);
+  };
+
   const end = (e) => {
     if (!s || e.pointerId !== s.id) return;
-    const st = s; s = null; unpress();
-    if (st.long) { eat(); return; }
+    unpress();
+    if (s.long) {
+      // 放開時瀏覽器可能再補一個「點一下」，會點到剛打開的編輯視窗背景把它關掉，先吃掉
+      eat(); eatTapUntil = Date.now() + 500;
+      if (s.drag) dragEnd(e.type === 'pointerup');
+      else { row.classList.remove('lifted'); if (e.type === 'pointerup') onLong(); }
+      s = null; return;
+    }
+    const st = s; s = null;
     if (!st.lock) { if (st.base && e.type === 'pointerup') { eat(); closeSwipe(); } return; }
     eat(); row.classList.remove('swiping', 'armed');
     if (st.x > TRIG) { move(0, true); if (openSwipe?.row === row) openSwipe = null; onDone(); return; }
@@ -702,6 +764,22 @@ function swipeRow(row, fg, onDone, onLong) {
   row.addEventListener('click', (e) => {
     if (row._eat && !e.target.closest('.swipe-del')) { e.preventDefault(); e.stopPropagation(); }
   }, true);
+}
+
+/** 把第 from 項移到第 to 項：中間每一格依新順序重寫（文字和連結一起搬） */
+function moveItem(items, from, to) {
+  if (!ensureToken()) return render();
+  const order = items.map((x) => ({ v: x.v, l: x.l }));
+  const [m] = order.splice(from, 1); order.splice(to, 0, m);
+  const ops = [];
+  items.forEach((it, k) => {
+    const n = order[k];
+    if (n.v === it.v && (n.l || '') === (it.l || '')) return;
+    ops.push({ op: 'set', sheet: it.sheet, row: it.r + 1, col: it.c + 1, v: n.v, old: it.v, ...(n.l ? { l: n.l } : { clearLink: true }) });
+    setLocal(it.sheet, it.r, it.c, n.v, n.l || '');
+  });
+  if (ops.length) queueOps(ops, { now: true });
+  render();
 }
 
 function setEdit(on) {
@@ -1470,7 +1548,7 @@ function renderDay(d, idx, P) {
           h('span', { class: 'swipe-done' }, done ? '↩ 未完成' : '✅ 完成'),
           h('button', { class: 'swipe-del', tabindex: '-1', onclick: () => deleteItemUndo(it, text.v) }, '🗑️ 刪除')),
         fg);
-      swipeRow(row, fg, () => toggleDone(it), () => editItemDialog(text, it));
+      swipeRow(row, fg, () => toggleDone(it), () => editItemDialog(text, it), (from, to) => moveItem(d.items, from, to));
       return row;
     })) : h('p', { class: 'muted' }, '還沒有安排，自由行動 🙌'),
     state.edit && P.rPlan >= 0 ? addItemForm((v, l) => {
