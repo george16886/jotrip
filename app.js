@@ -653,7 +653,7 @@ function swipeRow(row, fg, onDone, onLong, onReorder) {
   row.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || state.edit || e.target.closest('.swipe-del')) return;
     if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
-    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0, long: false, drag: null };
+    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0, long: false };
     // 長按：按住不動 0.5 秒卡片會浮起來；直接放開＝編輯，按著移動＝拖曳排序
     unpress();
     if (onLong && !s.base) {
@@ -689,57 +689,10 @@ function swipeRow(row, fg, onDone, onLong, onReorder) {
     move(x);
   });
 
-  // ---- 拖曳排序 ----
-  const dragStart = () => {
-    const sibs = [...row.parentNode.children];
-    const sy = window.scrollY;
-    const box = sibs.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + sy, h: r.height }; });
-    const idx = sibs.indexOf(row);
-    const gap = sibs.length > 1 ? Math.max(0, (idx > 0 ? box[idx].top - box[idx - 1].top - box[idx - 1].h : box[1].top - box[0].top - box[0].h)) : 8;
-    s.drag = { sibs, box, idx, to: idx, gap, scroll0: sy, lastY: s.y0, raf: 0 };
-    row.classList.add('dragging');
-    sibs.forEach((el) => { if (el !== row) el.style.transition = 'transform .18s ease'; });
-    const tick = () => {
-      if (!s?.drag) return;
-      const y = s.drag.lastY, top = 70, bottom = window.innerHeight - 110;
-      const list = row.parentNode.getBoundingClientRect();
-      let v = y < top ? -Math.ceil((top - y) / 6) : y > bottom ? Math.ceil((y - bottom) / 6) : 0;
-      // 清單的頭尾已經在畫面裡就不用再捲
-      if ((v < 0 && list.top > top) || (v > 0 && list.bottom < bottom)) v = 0;
-      if (v) { window.scrollBy(0, Math.max(-18, Math.min(18, v))); dragMove(y, true); }
-      s.drag.raf = requestAnimationFrame(tick);
-    };
-    s.drag.raf = requestAnimationFrame(tick);
-  };
-  const dragMove = (y, fromTick) => {
-    if (!s.drag) { if (Math.abs(y - s.y0) < 6) return; dragStart(); }
-    const d = s.drag; if (!fromTick) d.lastY = y;
-    const me = d.box[d.idx], last = d.box[d.box.length - 1];
-    let off = (y - s.y0) + (window.scrollY - d.scroll0);
-    off = Math.max(d.box[0].top - me.top, Math.min(last.top + last.h - (me.top + me.h), off));
-    row.style.transform = `translateY(${off}px)`;
-    let to = d.idx;
-    // 往上拖：卡片上緣過了別張的中線就換位；往下拖：下緣過了中線就換位
-    const topEdge = me.top + off, botEdge = me.top + me.h + off;
-    d.box.forEach((b, j) => {
-      if (j < d.idx && topEdge < b.top + b.h / 2) to = Math.min(to, j);
-      if (j > d.idx && botEdge > b.top + b.h / 2) to = Math.max(to, j);
-    });
-    if (to !== d.to) { d.to = to; if (navigator.vibrate) navigator.vibrate(6); }
-    const shift = me.h + d.gap;
-    d.sibs.forEach((el, j) => {
-      if (el === row) return;
-      el.style.transform = j > d.idx && j <= to ? `translateY(${-shift}px)` : j < d.idx && j >= to ? `translateY(${shift}px)` : '';
-    });
-  };
-  const dragEnd = (commit) => {
-    const d = s?.drag; if (!d) return;
-    cancelAnimationFrame(d.raf);
-    const done = () => { d.sibs.forEach((el) => { el.style.transition = ''; el.style.transform = ''; }); row.classList.remove('dragging', 'lifted'); };
-    if (commit && d.to !== d.idx) { done(); onReorder(d.idx, d.to); return; }
-    row.style.transition = 'transform .18s ease'; row.style.transform = '';
-    d.sibs.forEach((el) => { if (el !== row) el.style.transform = ''; });
-    setTimeout(() => { row.style.transition = ''; done(); }, 200);
+  const sorter = onReorder ? makeSorter(row, () => [...row.parentNode.children], onReorder) : null;
+  const dragMove = (y) => {
+    if (!sorter.on) { if (s.noSort || Math.abs(y - s.y0) < 6) return; if (!sorter.start(s.y0)) { s.noSort = true; return; } }
+    sorter.move(y);
   };
 
   const end = (e) => {
@@ -748,8 +701,8 @@ function swipeRow(row, fg, onDone, onLong, onReorder) {
     if (s.long) {
       // 放開時瀏覽器可能再補一個「點一下」，會點到剛打開的編輯視窗背景把它關掉，先吃掉
       eat(); eatTapUntil = Date.now() + 500;
-      if (s.drag) dragEnd(e.type === 'pointerup');
-      else { row.classList.remove('lifted'); if (e.type === 'pointerup') onLong(); }
+      if (sorter?.on) sorter.end(e.type === 'pointerup');
+      else { row.classList.remove('lifted'); if (e.type === 'pointerup' && !s.noSort) onLong(); }
       s = null; return;
     }
     const st = s; s = null;
@@ -781,6 +734,222 @@ function moveItem(items, from, to) {
   if (ops.length) queueOps(ops, { now: true });
   render();
 }
+
+/**
+ * 整列搬：把 rs（試算表的列，照畫面順序）裡第 from 列移到第 to 列，每一欄的文字和連結跟著走。
+ * 整欄都是計算公式（例如距離）的那欄不動，搬完會照新的內容重算；有的有公式有的沒有就不搬，請到試算表調整。
+ */
+function moveRows(S, rs, from, to) {
+  if (!ensureToken()) return render();
+  const width = Math.max(1, ...rs.map((r) => (sheet(S).rows[r] || []).length));
+  const snap = rs.map((r) => Array.from({ length: width }, (_, c) => ref(S, r, c)));
+  const calc = (x) => x.f && !x.l; // 有連結的公式（=HYPERLINK）當一般資料搬
+  const keep = new Set();
+  for (let c = 0; c < width; c++) {
+    const n = snap.filter((row) => calc(row[c])).length;
+    if (n === snap.length) keep.add(c);
+    else if (n) { toast('這幾列有公式，請直接在試算表調整順序'); return render(); }
+  }
+  const order = [...snap];
+  const [m] = order.splice(from, 1); order.splice(to, 0, m);
+  const ops = [];
+  rs.forEach((r, k) => {
+    for (let c = 0; c < width; c++) {
+      const cur = snap[k][c], n = order[k][c];
+      if (keep.has(c) || (cur.v === n.v && cur.l === n.l)) continue;
+      ops.push({ op: 'set', sheet: S, row: r + 1, col: c + 1, v: n.v, old: cur.v, ...(n.l ? { l: n.l } : { clearLink: true }) });
+      setLocal(S, r, c, n.v, n.l || '');
+    }
+  });
+  if (ops.length) queueOps(ops, { now: true });
+  render();
+}
+
+/**
+ * 拖曳排序（手機）：row 跟著手指上下移，同一組的其他卡片自動讓位，放開時 onReorder(原本第幾個, 新的第幾個)。
+ * 拖到畫面上下邊緣會自動捲動，清單頭尾已經在畫面裡就停。
+ */
+function makeSorter(row, getSibs, onReorder) {
+  let d = null;
+  const api = {
+    get on() { return !!d; },
+    start(y0) {
+      const sibs = getSibs();
+      const idx = sibs.indexOf(row);
+      if (idx < 0 || sibs.length < 2) return false;
+      const rects = sibs.map((el) => el.getBoundingClientRect());
+      // 排成好幾欄（平板橫放、電腦）時上下拖會亂掉，只在排成一欄時能拖
+      // （浮起來的卡片放大了一點，用中心點比，高度用放大前的）
+      const mid = (r) => r.left + r.width / 2;
+      if (rects.some((r) => Math.abs(mid(r) - mid(rects[idx])) > 2)) { toast('畫面太寬了，手機直向才能拖曳排序'); return false; }
+      const sy = window.scrollY;
+      const box = rects.map((r, j) => (sibs[j] === row && row.offsetHeight
+        ? { top: r.top + r.height / 2 - row.offsetHeight / 2 + sy, h: row.offsetHeight }
+        : { top: r.top + sy, h: r.height }));
+      const gap = Math.max(0, idx > 0 ? box[idx].top - box[idx - 1].top - box[idx - 1].h : box[1].top - box[0].top - box[0].h);
+      d = { sibs, box, idx, to: idx, gap, y0, scroll0: sy, lastY: y0, raf: 0 };
+      row.classList.add('dragging');
+      sibs.forEach((el) => { if (el !== row) el.style.transition = 'transform .18s ease'; });
+      const tick = () => {
+        if (!d) return;
+        const y = d.lastY, top = 70, bottom = window.innerHeight - 110;
+        // 清單的頭尾已經在畫面裡就不用再捲
+        const head = d.box[0].top - window.scrollY, tail = last(d.box).top + last(d.box).h - window.scrollY;
+        let v = y < top ? -Math.ceil((top - y) / 6) : y > bottom ? Math.ceil((y - bottom) / 6) : 0;
+        if ((v < 0 && head > top) || (v > 0 && tail < bottom)) v = 0;
+        if (v) { window.scrollBy(0, Math.max(-18, Math.min(18, v))); api.move(y, true); }
+        d.raf = requestAnimationFrame(tick);
+      };
+      const last = (a) => a[a.length - 1];
+      d.raf = requestAnimationFrame(tick);
+      return true;
+    },
+    move(y, fromTick) {
+      if (!d) return;
+      if (!fromTick) d.lastY = y;
+      const me = d.box[d.idx], last = d.box[d.box.length - 1];
+      let off = (y - d.y0) + (window.scrollY - d.scroll0);
+      off = Math.max(d.box[0].top - me.top, Math.min(last.top + last.h - (me.top + me.h), off));
+      row.style.transform = `translateY(${off}px)`;
+      let to = d.idx;
+      // 往上拖：卡片上緣過了別張的中線就換位；往下拖：下緣過了中線就換位
+      const topEdge = me.top + off, botEdge = me.top + me.h + off;
+      d.box.forEach((b, j) => {
+        if (j < d.idx && topEdge < b.top + b.h / 2) to = Math.min(to, j);
+        if (j > d.idx && botEdge > b.top + b.h / 2) to = Math.max(to, j);
+      });
+      if (to !== d.to) { d.to = to; if (navigator.vibrate) navigator.vibrate(6); }
+      const shift = me.h + d.gap;
+      d.sibs.forEach((el, j) => {
+        if (el === row) return;
+        el.style.transform = j > d.idx && j <= to ? `translateY(${-shift}px)` : j < d.idx && j >= to ? `translateY(${shift}px)` : '';
+      });
+    },
+    end(commit) {
+      const x = d; if (!x) return;
+      d = null;
+      cancelAnimationFrame(x.raf);
+      const done = () => { x.sibs.forEach((el) => { el.style.transition = ''; el.style.transform = ''; }); row.classList.remove('dragging', 'lifted'); };
+      if (commit && x.to !== x.idx) { done(); onReorder(x.idx, x.to); return; }
+      row.style.transition = 'transform .18s ease'; row.style.transform = '';
+      x.sibs.forEach((el) => { if (el !== row) el.style.transform = ''; });
+      setTimeout(() => { row.style.transition = ''; done(); }, 200);
+    },
+  };
+  return api;
+}
+
+/**
+ * 手機長按拖曳（沒有左右滑的卡片：行李、備註、美食景點、各頁的大卡片）。
+ * handle：只有按在這個元素上才算（大卡片按標題）；ignore：按在這些東西上不算（按鈕、勾選框…）
+ */
+function holdSort(row, { onReorder, getSibs, handle, ignore }) {
+  const HOLD = 500, EDGE = 24;
+  let s = null, holdT = 0, pressT = 0;
+  const sorter = makeSorter(row, getSibs || (() => [...row.parentNode.children]), onReorder);
+  const unpress = () => { clearTimeout(holdT); clearTimeout(pressT); row.classList.remove('pressing'); };
+  const eat = () => { row._eat = true; clearTimeout(row._eatT); row._eatT = setTimeout(() => (row._eat = false), 450); };
+  row.classList.add('hold-row');
+  if (handle) handle.classList.add('hold-handle');
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || state.edit || s) return;
+    if (handle && !handle.contains(e.target)) return;
+    if (ignore && e.target.closest(ignore)) return;
+    // 裡面還有自己能拖的東西（例如大卡片裡的行李）時交給裡面那個
+    const inner = e.target.closest('.hold-row, .swipe-row');
+    if (inner && inner !== row) return;
+    if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
+    const mine = (s = { y0: e.clientY, x0: e.clientX, id: e.pointerId, long: false });
+    unpress();
+    pressT = setTimeout(() => { if (s === mine) row.classList.add('pressing'); }, 150);
+    holdT = setTimeout(() => {
+      if (s !== mine) return;
+      s.long = true; row.classList.remove('pressing'); row.classList.add('lifted'); eat();
+      if (navigator.vibrate) navigator.vibrate(12);
+    }, HOLD);
+  });
+  row.addEventListener('contextmenu', (e) => { if (s || row._eat) e.preventDefault(); });
+  // 浮起來之後，手指上下移動是在拖卡片，不要讓畫面捲動
+  row.addEventListener('touchmove', (e) => { if (s?.long && e.cancelable) e.preventDefault(); }, { passive: false });
+  row.addEventListener('pointermove', (e) => {
+    if (!s || e.pointerId !== s.id) return;
+    if (!s.long) {
+      if (Math.abs(e.clientX - s.x0) > 8 || Math.abs(e.clientY - s.y0) > 8) { unpress(); s = null; }
+      return;
+    }
+    if (!sorter.on) {
+      if (s.noSort || Math.abs(e.clientY - s.y0) < 6) return;
+      if (!sorter.start(s.y0)) { s.noSort = true; return; }
+    }
+    sorter.move(e.clientY);
+  });
+  const end = (e) => {
+    if (!s || e.pointerId !== s.id) return;
+    unpress();
+    if (s.long) {
+      // 放開時瀏覽器會再補一個「點一下」，不要讓它勾到行李或打開連結
+      eat(); eatTapUntil = Date.now() + 500;
+      if (sorter.on) sorter.end(e.type === 'pointerup');
+      else row.classList.remove('lifted');
+    }
+    s = null;
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+  row.addEventListener('click', (e) => { if (row._eat) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+
+/* ---------- 各頁大卡片的順序（只記在這支手機上） ---------- */
+
+const CARD_KEY = NS + 'card-order';
+function cardOrder(page) {
+  try { return JSON.parse(localStorage.getItem(CARD_KEY) || '{}')[page] || []; } catch { return []; }
+}
+/** 照這支手機記住的順序排；沒排過的卡片留在它原本前一張的後面 */
+function sortCards(page, els) {
+  const saved = cardOrder(page);
+  let prev = -1;
+  return els.filter(Boolean).map((el, i) => {
+    const r = saved.indexOf(el.dataset.card);
+    prev = r >= 0 ? r : prev + 0.001;
+    return { el, r: prev, i };
+  }).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.el);
+}
+function saveCardOrder(page, keys) {
+  const old = cardOrder(page);
+  const out = [...keys];
+  // 這次畫面上沒有的卡片（例如那天沒有航班）照舊排在原本前一張的後面
+  old.forEach((k, i) => {
+    if (out.includes(k)) return;
+    let j = i - 1;
+    while (j >= 0 && !out.includes(old[j])) j--;
+    out.splice(j >= 0 ? out.indexOf(old[j]) + 1 : 0, 0, k);
+  });
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(CARD_KEY) || '{}'); } catch {}
+  all[page] = out;
+  try { localStorage.setItem(CARD_KEY, JSON.stringify(all)); } catch {}
+}
+/** 讓大卡片可以按住標題拖曳換位置（同一個容器裡有 data-card 的卡片互換） */
+function sortCard(page, key, el) {
+  if (!el) return null;
+  el.dataset.card = key;
+  const handle = el.querySelector(':scope > h2, :scope > .today-head, :scope > .summary-top');
+  if (!handle || state.edit) return el;
+  const sibs = () => [...el.parentNode.children].filter((x) => x.dataset.card);
+  holdSort(el, {
+    handle, ignore: 'button, select, input, textarea, a, label', getSibs: sibs,
+    onReorder: (from, to) => {
+      const keys = sibs().map((x) => x.dataset.card);
+      const [m] = keys.splice(from, 1); keys.splice(to, 0, m);
+      saveCardOrder(page, keys);
+      render();
+    },
+  });
+  return el;
+}
+const narrow = matchMedia('(max-width: 899px)');
+narrow.addEventListener?.('change', () => { if (state.data) render(); });
 
 function setEdit(on) {
   if (on && !ensureToken()) return;
@@ -1422,14 +1591,13 @@ function renderPlan() {
 
 function renderOverview(P) {
   const { days, flights, stays } = P;
-  const out = h('div', { class: 'overview' });
-  const map = overviewMapCard(P); // 一個地點都沒有時是 null
-  if (map) out.append(map);
-  if (flights.length || state.edit) out.append(h('section', { class: 'card' },
+  const cards = [];
+  cards.push(sortCard('overview', 'map', overviewMapCard(P))); // 一個地點都沒有時是 null
+  if (flights.length || state.edit) cards.push(sortCard('overview', 'flights', h('section', { class: 'card' },
     h('h2', null, ico('plane'), '航班'),
     flights.map((f) => flightCard(f, days)),
-    state.edit ? addFlightButton(days) : null));
-  if (stays.length) out.append(h('section', { class: 'card' },
+    state.edit ? addFlightButton(days) : null)));
+  if (stays.length) cards.push(sortCard('overview', 'stays', h('section', { class: 'card' },
     h('h2', null, ico('house'), '住宿'),
     stays.map((s) => {
       const from = days.find((d) => d.c === s.s), to = days.find((d) => d.c === s.e);
@@ -1438,8 +1606,8 @@ function renderOverview(P) {
         h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(new Date(+to.date + 864e5))) : '', h('small', null, `${nights} 晚`)),
         h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, `NT$ ${fmtMoney(num(s.price.v))}`) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
-    })));
-  out.append(h('section', { class: 'card' },
+    }))));
+  cards.push(sortCard('overview', 'days', h('section', { class: 'card' },
     h('h2', null, ico('cal'), '每日行程'),
     h('ol', { class: 'timeline' }, days.map((d, i) => {
       const w = weatherFor(d);
@@ -1452,8 +1620,8 @@ function renderOverview(P) {
             d.items.map((x) => stripDone(x.v)).join('・')) : null,
           d.stay ? h('div', { class: 'tl-stay' }, '🏠 ' + (d.stay.hotel?.v || d.stay.name.v)) : null),
         w ? h('div', { class: 'tl-weather' }, wIco(w.code), h('small', null, `${Math.round(w.min)}°/${Math.round(w.max)}°`)) : null);
-    }))));
-  return out;
+    })))));
+  return h('div', { class: 'overview' }, sortCards('overview', cards));
 }
 
 function flightCard(f, days) {
@@ -1562,7 +1730,12 @@ function renderDay(d, idx, P) {
     idx > 0 ? h('button', { onclick: () => { state.day = P.days[idx - 1].c; render(); } }, `‹ ${md(P.days[idx - 1].date)}`) : h('span'),
     idx < P.days.length - 1 ? h('button', { onclick: () => { state.day = P.days[idx + 1].c; render(); } }, `${md(P.days[idx + 1].date)} ›`) : h('span'));
 
-  return h('div', { class: 'day' }, h('div', { class: 'col' }, head, items, dayMapCard(d, P, placesByName), nav), h('div', { class: 'col' }, flights, stay, nearbyCard(d, P), ground));
+  // 中間的大卡片可以按住標題拖曳換順序（記在這支手機上）；手機排成一欄，電腦左右兩欄各自排
+  const C = (key, el) => sortCard('day', key, el);
+  const left = [C('items', items), C('map', dayMapCard(d, P, placesByName))];
+  const right = [C('flights', flights), C('stay', stay), C('nearby', nearbyCard(d, P)), C('ground', ground)];
+  if (narrow.matches) return h('div', { class: 'day' }, h('div', { class: 'col' }, head, sortCards('day', [...left, ...right]), nav));
+  return h('div', { class: 'day' }, h('div', { class: 'col' }, head, sortCards('day', left), nav), h('div', { class: 'col' }, sortCards('day', right)));
 }
 
 /** 日期列的城市：「北海道小樽市」→「小樽市」，換城市那天「→札幌市」 */
@@ -1708,6 +1881,20 @@ function renderPlaces() {
   search.addEventListener('input', () => { F.q = search.value; const pos = search.selectionStart; render(); const s = document.querySelector('.search'); s.focus(); s.setSelectionRange(pos, pos); });
   const chip = (key, v, label) => h('button', { class: 'tag' + (F[key] === v ? ' active' : ''), onclick: () => { F[key] = v; render(); } }, label);
 
+  // 長按拖曳：同一個分類裡上下換順序（整列搬，寫回試算表）；有搜尋或篩日期、地區時畫面順序不是試算表的順序，不能拖
+  const canSort = !state.edit && !q && F.region === 'all' && !sel;
+  const grpOf = (p) => p.sheet + '|' + p.cat;
+  const placeSort = (p, el) => {
+    const same = shown.filter((x) => grpOf(x) === grpOf(p));
+    if (!canSort || same.length < 2) return el;
+    el.dataset.grp = grpOf(p);
+    holdSort(el, {
+      ignore: 'button, input, select, .place-actions',
+      getSibs: () => [...el.parentNode.children].filter((x) => x.dataset.grp === el.dataset.grp),
+      onReorder: (from, to) => moveRows(p.sheet, same.map((x) => x.r), from, to),
+    });
+    return el;
+  };
   const dayChip = (v, label, extra) => h('button', { class: 'tag' + (F.day === v ? ' active' : ''), onclick: () => { F.day = v; render(); } }, label, extra);
   return [
     h('div', { class: 'filters card' },
@@ -1719,7 +1906,7 @@ function renderPlaces() {
       h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
       regions.length > 1 ? h('div', { class: 'tags' }, chip('region', 'all', '所有地區'), regions.map((r) => chip('region', r, r))) : null),
     placesMapCard(shown, P, sel),
-    shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => h('article', { class: 'card place' },
+    shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => placeSort(p, h('article', { class: 'card place' },
       h('div', { class: 'place-head' },
         h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.sheet === '吃' ? (p.cat || '美食') : (p.cat || '景點')),
         p.region?.v && !state.edit ? h('span', { class: 'pill' }, p.region.v) : null,
@@ -1738,7 +1925,7 @@ function renderPlaces() {
         state.edit ? h('button', { class: 'del', title: '刪除這筆', onclick: async () => {
           if (!(await askOk(`從「${p.sheet}」刪除「${p.name.v}」？`, { ok: '刪除', danger: true }))) return;
           queueOps([{ op: 'deleteRow', sheet: p.sheet, row: p.r + 1, col: p.C.name + 1, old: p.name.v }], { now: true, reload: true });
-        } }, '✕') : null)))) : emptyHint('找不到符合的美食或景點 😭'),
+        } }, '✕') : null))))) : emptyHint('找不到符合的美食或景點 😭'),
     state.edit ? addPlaceForm(groups) : null,
     state.addPlace ? addToPlanSheet(list.find((p) => placeKey(p) === state.addPlace), P, sel) : null,
   ];
@@ -1897,7 +2084,8 @@ function renderMoney() {
   const bySec = M.sections.length ? M.sections : [{ name: '', r: M.start - 1, end: null }];
   const fab = h('button', { class: 'fab', onclick: () => openExpense(true), 'aria-label': '新增記帳' }, '＋ 記一筆');
   const hint = state.edit && mode === 'date' ? h('p', { class: 'muted edit-hint' }, '💡 切到「🏷️ 依分類」可以改分類名稱') : null;
-  return [todayCard(), summary, converterCard(), h('div', { class: 'list-head' }, h('b', null, ico('coin'), '支出明細'), toggle), hint, ...lists, fab,
+  const top = sortCards('money', [sortCard('money', 'today', todayCard()), sortCard('money', 'summary', summary), sortCard('money', 'fx', converterCard())]);
+  return [...top, h('div', { class: 'list-head' }, h('b', null, ico('coin'), '支出明細'), toggle), hint, ...lists, fab,
     state.expenseOpen ? expenseSheet(addExpenseForm(M, bySec)) : null];
 }
 
@@ -2189,12 +2377,17 @@ function renderPack() {
 
   const all = cats.flatMap((c) => c.items).concat(buy.items);
   const done = all.filter((x) => checked[x.v]).length;
-  const item = (x) => h('li', null,
+  const item = (x, i, list) => {
+    const li = h('li', null,
     state.edit
       ? [field(x, { noLink: true }), h('button', { class: 'del', onclick: () => queueOps([{ op: 'set', sheet: S, row: x.r + 1, col: x.c + 1, v: '', old: x.v }], { now: true, reload: true }) }, '✕')]
       : h('label', { class: 'check' + (checked[x.v] ? ' done' : '') },
         h('input', { type: 'checkbox', checked: !!checked[x.v], onchange: (e) => { checked[x.v] = e.target.checked; localStorage.setItem(PACK_KEY, JSON.stringify(checked)); render(); } }),
         x.v));
+    // 長按拖曳調整順序（寫回試算表）
+    if (!state.edit) holdSort(li, { ignore: 'input', onReorder: (from, to) => moveItem(list, from, to) });
+    return li;
+  };
   const nextEmpty = (row, skip) => { let c = 1; while (row[c] || c === skip) c++; return c; };
   return [
     h('section', { class: 'card' },
@@ -2203,11 +2396,11 @@ function renderPack() {
       h('div', { class: 'progress' }, h('div', { style: `width:${all.length ? (done / all.length) * 100 : 0}%` })),
       h('small', { class: 'muted' }, say('勾選只存在這支手機上，不會改到試算表。', '勾選只存在這支手機上，不會影響其他人。'))),
     h('div', { class: 'pack-grid' },
-      cats.map((c) => h('section', { class: 'card' }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name),
+      sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name),
         h('ul', { class: 'checklist' }, c.items.map(item)),
-        addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), '新增物品'))),
-      buyCol >= 0 ? h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
-        addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西')) : null,
+        addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), '新增物品')))),
+      buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
+        addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),
       h('button', { class: 'add-sec', onclick: async () => {
         if (!ensureToken()) return;
         const name = ((await askText('新增行李分類', { placeholder: '例如：滑雪裝備、3C' })) || '').trim();
@@ -2242,16 +2435,22 @@ function renderNotes() {
   const notes = rows.map((row, r) => ({ r, cells: (row || []).map((x, c) => x ? ref(S, r, c) : null).filter(Boolean) })).filter((x) => x.cells.length);
   const phrases = sheet('日常用語').rows;
   const ph = phrases.slice(1).filter((r) => r?.some(Boolean));
+  const noteRow = (n) => {
+    const li = h('li', null, n.cells.map((x) => {
+      if (!state.edit && /^https?:\/\//.test(x.v)) return h('a', { href: x.l || x.v, target: '_blank', rel: 'noopener', class: 'f' }, '🔗 ' + shortUrl(x.v));
+      return field(x, { multiline: true });
+    }));
+    // 長按拖曳調整順序（整列搬，寫回試算表）
+    if (!state.edit) holdSort(li, { onReorder: (from, to) => moveRows(S, notes.map((x) => x.r), from, to) });
+    return li;
+  };
   return [
-    h('section', { class: 'card' }, h('h2', null, ico('memo'), '備註'),
-      notes.length ? h('ul', { class: 'notes' }, notes.map((n) => h('li', null, n.cells.map((x) => {
-        if (!state.edit && /^https?:\/\//.test(x.v)) return h('a', { href: x.l || x.v, target: '_blank', rel: 'noopener', class: 'f' }, '🔗 ' + shortUrl(x.v));
-        return field(x, { multiline: true });
-      })))) : emptyHint('沒有備註'),
-      state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null),
-    h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
+    ...sortCards('notes', [sortCard('notes', 'notes', h('section', { class: 'card' }, h('h2', null, ico('memo'), '備註'),
+      notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
+      state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
+    sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
       ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map((row, i) => h('tr', null, [0, 1, 2].map((c) => h('td', null, field(ref('日常用語', i + 1, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
-      state.edit ? addPhraseForm() : null),
+      state.edit ? addPhraseForm() : null))]),
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
       h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
