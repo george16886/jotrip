@@ -2496,6 +2496,21 @@ document.getElementById('refreshBtn').addEventListener('click', () => {
   btn.classList.add('spinning');
   Promise.resolve(load(true)).catch(() => {}).finally(() => setTimeout(() => btn.classList.remove('spinning'), 400));
 });
+// 捲過封面後，右上角按鈕改成頂端細條（樣式在 styles.css）；往下捲藏起來、往上捲出現
+(() => {
+  const hero = document.querySelector('.hero');
+  let lastY = window.scrollY;
+  const onScroll = () => {
+    const y = window.scrollY;
+    const past = !!hero && y > hero.offsetTop + hero.offsetHeight - 60;
+    document.body.classList.toggle('scrolled', past);
+    if (!past) document.body.classList.remove('bar-hide');
+    else if (Math.abs(y - lastY) > 8) document.body.classList.toggle('bar-hide', y > lastY);
+    if (!past || Math.abs(y - lastY) > 8) lastY = y;
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
 window.addEventListener('beforeunload', (e) => { if (queue.ops.length || queue.busy) { e.preventDefault(); e.returnValue = ''; } });
 // 自動更新：畫面開著時每隔 REFRESH_MINUTES 分鐘抓一次；切回這個分頁時超過 1 分鐘也會抓。
 // 編輯中、還有修改沒存完、或網頁在背景時都不抓。

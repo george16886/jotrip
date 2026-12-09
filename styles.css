@@ -120,6 +120,21 @@ body.editing #editBtn { background: linear-gradient(160deg, #fff8dc, #ffe7a3); b
 }
 /* 編輯中：右上角的重新整理／編輯圓鈕先藏起來（編輯時不會自動更新，筆的功能由「完成」取代），「完成」放在編輯列最右邊 */
 body.editing .hero-actions { display: none; }
+/* 手機往下捲過封面後：🔄 ✏️ 收進頂端的白色細條（不再浮在內容上擋住 📍）；往下捲時藏起來，往上捲一點就出現 */
+@media (max-width: 899px) {
+  body.scrolled .hero-actions {
+    left: 0; right: 0; top: 0; justify-content: flex-end;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px;
+    background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--ice-2); box-shadow: 0 2px 12px rgba(22, 50, 79, 0.08);
+    transition: transform 0.2s ease;
+  }
+  body.scrolled .hero-actions .icon-btn { width: 38px; height: 38px; border-color: var(--ice-2); box-shadow: none; }
+  body.scrolled .hero-actions .icon-btn svg { width: 22px; height: 22px; }
+  body.scrolled.bar-hide .hero-actions { transform: translateY(-110%); }
+  .filters { transition: top 0.2s ease; }
+  body.scrolled:not(.bar-hide):not(.editing) .filters { top: calc(51px + env(safe-area-inset-top, 0px)); }
+}
 .edit-bar { min-height: 52px; }
 .edit-bar button { border: 0; background: #6b5300; color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 700; font-size: 0.92rem;
   box-shadow: 0 2px 6px rgba(107, 83, 0, 0.25); }
