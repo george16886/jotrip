@@ -218,9 +218,11 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 .map-missing, .place h3, .place .addr, .place-grid > *, .item-main, .nearby-main { overflow-wrap: anywhere; min-width: 0; }
 .stay-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ice); }
 .stay-row:last-child { border-bottom: 0; }
-.stay-dates { flex: 0 0 auto; min-width: 96px; font-weight: 700; color: var(--navy); display: flex; flex-direction: column; white-space: nowrap; }
+.stay-dates { flex: 0 0 auto; min-width: 96px; font-weight: 700; color: var(--navy); display: flex; flex-direction: column; }
+/* 字體放很大時，日期在「–」後面換行，不把整頁撐寬 */
+.stay-dates { flex-shrink: 1; min-width: min(96px, 30%); }
 .stay-dates small { color: var(--muted); font-weight: 500; }
-.stay-main { flex: 1; min-width: 0; }
+.stay-main { flex: 1; min-width: min(40%, 120px); overflow-wrap: anywhere; }
 .timeline { list-style: none; margin: 0; padding: 0; }
 .timeline li {
   display: flex; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--ice); cursor: pointer; border-radius: 8px;
@@ -660,3 +662,6 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
   body.editing .items li .order { flex-direction: row; gap: 6px; margin-left: auto; }
   body.editing .items li .order button { width: 34px; height: 28px; }
 }
+/* 字體放很大時：結算表格放不下就左右滑，下拉選單跟著螢幕縮窄 */
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.add-row select, .add-row .in { min-width: 0; max-width: 100%; }

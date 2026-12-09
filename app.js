@@ -1230,7 +1230,7 @@ function renderOverview(P) {
       const from = days.find((d) => d.c === s.s), to = days.find((d) => d.c === s.e);
       const nights = s.e - s.s + 1;
       return h('div', { class: 'stay-row' },
-        h('div', { class: 'stay-dates' }, from && to ? h('span', null, `${md(from.date)}–${md(new Date(+to.date + 864e5))}`) : '', h('small', null, `${nights} 晚`)),
+        h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(new Date(+to.date + 864e5))) : '', h('small', null, `${nights} 晚`)),
         h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, `NT$ ${fmtMoney(num(s.price.v))}`) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
     })));
@@ -1648,10 +1648,10 @@ function renderMoney() {
     h('div', { class: 'stat-row' },
       h('div', { class: 'stat' }, h('small', null, '總花費'), h('b', null, 'NT$ ' + fmtMoney(M.total))),
       h('div', { class: 'stat' }, h('small', null, `平均每人（${names.length} 人）`), h('b', null, 'NT$ ' + fmtMoney(M.total / names.length)))),
-    h('table', { class: 'people' },
+    h('div', { class: 'table-scroll' }, h('table', { class: 'people' },
       h('thead', null, h('tr', null, h('th', null, ''), h('th', null, '已付'), h('th', null, '應付'), h('th', null, '差額'))),
       h('tbody', null, M.people.map((p, i) => h('tr', { class: i === me ? 'me' : null }, h('td', null, p.name), h('td', null, fmtMoney(M.paid[i])), h('td', null, fmtMoney(M.owed[i])),
-        h('td', { class: bal[i] >= 0 ? 'pos' : 'neg' }, (bal[i] >= 0 ? '+' : '') + fmtMoney(bal[i])))))),
+        h('td', { class: bal[i] >= 0 ? 'pos' : 'neg' }, (bal[i] >= 0 ? '+' : '') + fmtMoney(bal[i]))))))),
     plan.length ? h('div', { class: 'settle' }, h('small', { class: 'muted' }, '結算建議'),
       plan.map((x) => h('div', { class: me >= 0 && (x.from === names[me] || x.to === names[me]) ? 'me' : null }, `${x.from} → ${x.to}  NT$ ${fmtMoney(x.amount)}`))) : null);
 
