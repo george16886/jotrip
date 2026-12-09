@@ -1505,11 +1505,11 @@ function driverOverlay() {
   return h('div', { class: 'driver', role: 'dialog', 'aria-modal': 'true', 'aria-label': '給司機看' },
     h('button', { class: 'icon-close driver-close', onclick: closeDriver, 'aria-label': '關閉' }, '✕'),
     h('div', { class: 'driver-body' },
-      h('p', { class: 'driver-ask' }, ask),
-      h('h2', { class: 'driver-name' }, big),
-      t.local && t.name !== t.local ? h('p', { class: 'driver-sub' }, t.name) : null,
-      ja ? h('p', { class: 'driver-addr' }, ja) : null,
-      t.addr && t.addr !== ja ? h('p', { class: 'driver-sub' }, t.addr) : null,
+      h('p', { class: 'driver-ask', translate: 'no' }, ask),
+      h('h2', { class: 'driver-name', translate: 'no' }, big),
+      t.local && t.name !== t.local ? h('p', { class: 'driver-sub', translate: 'no' }, t.name) : null,
+      ja ? h('p', { class: 'driver-addr', translate: 'no' }, ja) : null,
+      t.addr && t.addr !== ja ? h('p', { class: 'driver-sub', translate: 'no' }, t.addr) : null,
       h('p', { class: 'driver-hint' }, '（請載我到這裡）'),
       h('a', { class: 'btn primary-btn', href: isMapLink(t.q) && !geoCache[t.q] ? t.q : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(navPt(t.q) || t.addr || big), target: '_blank', rel: 'noopener' }, '🧭 Google 地圖導航')));
 }
@@ -1697,7 +1697,7 @@ function renderOverview(P) {
       const nights = s.e - s.s + 1;
       return h('div', { class: 'stay-row' },
         h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(new Date(+to.date + 864e5))) : '', h('small', null, `${nights} 晚`)),
-        h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, `NT$ ${fmtMoney(num(s.price.v))}`) : null),
+        h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, `NT$ ${fmtMoney(num(s.price.v))}`) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
     }))));
   cards.push(sortCard('overview', 'days', h('section', { class: 'card' },
@@ -2008,9 +2008,9 @@ function renderPlaces() {
         p.region?.v && !state.edit ? h('span', { class: 'pill' }, p.region.v) : null,
         days.filter((d) => plannedOn(p, d)).map((d) => h('span', { class: 'pill planned' }, `📌 ${md(d.date)}`))),
       h('h3', null, field(p.name, { placeholder: '名稱' })),
-      p.local ? h('div', { class: 'jp' }, field(p.local, { placeholder: '當地語言名稱', noLink: true })) : null,
+      p.local ? h('div', { class: 'jp', translate: 'no' }, field(p.local, { placeholder: '當地語言名稱', noLink: true })) : null,
       state.edit && p.region ? h('div', null, field(p.region, { placeholder: '地區，例如：小樽市', noLink: true })) : null,
-      p.addr ? h('div', { class: 'muted addr' }, field(p.addr, { placeholder: '地址', noLink: true })) : null,
+      p.addr ? h('div', { class: 'muted addr', translate: 'no' }, field(p.addr, { placeholder: '地址', noLink: true })) : null,
       (p.dist?.v || p.time?.v) && !state.edit ? h('div', { class: 'muted' }, [p.dist?.v, p.time?.v].filter(Boolean).join('・')) : null,
       h('div', { class: 'place-actions' },
         h('a', { class: 'btn', href: isMapLink(p.name.l) ? p.name.l : mapUrl(p.addr?.v || p.local?.v || p.name.v), target: '_blank', rel: 'noopener' }, '📍 地圖'),
@@ -2628,7 +2628,7 @@ function renderNotes() {
       state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
       ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }) => h('tr', null,
-        h('td', null, field(ref('日常用語', r, 0), { noLink: true }),
+        h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true }),
           state.edit ? h('div', { class: 'phrase-roman-edit' }, field(ref('日常用語', r, 3), { noLink: true, placeholder: '拼音' }))
             : cell('日常用語', r, 3)?.v ? h('small', { class: 'phrase-roman' }, cell('日常用語', r, 3).v) : null),
         [1, 2].map((c) => h('td', null, field(ref('日常用語', r, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
