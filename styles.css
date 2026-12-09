@@ -645,3 +645,6 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .help-btn.install-btn { background: #1f9d6b; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
 .help-btn.install-btn:hover { background: #24b07a; }
 .ui-dialog-box p { white-space: pre-line; }
+
+/* 表單裡「貼 Google 地圖連結最準」的提示 */
+.link-tip { display: block; margin: 2px 0 10px; font-size: 0.8rem; line-height: 1.45; color: var(--muted); font-weight: normal; }
