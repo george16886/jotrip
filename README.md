@@ -18,6 +18,8 @@
 
 **一般使用者不用碰這個 repo**：複製範本試算表 → 選單「🧳 旅行網頁 → 🚀 建立旅行網頁」→ 填表，就會拿到分享網址。詳細步驟在網站的 `help.html#own`。
 
+> 📍 **地圖位置要準，最好貼 Google 地圖連結**：新增或編輯行程、住宿、美食景點時，在 Google 地圖找到那個地方 → 「分享」→ 複製連結，貼到「Google 地圖連結」或地址欄（`maps.app.goo.gl` 短網址也可以），就會精準到門牌。只打店名的話，小店常常只查得到在哪個鄉鎮。
+
 「建立旅行網頁」建好分頁後，同一個對話框會帶著使用者到 Apps Script 按一次「部署」，把 `/exec` 網址貼回來（部署預設值來自 `appsscript.json` 的 `webapp`）。
 
 > 為什麼不自動部署：用 Apps Script API 從試算表裡部署，需要在程式的 Google Cloud 專案啟用 API。複製試算表時 Google 自動建立的預設專案，一般使用者沒辦法啟用（實測錯誤：`Apps Script API has not been used in project … or it is disabled`）。
