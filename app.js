@@ -1010,7 +1010,7 @@ function setMyTheme(v) {
   try { if (v) localStorage.setItem(THEME_KEY, v); else localStorage.removeItem(THEME_KEY); } catch {}
   render();
 }
-/** 備註頁的「外觀」卡片 */
+/** 「更多」頁（分頁代號 notes）的「外觀」卡片 */
 function themeCard() {
   const mine = myTheme(), trip = tripTheme();
   const seg = (items) => h('div', { class: 'seg theme-seg' }, items.map(([v, label, active, fn]) => h('button', { class: active ? 'active' : '', onclick: () => fn(v) }, label)));
@@ -2897,7 +2897,7 @@ function expiryInfo() {
   const del = ymd(x.expires);
   return { del, left: Math.round((del - today) / 864e5), ended: today > ymd(x.end), keep: x.keepDays || 30 };
 }
-/** 備註頁最下面：一直顯示會在哪天刪除 */
+/** 「更多」頁最下面：一直顯示會在哪天刪除 */
 function expiryNote() {
   const e = expiryInfo();
   if (!e) return null;
@@ -2973,7 +2973,7 @@ function createTripForm() {
     f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '填好目的地和日期會自動產生' }, '自動產生，可以自己改'),
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
-    h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「備註」頁可以改，每個人也能自己選')),
+    h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「更多」頁可以改，每個人也能自己選')),
       h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'), h('option', { value: '像素風' }, '像素風（深藍夜空、像素字）'))),
     h('label', { class: 'cf-field' }, h('span', null, '行李清單', h('small', null, '建議清單會依目的地和季節調整，之後可以自己增刪')),
       h('select', { class: 'in', name: 'pack' }, h('option', { value: 'suggest' }, '帶一份建議清單（證件、電器、衣服…）'), h('option', { value: 'none' }, '空白，自己填'))),
