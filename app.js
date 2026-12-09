@@ -1575,6 +1575,15 @@ function addStayButton(d, P) {
 
 /* ---------- 今天卡片（記帳首頁最上面） ---------- */
 
+/** 倒數卡片裡的出發前清單進度，點了到行李頁 */
+function prepLine() {
+  const p = prepStatus();
+  const go = () => { state.view = 'pack'; history.replaceState(null, '', '#pack'); render(); window.scrollTo({ top: 0 }); };
+  if (!p) return h('button', { class: 'link prep-line', onclick: go }, '✅ 出發前檢查清單 →');
+  const ok = p.done >= p.total;
+  return h('button', { class: 'link prep-line' + (ok ? ' ok' : ''), onclick: go }, ok ? `✅ 出發前要辦的都完成了（${p.total} 項）` : `✅ 出發前要辦 ${p.done} / ${p.total} →`);
+}
+
 function todayCard() {
   const P = parsePlan();
   if (!P.days.length) return null;
@@ -1588,7 +1597,8 @@ function todayCard() {
     return h('section', { class: 'card today pre' },
       h('div', { class: 'today-head' }, h('b', null, ico('plane'), `倒數 ${left} 天`),
         h('span', { class: 'muted' }, `${md(first.date)}（${WEEK[first.date.getDay()]}）出發`)),
-      h('button', { class: 'link', onclick: () => goDay(first.c) }, '看第一天行程 →'));
+      h('button', { class: 'link', onclick: () => goDay(first.c) }, '看第一天行程 →'),
+      prepLine());
   }
   const d = P.days[idx];
   const placesByName = new Map(parsePlaces().list.map((p) => [p.name.v, p]));
@@ -2421,11 +2431,46 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.ex
 
 /* ---------- 頁面：行李 ---------- */
 
+/* 出發前檢查清單：行李的一個分類（名字有「出發前」），依目的地國家給建議項目
+ * 新旅行的預設在 worker/src/template.js 的 PREP，改這裡也要改那裡 */
+const PREP_NAME = '✅ 出發前要辦';
+const PREP = {
+  JP: ['日本', ['Visit Japan Web 填好', '護照效期 6 個月以上', '網卡／eSIM', 'Suica／ICOCA 加進手機', '換日圓', '旅遊保險', '線上報到（起飛前 24 小時）']],
+  KR: ['韓國', ['確認 K-ETA／入境卡規定', '護照效期 6 個月以上', '網卡／eSIM', 'T-money 交通卡', '下載 Naver Map', '換韓圓', '旅遊保險', '線上報到（起飛前 24 小時）']],
+  TH: ['泰國', ['TDAC 泰國數位入境卡（入境前 3 天內）', '護照效期 6 個月以上', '網卡／eSIM', '下載 Grab', '換泰銖', '旅遊保險', '線上報到（起飛前 24 小時）']],
+  US: ['美國', ['ESTA（出發前 72 小時以上申請）', '護照效期 6 個月以上', '網卡／eSIM', '換美金', '旅遊保險（含醫療）', '線上報到（起飛前 24 小時）']],
+  _: ['', ['確認簽證／入境規定', '護照效期 6 個月以上', '網卡／eSIM', '換外幣', '信用卡開通海外刷卡', '旅遊保險', '線上報到（起飛前 24 小時）']],
+};
+const isPrep = (name) => /出發前/.test(String(name || ''));
+const packChecked = () => { try { return JSON.parse(localStorage.getItem(PACK_KEY) || '{}'); } catch { return {}; } };
+/** 出發前清單那一列和完成數（沒有就 null） */
+function prepStatus() {
+  const rows = sheet('物品').rows;
+  const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
+  const r = rows.findIndex((row) => isPrep(row?.[0]?.v));
+  if (r < 0) return null;
+  const items = rows[r].slice(1).filter((x, i) => x?.v && i + 1 !== buyCol).map((x) => x.v);
+  const checked = packChecked();
+  return { total: items.length, done: items.filter((v) => checked[v]).length };
+}
+/** 依目的地加一個「出發前要辦」分類（寫在 A 欄第一個空的列，跳過「須採購」那欄） */
+function addPrep() {
+  if (!ensureToken(addPrep)) return;
+  const rows = sheet('物品').rows;
+  const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
+  const [, items] = PREP[tripCountry()] || PREP._;
+  const cols = { 1: { v: PREP_NAME } };
+  let c = 1;
+  for (const v of items) { c++; if (c - 1 === buyCol) c++; cols[c] = { v }; }
+  const keys = Object.keys(cols).map(Number);
+  queueOps([{ op: 'insert', sheet: '物品', startRow: 1, cols, checkCols: keys }], { now: true, reload: true });
+  toast('加入出發前檢查清單中…');
+}
+
 function renderPack() {
   const S = '物品';
   const rows = sheet(S).rows;
-  let checked = {};
-  try { checked = JSON.parse(localStorage.getItem(PACK_KEY) || '{}'); } catch {}
+  const checked = packChecked();
   // 第一列中「須採購」那一欄是另外一張清單
   const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
   const cats = [];
@@ -2441,8 +2486,13 @@ function renderPack() {
   });
   if (buyCol >= 0) rows.forEach((row, r) => { if (r > 0 && row?.[buyCol]) buy.items.push(ref(S, r, buyCol)); });
 
-  const all = cats.flatMap((c) => c.items).concat(buy.items);
+  // 出發前要辦的事另外算，不算在「已打包」裡，卡片排最前面
+  const prep = cats.find((c) => isPrep(c.name));
+  if (prep) { cats.splice(cats.indexOf(prep), 1); cats.unshift(prep); }
+  const all = cats.filter((c) => c !== prep).flatMap((c) => c.items).concat(buy.items);
   const done = all.filter((x) => checked[x.v]).length;
+  const started = (() => { const d = parsePlan().days[0]?.date; if (!d) return false; const t = new Date(); t.setHours(0, 0, 0, 0); return d <= t; })();
+  const [country] = PREP[tripCountry()] || PREP._;
   const item = (x, i, list) => {
     const li = h('li', null,
     state.edit
@@ -2462,9 +2512,11 @@ function renderPack() {
       h('div', { class: 'progress' }, h('div', { style: `width:${all.length ? (done / all.length) * 100 : 0}%` })),
       h('small', { class: 'muted' }, say('勾選只存在這支手機上，不會改到試算表。', '勾選只存在這支手機上，不會影響其他人。'))),
     h('div', { class: 'pack-grid' },
-      sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name),
+      !prep && !started ? h('button', { class: 'add-sec prep-add', onclick: addPrep }, `＋ 加入出發前檢查清單${country ? `（${country}）` : ''}`, h('small', null, 'eSIM、入境登記、換錢、保險…')) : null,
+      sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name,
+          c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length} / ${c.items.length}`) : null),
         h('ul', { class: 'checklist' }, c.items.map(item)),
-        addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), '新增物品')))),
+        addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), c === prep ? '新增要辦的事' : '新增物品')))),
       buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
         addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),
       h('button', { class: 'add-sec', onclick: async () => {

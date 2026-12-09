@@ -143,3 +143,5 @@ html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
 @media (prefers-reduced-motion: reduce) {
   .theme-ehon h2 > .ico, .theme-ehon #app.pop > *, .theme-ehon #app.pop .chip.active { animation: none !important; }
 }
+.theme-ehon .prep-card { border-color: var(--ink); background: var(--yellow-l); }
+.theme-ehon .pack-grid .prep-add { border-color: var(--ink); color: var(--ink); }

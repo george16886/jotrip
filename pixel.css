@@ -21,8 +21,6 @@ body.theme-pixel {
   --px-green: #55ff55;
   --px-pink: #ffaaaa;
   --px-dark: #000022;
-  /* 缺角的像素框：上下左右各一條影子，四個角留空 */
-  --px-frame: 0 -3px 0 0 var(--px-line), 0 3px 0 0 var(--px-line), -3px 0 0 0 var(--px-line), 3px 0 0 0 var(--px-line);
   /* 按鈕右下的暗邊（像按得下去的磚塊） */
   --px-bevel: inset -3px -3px 0 0 rgba(0, 0, 0, 0.35);
   --navy: var(--px-cyan);
@@ -40,6 +38,10 @@ body.theme-pixel {
   color-scheme: dark;
   font-family: "Cubic 11", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", monospace;
   background: var(--px-bg);
+}
+/* 缺角的像素框：上下左右各一條影子，四個角留空。要換框色的卡片改 --px-line，所以在這些元素上重新算 */
+body.theme-pixel, .theme-pixel .today, .theme-pixel .new-trip, .theme-pixel .prep-card {
+  --px-frame: 0 -3px 0 0 var(--px-line), 0 3px 0 0 var(--px-line), -3px 0 0 0 var(--px-line), 3px 0 0 0 var(--px-line);
 }
 .theme-pixel a { color: var(--px-cyan); }
 .theme-pixel b, .theme-pixel strong, .theme-pixel h1, .theme-pixel h2, .theme-pixel h3 { font-weight: 400; }
@@ -231,6 +233,10 @@ html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px
   .theme-pixel .scene-fx, .theme-pixel .hero-snowman, .theme-pixel .tabs button.active span,
   .theme-pixel #app.pop > *, .theme-pixel #app.pop .chip.active { animation: none !important; }
 }
+
+/* 出發前檢查清單 */
+.theme-pixel .prep-card { --px-line: var(--px-yellow); border: 0; }
+.theme-pixel .pack-grid .prep-add { border-color: var(--px-yellow); color: var(--px-yellow); }
 
 /* sprites:start（tools/pixel_sprites.py 產生，不要手動修改） */
 body.theme-pixel {

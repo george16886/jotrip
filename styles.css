@@ -722,3 +722,10 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 /* 字體放很大時：結算表格放不下就左右滑，下拉選單跟著螢幕縮窄 */
 .table-scroll { overflow-x: auto; max-width: 100%; }
 .add-row select, .add-row .in { min-width: 0; max-width: 100%; }
+
+/* 出發前檢查清單：行李頁最前面的卡片、倒數卡片裡的進度 */
+.prep-card { border: 2px solid #f6c453; }
+.pack-grid .prep-add { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 2px; border-color: #f6c453; color: #8a5a00; }
+.prep-add small { font-weight: 400; color: var(--muted); }
+.today.pre .prep-line { flex-basis: 100%; text-align: left; font-weight: 700; }
+.today.pre .prep-line.ok { color: var(--good); }
