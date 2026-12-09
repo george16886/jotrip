@@ -1,6 +1,7 @@
 // 建議行李清單：依目的地國家、出發月份（季節）、天數產生。
 // 伺服器建立新旅行（template.js）、網頁行李頁的「補上建議」、範例旅行（demo.js）都用這一份。
 // 回傳 [[分類, 物品, 物品, ...], ...]，不含「出發前要辦」（那份在 PREP）。
+// Google 試算表範本也用這一份：改了要跑 node tools/sync_packlist.js 寫進 apps-script/WebApi.gs（只能用 Apps Script 也有的語法）。
 
 // 熱帶：一年四季都當夏天
 const TROPICAL = new Set(['TH', 'SG', 'MY', 'ID', 'VN', 'PH', 'KH', 'LA', 'MM', 'LK', 'MV', 'IN', 'BN']);

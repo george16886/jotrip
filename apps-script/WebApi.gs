@@ -664,16 +664,86 @@ function tplPlaces_(eat, spot, T) {
   spot.getRange(4, 2).setRichTextValue(tplLink_('（範例）改成景點名稱', city + ' 景點'));
 }
 
-/** 物品：每一列 A 欄是分類，右邊一格一個物品；第 1 列某一欄寫「須採購」，那欄往下是要買的東西 */
+/**
+ * 物品：每一列 A 欄是分類，右邊一格一個物品；第 1 列某一欄寫「須採購」，那欄往下是要買的東西
+ * 清單依目的地和季節（TPL_PACK，跟 Cloudflare 版同一份 packlist.js）；T.pack === false 就不放
+ */
 function tplPack_(sh, T) {
-  var rows = [['證件', '護照', '機票', '信用卡', '當地貨幣'], ['電器', '手機充電線', '行動電源', '萬用插頭'],
-    ['衣服', '換洗衣物', '外套', '睡衣'], ['盥洗用品', '牙刷', '保養品'], ['藥品', '感冒藥', '腸胃藥']];
   var buyCol = 7;
+  var rows = tplPackRows_(T);
   rows.forEach(function (row, i) { sh.getRange(i + 1, 1, 1, row.length).setValues([row]); });
-  sh.getRange(1, 1, rows.length, 1).setFontWeight('bold');
+  if (rows.length) sh.getRange(1, 1, rows.length, 1).setFontWeight('bold');
   sh.getRange(1, buyCol).setValue('須採購').setFontWeight('bold');
-  if (T.sample) sh.getRange(2, buyCol).setValue('暖暖包');
+  if (T.sample) sh.getRange(2, buyCol).setValue('旅行用分裝瓶');
 }
+
+/** 物品分頁每一列的內容：[分類, 物品…]，物品跳過第 7 欄（須採購），那格留空 */
+function tplPackRows_(T) {
+  if (T.pack === false) return [];
+  return TPL_PACK.packList({ cc: T.cc, start: T.start, days: T.days }).map(function (r) {
+    return r.length > 6 ? r.slice(0, 6).concat([''], r.slice(6)) : r;
+  });
+}
+
+// packlist:start（tools/sync_packlist.js 從 worker/src/packlist.js 產生，不要手改）
+var TPL_PACK = (function () {
+// 建議行李清單：依目的地國家、出發月份（季節）、天數產生。
+// 伺服器建立新旅行（template.js）、網頁行李頁的「補上建議」、範例旅行（demo.js）都用這一份。
+// 回傳 [[分類, 物品, 物品, ...], ...]，不含「出發前要辦」（那份在 PREP）。
+// Google 試算表範本也用這一份：改了要跑 node tools/sync_packlist.js 寫進 apps-script/WebApi.gs（只能用 Apps Script 也有的語法）。
+
+// 熱帶：一年四季都當夏天
+const TROPICAL = new Set(['TH', 'SG', 'MY', 'ID', 'VN', 'PH', 'KH', 'LA', 'MM', 'LK', 'MV', 'IN', 'BN']);
+// 南半球：季節跟台灣相反
+const SOUTH = new Set(['AU', 'NZ', 'AR', 'CL', 'ZA', 'UY', 'PE', 'BR']);
+// 插頭跟台灣一樣（A 型兩平腳，110V 左右）：不用轉接頭
+const SAME_PLUG = new Set(['JP', 'US', 'CA', 'MX', 'TW']);
+const PLUG = {
+  G: ['GB', 'IE', 'HK', 'MO', 'SG', 'MY', 'MT', 'CY', 'AE', 'QA'],
+  I: ['AU', 'NZ'],
+  C: ['KR', 'DE', 'FR', 'ES', 'IT', 'NL', 'AT', 'BE', 'PT', 'CZ', 'PL', 'TR', 'GR', 'HU', 'SE', 'NO', 'FI', 'DK', 'IS', 'HR', 'SI', 'SK', 'ID', 'VN', 'RU'],
+};
+
+/** 'cold' | 'hot' | 'mild' */
+function seasonOf(cc, start) {
+  if (TROPICAL.has(cc)) return 'hot';
+  let m = Number(String(start || '').slice(5, 7)) || new Date().getMonth() + 1;
+  if (SOUTH.has(cc)) m = ((m + 5) % 12) + 1;
+  return m === 12 || m <= 2 ? 'cold' : m >= 6 && m <= 8 ? 'hot' : 'mild';
+}
+
+function adapter(cc) {
+  if (SAME_PLUG.has(cc)) return null;
+  if (PLUG.G.includes(cc)) return '轉接頭（英式三方腳 G 型）';
+  if (PLUG.I.includes(cc)) return '轉接頭（八字型 I 型）';
+  if (PLUG.C.includes(cc)) return '轉接頭（雙圓腳 C 型）';
+  return '萬用轉接頭';
+}
+
+/** T = { cc, start: 'yyyy-MM-dd', days } */
+function packList(T = {}) {
+  const cc = String(T.cc || '').toUpperCase();
+  const days = Number(T.days) || 0;
+  const s = seasonOf(cc, T.start);
+  const pick = (...xs) => xs.filter(Boolean);
+  return [
+    ['證件', ...pick('護照', '機票／電子機票', '信用卡', '當地貨幣', cc === 'JP' ? '駕照日文譯本（要開車的話）' : '國際駕照（要開車的話）')],
+    ['電器', ...pick('手機充電線', '行動電源（隨身帶，不能托運）', adapter(cc), '耳機')],
+    ['衣服', ...pick('換洗衣物', '睡衣', '好走的鞋',
+      s === 'cold' && '發熱衣', s === 'cold' && '保暖外套', s === 'cold' && '手套', s === 'cold' && '毛帽／圍巾', s === 'cold' && '防滑鞋（會下雪的地方）',
+      s === 'hot' && '短袖', s === 'hot' && '薄外套（冷氣房）', s === 'hot' && '帽子／墨鏡',
+      s === 'mild' && '外套')],
+    ['盥洗用品', ...pick('牙刷牙膏', '保養品', '隱形眼鏡／眼鏡', s === 'hot' && '防曬乳', s === 'cold' && '護唇膏', s === 'cold' && '乳液')],
+    ['藥品', ...pick('感冒藥', '腸胃藥', '個人常備藥', 'OK 繃', TROPICAL.has(cc) && '防蚊液')],
+    ['其他', ...pick('雨傘', '環保購物袋', '面紙／濕紙巾', s === 'cold' && '暖暖包', days >= 5 && '洗衣袋')],
+  ];
+}
+
+/** 比對用：去掉括號裡的說明和空白（「行動電源（隨身帶…）」跟「行動電源」算同一樣） */
+const packKey = (v) => String(v || '').replace(/[（(][^）)]*[）)]/g, '').replace(/\s+/g, '').trim();
+return { packList, packKey, seasonOf };
+})();
+// packlist:end
 
 // phrases:start（tools/sync_phrases.js 從 worker/src/phrases.js 產生，不要手改）
 var TPL_PHRASES = { "base": [ [ "Hello", "你好" ], [ "Thank you", "謝謝" ], [ "Excuse me", "不好意思（叫人、借過）" ], [ "I'll take this", "我要這個" ], [ "How much is it?", "多少錢？" ], [ "Can I pay by card?", "可以刷卡嗎？" ], [ "Where is the restroom?", "廁所在哪裡？" ], [ "Check, please", "請結帳" ], [ "Please take me to this address", "請載我到這個地址" ], [ "Do you have an English menu?", "有英文菜單嗎？" ], [ "Please call an ambulance", "請幫我叫救護車" ] ], "notSpicy": [ "Not spicy, please", "不要辣" ], "langs": { "ja": [ "日文", [ "こんにちは", "ありがとうございます", "すみません", "これをください", "いくらですか？", "カードは使えますか？", "トイレはどこですか？", "お会計お願いします", "この住所までお願いします", "英語のメニューはありますか？", "救急車を呼んでください" ] ], "ko": [ "韓文", [ "안녕하세요", "감사합니다", "저기요", "이거 주세요", "얼마예요?", "카드 돼요?", "화장실이 어디예요?", "계산해 주세요", "이 주소로 가 주세요", "영어 메뉴 있어요?", "구급차 불러 주세요" ] ], "th": [ "泰文", [ "สวัสดีครับ/ค่ะ", "ขอบคุณครับ/ค่ะ", "ขอโทษครับ/ค่ะ", "เอาอันนี้ครับ/ค่ะ", "เท่าไหร่ครับ/คะ", "จ่ายบัตรได้ไหมครับ/คะ", "ห้องน้ำอยู่ที่ไหนครับ/คะ", "เช็คบิลครับ/ค่ะ", "ไปที่อยู่นี้ครับ/ค่ะ", "มีเมนูภาษาอังกฤษไหมครับ/คะ", "ช่วยเรียกรถพยาบาลด้วยครับ/ค่ะ" ], "ไม่เผ็ดครับ/ค่ะ" ], "vi": [ "越南文", [ "Xin chào", "Cảm ơn", "Xin lỗi", "Cho tôi cái này", "Bao nhiêu tiền?", "Trả bằng thẻ được không?", "Nhà vệ sinh ở đâu?", "Tính tiền", "Cho tôi đến địa chỉ này", "Có thực đơn tiếng Anh không?", "Gọi xe cấp cứu giúp tôi" ], "Không cay" ], "fr": [ "法文", [ "Bonjour", "Merci", "Excusez-moi", "Je voudrais ceci", "C'est combien ?", "Je peux payer par carte ?", "Où sont les toilettes ?", "L'addition, s'il vous plaît", "À cette adresse, s'il vous plaît", "Vous avez un menu en anglais ?", "Appelez une ambulance, s'il vous plaît" ] ], "de": [ "德文", [ "Hallo", "Danke", "Entschuldigung", "Ich hätte gern das hier", "Wie viel kostet das?", "Kann ich mit Karte zahlen?", "Wo ist die Toilette?", "Die Rechnung, bitte", "Bitte zu dieser Adresse", "Haben Sie eine englische Speisekarte?", "Bitte rufen Sie einen Krankenwagen" ] ], "es": [ "西班牙文", [ "Hola", "Gracias", "Disculpe", "Quiero esto", "¿Cuánto cuesta?", "¿Puedo pagar con tarjeta?", "¿Dónde está el baño?", "La cuenta, por favor", "A esta dirección, por favor", "¿Tienen menú en inglés?", "Llame a una ambulancia, por favor" ] ], "it": [ "義大利文", [ "Buongiorno", "Grazie", "Mi scusi", "Vorrei questo", "Quanto costa?", "Posso pagare con la carta?", "Dov'è il bagno?", "Il conto, per favore", "A questo indirizzo, per favore", "Avete un menù in inglese?", "Chiami un'ambulanza, per favore" ] ], "yue": [ "廣東話", [ "你好", "唔該", "唔好意思", "我要呢個", "幾多錢？", "可唔可以碌卡？", "洗手間喺邊度？", "唔該埋單", "唔該去呢個地址", "有冇英文餐牌？", "唔該幫我叫白車" ] ] }, "roman": { "ja": [ [ "konnichiwa", "arigatou gozaimasu", "sumimasen", "kore o kudasai", "ikura desu ka?", "kaado wa tsukaemasu ka?", "toire wa doko desu ka?", "okaikei onegaishimasu", "kono juusho made onegaishimasu", "eigo no menyuu wa arimasu ka?", "kyuukyuusha o yonde kudasai" ] ], "ko": [ [ "annyeonghaseyo", "gamsahamnida", "jeogiyo", "igeo juseyo", "eolmayeyo?", "kadeu dwaeyo?", "hwajangsiri eodiyeyo?", "gyesanhae juseyo", "i jusoro ga juseyo", "yeongeo menyu isseoyo?", "gugeupcha bulleo juseyo" ] ], "th": [ [ "sawatdee khrap/kha", "khop khun khrap/kha", "kho thot khrap/kha", "ao an nee khrap/kha", "thao rai khrap/kha", "jai bat dai mai khrap/kha", "hong nam yu thee nai khrap/kha", "chek bin khrap/kha", "pai thee yu nee khrap/kha", "mee menu phasa angkrit mai khrap/kha", "chuay riak rot phayaban duay khrap/kha" ], "mai phet khrap/kha" ], "yue": [ [ "nei hou", "m goi", "m hou ji si", "ngo jiu ni go", "gei do cin?", "ho m ho ji luk kaat?", "sai sau gaan hai bin dou?", "m goi maai daan", "m goi heoi ni go dei zi", "jau mou jing man caan paai?", "m goi bong ngo giu baak ce" ] ] }, "countryLang": { "JP": "ja", "KR": "ko", "TH": "th", "VN": "vi", "FR": "fr", "BE": "fr", "MC": "fr", "DE": "de", "AT": "de", "CH": "de", "ES": "es", "MX": "es", "AR": "es", "CL": "es", "PE": "es", "CO": "es", "IT": "it", "HK": "yue", "MO": "yue" }, "english": [ "US", "GB", "IE", "AU", "NZ", "CA", "SG" ], "chinese": [ "TW", "CN" ] };

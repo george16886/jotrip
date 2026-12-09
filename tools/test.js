@@ -60,6 +60,24 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(Object.keys(D.roman).every((k) => !!D.langs[k][2] === !!D.roman[k][1]), '有「不要辣」的語言也有它的拼音');
   }
 
+  // 行李清單：Apps Script 版（WebApi.gs 的 TPL_PACK，tools/sync_packlist.js 產生）要跟 packlist.js 一樣
+  if (mods.packlist) {
+    const ctx = {};
+    vm.createContext(ctx);
+    let err = '';
+    try { vm.runInContext(api, ctx); } catch (e) { err = e.message; }
+    const cases = [];
+    for (const cc of ['JP', 'KR', 'TH', 'AU', 'GB', 'FR', 'US', 'BR', ''])
+      for (const start of ['2027-01-20', '2027-04-10', '2027-07-05', '2027-12-24']) for (const days of [3, 7]) cases.push({ cc, start, days });
+    const diff = err || !ctx.TPL_PACK ? cases : cases.filter((T) => JSON.stringify(ctx.TPL_PACK.packList(T)) !== JSON.stringify(mods.packlist.packList(T)));
+    check(!diff.length, `WebApi.gs 的行李清單跟 packlist.js 一樣${diff.length ? `（${diff.length} 種情況不一樣；跑 node tools/sync_packlist.js）` : ''}`);
+    if (!err && ctx.tplPackRows_) {
+      const rows = ctx.tplPackRows_({ cc: 'JP', start: '2027-01-20', days: 7 });
+      check(rows.length > 0 && rows.every((r) => !r[6]), 'Apps Script 版行李清單沒有蓋到「須採購」那欄');
+      check(ctx.tplPackRows_({ cc: 'JP', start: '2027-01-20', days: 7, pack: false }).length === 0, 'Apps Script 版選「空白」就不放行李');
+    }
+  }
+
   if (failed) { console.error(`\n${failed} 項沒通過`); process.exit(1); }
   console.log('\n全部通過');
 })();
