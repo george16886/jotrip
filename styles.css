@@ -734,6 +734,8 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 /* 分享圖 */
 .share-row { display: flex; justify-content: flex-end; margin-top: 12px; }
 .overview > .share-row { justify-content: flex-start; margin: 0 0 14px; }
+/* 經典外觀：按鈕在頁面底色上，加白底和外框（繪本風、像素風本來就有框） */
+body:not(.theme-ehon):not(.theme-pixel) .overview > .share-row .btn { background: var(--card); border: 1px solid var(--ice-2); box-shadow: 0 1px 3px rgba(20, 50, 90, 0.08); }
 .share-sheet { display: flex; flex-direction: column; gap: 10px; }
 .share-sheet .seg { align-self: center; }
 .share-box { position: relative; display: grid; place-items: center; background: var(--ice); border-radius: 12px; padding: 10px; min-height: 200px; }
