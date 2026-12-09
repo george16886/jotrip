@@ -1,2 +1,5 @@
 deploy.json
 .deploy/
+promo/record/node_modules/
+promo/record/video/
+promo/record/package*.json

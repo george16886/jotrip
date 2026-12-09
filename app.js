@@ -2770,7 +2770,8 @@ function updateManifest(title) {
   const m = {
     name: title, short_name: short, start_url: base + '?trip=' + encodeURIComponent(CFG.TRIP_PARAM), scope: base,
     display: 'standalone', background_color: '#eef4fa', theme_color: '#16324f',
-    icons: [{ src: base + 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+    icons: [{ src: base + 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+      { src: base + 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
   };
   const link = document.querySelector('link[rel="manifest"]');
   if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(m));

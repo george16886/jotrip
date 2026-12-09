@@ -67,7 +67,8 @@
 | `ehon.css`、`pixel.css` | 繪本風、像素風主題（經典是 `styles.css`） |
 | `icons.js`、`scene.js`、`scene.css` | 插圖、依季節換的頁首場景 |
 | `help.html` | 使用說明，含「做自己的旅行網頁」步驟 |
-| `sw.js`、`manifest.webmanifest`、`icon.svg` | 加到主畫面、離線看上次的資料 |
+| `sw.js`、`manifest.webmanifest` | 加到主畫面、離線看上次的資料 |
+| `icon.svg`、`apple-touch-icon.png`、`icon-512.png` | 網站圖示；PNG 是從 `icon.svg` 轉出來的（iPhone 主畫面不吃 SVG），改了 SVG 要重轉 |
 | `worker/` | Cloudflare 版後端（見下面） |
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
 | `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含發布引導）、分享網址、更改密碼 |
@@ -76,6 +77,7 @@
 | `tools/` | 開發工具（見「更新程式碼」） |
 | `.github/workflows/deploy.yml` | push 到 `main` 時部署 GitHub Pages |
 | `TODO.md` | 待辦和做過的點子 |
+| `promo/` | 宣傳素材：Threads 串文、影片和重錄腳本（不會部署） |
 | `reference.md` | 設計參考（SlowMate、繪本風的原始提示詞） |
 
 ### 同一份資料，好幾個地方用
