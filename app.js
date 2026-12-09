@@ -577,6 +577,83 @@ function toggleDone(it) {
   render();
 }
 
+// 刪除一項行程，跳出「復原」可以救回來（不用先確認）
+function deleteItemUndo(it, label) {
+  if (!ensureToken()) return closeSwipe();
+  const old = it.v, l = it.l;
+  queueOps([{ op: 'set', sheet: it.sheet, row: it.r + 1, col: it.c + 1, v: '', old }], { now: true, reload: true });
+  setLocal(it.sheet, it.r, it.c, ''); openSwipe = null; render();
+  undoToast(`已刪除「${label.length > 14 ? label.slice(0, 14) + '…' : label}」`, () => {
+    queueOps([{ op: 'set', sheet: it.sheet, row: it.r + 1, col: it.c + 1, v: old, old: '', ...(l ? { l } : {}) }], { now: true, reload: true });
+    setLocal(it.sheet, it.r, it.c, old, l || undefined); render(); toast('已復原');
+  });
+}
+
+function undoToast(msg, onUndo, ms = 6000) {
+  const t = document.getElementById('toast');
+  t.textContent = '';
+  t.append(h('span', null, msg), h('button', { class: 'toast-undo', onclick: () => { clearTimeout(toast._t); t.hidden = true; onUndo(); } }, '復原'));
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => (t.hidden = true), ms);
+}
+
+// 卡片左右滑：只處理手指（滑鼠不動作）；上下捲動、螢幕邊緣的返回手勢都讓給瀏覽器
+let openSwipe = null;
+function closeSwipe() {
+  if (!openSwipe) return;
+  const { row, fg } = openSwipe; openSwipe = null;
+  row.classList.remove('open'); fg.style.transition = 'transform .2s ease'; fg.style.transform = '';
+}
+// 有卡片露出刪除時，點其他地方只把它收回，不會順便按到點的東西
+let eatTapUntil = 0;
+document.addEventListener('pointerdown', (e) => { if (openSwipe && !openSwipe.row.contains(e.target)) { closeSwipe(); eatTapUntil = Date.now() + 600; } }, true);
+document.addEventListener('click', (e) => { if (Date.now() < eatTapUntil) { eatTapUntil = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+window.addEventListener('scroll', closeSwipe, { passive: true });
+
+function swipeRow(row, fg, onDone) {
+  const DEL = 92, TRIG = 72, EDGE = 24;
+  let s = null;
+  const move = (x, anim) => { fg.style.transition = anim ? 'transform .2s ease' : 'none'; fg.style.transform = x ? `translateX(${x}px)` : ''; };
+  const eat = () => { row._eat = true; clearTimeout(row._eatT); row._eatT = setTimeout(() => (row._eat = false), 450); };
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || state.edit || e.target.closest('.swipe-del')) return;
+    if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
+    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0 };
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (!s || e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
+    if (!s.lock) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      s.lock = true; row.classList.add('swiping');
+      try { row.setPointerCapture(e.pointerId); } catch {}
+      if (openSwipe && openSwipe.row !== row) closeSwipe();
+    }
+    let x = s.base + dx;
+    if (x > TRIG) x = TRIG + (x - TRIG) * 0.35;
+    if (x < -DEL) x = -DEL + (x + DEL) * 0.35;
+    s.x = x; row.dataset.dir = x > 0 ? 'r' : 'l';
+    row.classList.toggle('armed', x > TRIG);
+    move(x);
+  });
+  const end = (e) => {
+    if (!s || e.pointerId !== s.id) return;
+    const st = s; s = null;
+    if (!st.lock) { if (st.base && e.type === 'pointerup') { eat(); closeSwipe(); } return; }
+    eat(); row.classList.remove('swiping', 'armed');
+    if (st.x > TRIG) { move(0, true); if (openSwipe?.row === row) openSwipe = null; onDone(); return; }
+    if (st.x < -DEL / 2) { move(-DEL, true); row.classList.add('open'); openSwipe = { row, fg }; return; }
+    move(0, true); row.classList.remove('open'); if (openSwipe?.row === row) openSwipe = null;
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+  row.addEventListener('click', (e) => {
+    if (row._eat && !e.target.closest('.swipe-del')) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+
 function setEdit(on) {
   if (on && !ensureToken()) return;
   state.edit = on;
@@ -1323,7 +1400,7 @@ function renderDay(d, idx, P) {
       const done = isDone(it.v);
       const text = { ...it, v: stripDone(it.v), prefix: done ? '✅ ' : '' };
       const p = placesByName.get(text.v);
-      return h('li', { class: done ? 'done' : null },
+      const cells = [
         h('input', { type: 'checkbox', class: 'item-check', checked: done, title: done ? '標記為未完成' : '標記為完成', 'aria-label': '完成', onchange: () => toggleDone(it) }),
         h('div', { class: 'item-main' }, field(text, { multiline: true, placeholder: '行程內容' }),
           p && !state.edit ? h('small', { class: 'muted' }, [p.local?.v, p.addr?.v].filter(Boolean).join('・')) : null),
@@ -1334,7 +1411,17 @@ function renderDay(d, idx, P) {
           if (!(await askOk(`刪除「${text.v}」？`, { ok: '刪除', danger: true }))) return;
           queueOps([{ op: 'set', sheet: it.sheet, row: it.r + 1, col: it.c + 1, v: '', old: it.v }], { now: true, reload: true });
           setLocal(it.sheet, it.r, it.c, ''); render();
-        } }, '✕') : mapBtn(p?.addr?.v || text.v, p?.name.l || it.l));
+        } }, '✕') : mapBtn(p?.addr?.v || text.v, p?.name.l || it.l)];
+      if (state.edit) return h('li', { class: done ? 'done' : null }, cells);
+      // 手機手勢：右滑完成（再右滑取消）、左滑露出刪除；原本的勾選框和編輯模式的按鈕照樣可以用
+      const fg = h('div', { class: 'item-row' + (done ? ' done' : '') }, cells);
+      const row = h('li', { class: 'swipe-row' },
+        h('div', { class: 'swipe-under', 'aria-hidden': 'true' },
+          h('span', { class: 'swipe-done' }, done ? '↩ 未完成' : '✅ 完成'),
+          h('button', { class: 'swipe-del', tabindex: '-1', onclick: () => deleteItemUndo(it, text.v) }, '🗑️ 刪除')),
+        fg);
+      swipeRow(row, fg, () => toggleDone(it));
+      return row;
     })) : h('p', { class: 'muted' }, '還沒有安排，自由行動 🙌'),
     state.edit && P.rPlan >= 0 ? addItemForm((v, l) => {
       queueOps([{ op: 'append', sheet: '行程表', col: d.c + 1, startRow: P.rPlan + 2, v, l }], { now: true, reload: true });

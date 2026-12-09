@@ -200,6 +200,25 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 .item-check { flex: 0 0 auto; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--good); cursor: pointer; }
 .items li.done { border-left-color: var(--good); background: #f1f8f4; }
 .items li.done .item-main > .f { color: var(--muted); text-decoration: line-through; }
+/* 手機手勢的行程卡片：外層 li 只當容器，卡片樣式在 .item-row；底下藏著「完成」和「刪除」 */
+.items li.swipe-row { display: block; padding: 0; background: none; border-left: 0; position: relative; overflow: hidden; touch-action: pan-y; }
+.items .item-row {
+  display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; position: relative; z-index: 1;
+  padding: 10px 12px; background: var(--ice); border-radius: 10px; border-left: 3px solid var(--accent); white-space: pre-line;
+}
+.items .item-row.done { border-left-color: var(--good); background: #f1f8f4; }
+.items .item-row.done .item-main > .f { color: var(--muted); text-decoration: line-through; }
+.swipe-row.swiping { -webkit-user-select: none; user-select: none; }
+.swipe-under { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: stretch; border-radius: 10px; overflow: hidden; visibility: hidden; }
+.swipe-row.swiping .swipe-under, .swipe-row.open .swipe-under { visibility: visible; }
+.swipe-done { display: flex; align-items: center; padding: 0 16px; font-weight: 700; color: #fff; background: #8fa3b5; flex: 1; transition: background 0.15s; }
+.swipe-row.armed .swipe-done { background: var(--good); }
+.swipe-del { border: 0; width: 92px; flex: 0 0 auto; font-weight: 700; color: #fff; background: #c0392b; display: none; }
+.swipe-row[data-dir='l'] .swipe-done { display: none; }
+.swipe-row[data-dir='l'] .swipe-del { display: block; margin-left: auto; }
+.toast:has(.toast-undo) { width: max-content; display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+.toast-undo { border: 0; background: rgba(255, 255, 255, 0.16); color: #ffd36b; font-weight: 700; border-radius: 999px; padding: 6px 14px; white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 899px) { body:has(.fab:not([hidden])) .toast { bottom: calc(146px + var(--safe-b)); } }
 .item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .item-main small { white-space: normal; }
 .map-btn {
