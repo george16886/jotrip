@@ -67,13 +67,14 @@
   function notesPart() {
     const notes = sheet('備註').rows.map((row) => (row || []).map(txt).filter(Boolean)).filter((r) => r.length);
     const ph = sheet('日常用語').rows;
-    const phrases = ph.slice(1).map((r) => [0, 1, 2].map((c) => txt(r?.[c]))).filter((r) => r.some(Boolean));
+    const phrases = ph.slice(1).map((r) => [0, 1, 2, 3].map((c) => txt(r?.[c]))).filter((r) => r.slice(0, 3).some(Boolean));
     if (!notes.length && !phrases.length) return null;
     return h('section', { class: 'pv-part pv-keep' }, h('h2', null, '備註和日常用語'),
       notes.length ? h('dl', { class: 'pv-notes' }, notes.map(([k, ...v]) => v.length ? [h('dt', null, k), h('dd', null, v.join('　'))] : h('dd', { class: 'pv-wide' }, k))) : null,
       phrases.length ? h('table', { class: 'pv-table' },
         h('thead', null, h('tr', null, [0, 1, 2].map((c) => h('th', null, txt(ph[0]?.[c]) || ['當地語言', '英文', '中文'][c])))),
-        h('tbody', null, phrases.map((r) => h('tr', null, r.map((t) => h('td', null, t)))))) : null);
+        // 拼音（第 4 欄）印在當地語言下面
+        h('tbody', null, phrases.map(([a, b, c, roman]) => h('tr', null, h('td', null, a, roman ? [h('br'), h('small', null, roman)] : null), h('td', null, b), h('td', null, c))))) : null);
   }
 
   function packPart() {

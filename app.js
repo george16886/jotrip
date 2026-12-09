@@ -2611,7 +2611,8 @@ function renderNotes() {
   const rows = sheet(S).rows;
   const notes = rows.map((row, r) => ({ r, cells: (row || []).map((x, c) => x ? ref(S, r, c) : null).filter(Boolean) })).filter((x) => x.cells.length);
   const phrases = sheet('日常用語').rows;
-  const ph = phrases.slice(1).filter((r) => r?.some(Boolean));
+  // r 是試算表的列（中間有空列也對得上）；第 4 欄是拼音
+  const ph = phrases.map((row, r) => ({ row, r })).filter((x) => x.r > 0 && x.row?.some(Boolean));
   const noteRow = (n) => {
     const li = h('li', null, n.cells.map((x) => {
       if (!state.edit && /^https?:\/\//.test(x.v)) return h('a', { href: x.l || x.v, target: '_blank', rel: 'noopener', class: 'f' }, '🔗 ' + shortUrl(x.v));
@@ -2626,10 +2627,14 @@ function renderNotes() {
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
       state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
-      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map((row, i) => h('tr', null, [0, 1, 2].map((c) => h('td', null, field(ref('日常用語', i + 1, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
+      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }) => h('tr', null,
+        h('td', null, field(ref('日常用語', r, 0), { noLink: true }),
+          state.edit ? h('div', { class: 'phrase-roman-edit' }, field(ref('日常用語', r, 3), { noLink: true, placeholder: '拼音' }))
+            : cell('日常用語', r, 3)?.v ? h('small', { class: 'phrase-roman' }, cell('日常用語', r, 3).v) : null),
+        [1, 2].map((c) => h('td', null, field(ref('日常用語', r, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
       ['TW', 'CN'].includes(tripCountry()) ? null
         : !ph.length ? h('button', { class: 'add-sec phrase-add', onclick: suggestPhrases }, '＋ 依目的地帶入常用語', h('small', null, '打招呼、點餐、結帳、廁所、給司機看的地址…'))
-          : state.edit ? h('button', { class: 'link phrase-more', onclick: suggestPhrases }, '✨ 補上常用語') : null,
+          : state.edit ? h('button', { class: 'link phrase-more', onclick: suggestPhrases }, '✨ 補上常用語／拼音') : null,
       state.edit ? addPhraseForm() : null)), sortCard('notes', 'theme', themeCard())]),
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
@@ -2653,10 +2658,19 @@ async function suggestPhrases() {
   const rows = sheet(S).rows;
   const have = new Set(rows.slice(1).map((r) => mod.phraseKey(r?.[2]?.v)).filter(Boolean));
   const need = P[1].filter((r) => !have.has(mod.phraseKey(r[2])));
-  if (!need.length) return toast('常用的句子都已經有了 👍');
+  // 已經有的句子：當地語言一字不差、拼音那欄空著，就補上拼音
+  const fill = P[0].length > 3 ? rows.map((row, r) => {
+    if (!r || row?.[3]?.v) return null;
+    const m = P[1].find((p) => p[0] === String(row?.[0]?.v || '').trim());
+    return m?.[3] ? { r, v: m[3], zh: m[2] } : null;
+  }).filter(Boolean) : [];
+  if (!need.length && !fill.length) return toast('常用的句子和拼音都已經有了 👍');
   const lang = P[0][0];
-  if (!(await askOk(`帶入 ${need.length} 句${lang === '當地語言' ? '常用語' : lang + '常用語'}？`, {
-    text: need.map((r) => r[2]).join('、') + (lang === '當地語言' ? '（先放英文，當地語言可以自己補）' : ''), ok: '帶入' }))) return;
+  const title = [need.length ? `帶入 ${need.length} 句${lang === '當地語言' ? '常用語' : lang + '常用語'}${P[0].length > 3 ? '（含拼音）' : ''}` : '',
+    fill.length ? `補上 ${fill.length} 句拼音` : ''].filter(Boolean).join('，');
+  if (!(await askOk(title + '？', {
+    text: [need.length ? need.map((r) => r[2]).join('、') + (lang === '當地語言' ? '（先放英文，當地語言可以自己補）' : '') : '',
+      fill.length ? '補拼音：' + fill.map((x) => x.zh).join('、') : ''].filter(Boolean).join('\n'), ok: '好' }))) return;
   const ops = [];
   // 表頭：空的就寫上；原本是「當地語言」而現在知道是哪種語言，就改成那種語言
   P[0].forEach((v, c) => {
@@ -2668,13 +2682,15 @@ async function suggestPhrases() {
     r.forEach((v, i) => { if (v) cols[i + 1] = { v }; });
     ops.push({ op: 'insert', sheet: S, startRow: 2, cols, checkCols: [1, 2, 3] });
   }
+  fill.forEach((x) => ops.push({ op: 'set', sheet: S, row: x.r + 1, col: 4, v: x.v, old: '' }));
   queueOps(ops, { now: true, reload: true });
-  toast(`帶入 ${need.length} 句常用語中…`);
+  toast(need.length ? `帶入 ${need.length} 句常用語中…` : `補上 ${fill.length} 句拼音中…`);
 }
 
 function addPhraseForm() {
   const head = sheet('日常用語').rows[0] || [];
-  const ins = ['當地語言', '英文', '中文'].map((p, i) => h('input', { class: 'in', placeholder: head[i]?.v || p }));
+  // 有「拼音」欄（第 4 欄）的話多一格
+  const ins = ['當地語言', '英文', '中文', ...(head[3]?.v ? ['拼音'] : [])].map((p, i) => h('input', { class: 'in', placeholder: head[i]?.v || p }));
   return h('div', { class: 'add-row' }, ins, h('button', { class: 'primary', onclick: () => {
     if (!ins.some((x) => x.value.trim())) return;
     const cols = {};

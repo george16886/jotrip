@@ -346,6 +346,8 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .notes li > :first-child { font-weight: 700; }
 .phrases { width: 100%; border-collapse: collapse; }
 .phrases td { padding: 6px; border-bottom: 1px solid var(--ice); }
+.phrase-roman { display: block; margin-top: 2px; font-size: 0.8em; color: var(--muted); }
+.phrase-roman-edit { margin-top: 4px; }
 
 /* ---------- 編輯模式 ---------- */
 .edit-field { display: flex; gap: 4px; align-items: flex-start; width: 100%; min-width: 0; }

@@ -54,8 +54,10 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const ccs = ['JP', 'KR', 'TH', 'VN', 'FR', 'DE', 'AT', 'ES', 'MX', 'IT', 'HK', 'US', 'GB', 'SG', 'TW', 'CN', 'BR', ''];
     const diff = err ? ccs : ccs.filter((cc) => JSON.stringify(ctx.tplPhraseList_(cc)) !== JSON.stringify(mods.phrases.phraseList(cc)));
     check(!diff.length, `WebApi.gs 的日常用語跟 phrases.js 一樣${diff.length ? `（不一樣：${diff.join(',') || '空白'}；跑 node tools/sync_phrases.js）` : ''}`);
-    const lens = Object.values(mods.phrases.PHRASE_DATA.langs).map((L) => L[1].length);
-    check(lens.every((n) => n === mods.phrases.PHRASE_DATA.base.length), '每種語言的句子數跟英文、中文對得上');
+    const D = mods.phrases.PHRASE_DATA;
+    const lens = Object.values(D.langs).map((L) => L[1].length).concat(Object.values(D.roman).map((R) => R[0].length));
+    check(lens.every((n) => n === D.base.length), '每種語言的句子數（含拼音）跟英文、中文對得上');
+    check(Object.keys(D.roman).every((k) => !!D.langs[k][2] === !!D.roman[k][1]), '有「不要辣」的語言也有它的拼音');
   }
 
   if (failed) { console.error(`\n${failed} 項沒通過`); process.exit(1); }

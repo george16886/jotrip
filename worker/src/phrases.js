@@ -1,4 +1,4 @@
-// 日常用語：依目的地國家帶入的常用句子（[當地語言, 英文, 中文]）。
+// 日常用語：依目的地國家帶入的常用句子（[當地語言, 英文, 中文, 拼音]；拼音是第 4 欄，只有日、韓、泰、廣東話有）。
 // 建立新旅行（template.js）、網頁備註頁的「帶入常用語」、範例旅行都用這一份。
 // Google 試算表版的範本在 apps-script/WebApi.gs 的 TPL_PHRASES，內容要跟這裡一樣（tools/test.js 會檢查）。
 
@@ -38,6 +38,17 @@ const LANGS = {
   yue: ['廣東話', ['你好', '唔該', '唔好意思', '我要呢個', '幾多錢？', '可唔可以碌卡？',
     '洗手間喺邊度？', '唔該埋單', '唔該去呢個地址', '有冇英文餐牌？', '唔該幫我叫白車']],
 };
+// 羅馬拼音（順序跟上面一樣；第二個是「不要辣」的拼音）。拉丁字母的語言不用
+const ROMAN = {
+  ja: [['konnichiwa', 'arigatou gozaimasu', 'sumimasen', 'kore o kudasai', 'ikura desu ka?', 'kaado wa tsukaemasu ka?',
+    'toire wa doko desu ka?', 'okaikei onegaishimasu', 'kono juusho made onegaishimasu', 'eigo no menyuu wa arimasu ka?', 'kyuukyuusha o yonde kudasai']],
+  ko: [['annyeonghaseyo', 'gamsahamnida', 'jeogiyo', 'igeo juseyo', 'eolmayeyo?', 'kadeu dwaeyo?',
+    'hwajangsiri eodiyeyo?', 'gyesanhae juseyo', 'i jusoro ga juseyo', 'yeongeo menyu isseoyo?', 'gugeupcha bulleo juseyo']],
+  th: [['sawatdee khrap/kha', 'khop khun khrap/kha', 'kho thot khrap/kha', 'ao an nee khrap/kha', 'thao rai khrap/kha', 'jai bat dai mai khrap/kha',
+    'hong nam yu thee nai khrap/kha', 'chek bin khrap/kha', 'pai thee yu nee khrap/kha', 'mee menu phasa angkrit mai khrap/kha', 'chuay riak rot phayaban duay khrap/kha'], 'mai phet khrap/kha'],
+  yue: [['nei hou', 'm goi', 'm hou ji si', 'ngo jiu ni go', 'gei do cin?', 'ho m ho ji luk kaat?',
+    'sai sau gaan hai bin dou?', 'm goi maai daan', 'm goi heoi ni go dei zi', 'jau mou jing man caan paai?', 'm goi bong ngo giu baak ce']],
+};
 const COUNTRY_LANG = {
   JP: 'ja', KR: 'ko', TH: 'th', VN: 'vi', FR: 'fr', BE: 'fr', MC: 'fr', DE: 'de', AT: 'de', CH: 'de',
   ES: 'es', MX: 'es', AR: 'es', CL: 'es', PE: 'es', CO: 'es', IT: 'it', HK: 'yue', MO: 'yue',
@@ -47,20 +58,21 @@ const ENGLISH = new Set(['US', 'GB', 'IE', 'AU', 'NZ', 'CA', 'SG']);
 // 講中文的地方不用帶
 const CHINESE = new Set(['TW', 'CN']);
 
-/** 回傳 [表頭 3 欄, [[當地, 英文, 中文], ...]]；講中文的地方回傳 null */
+/** 回傳 [表頭, [[當地, 英文, 中文(, 拼音)], ...]]：有拼音的語言是 4 欄，其他 3 欄；講中文的地方回傳 null */
 export function phraseList(cc) {
   cc = String(cc || '').toUpperCase();
   if (CHINESE.has(cc)) return null;
   if (ENGLISH.has(cc)) return [['英文', '', '中文'], BASE.map(([en, zh]) => [en, '', zh])];
   const L = LANGS[COUNTRY_LANG[cc]];
   if (!L) return [['當地語言', '英文', '中文'], BASE.map(([en, zh]) => ['', en, zh])]; // 不認得的國家：先放英文，當地語言自己填
-  const rows = BASE.map(([en, zh], i) => [L[1][i], en, zh]);
-  if (L[2]) rows.push([L[2], ...NOT_SPICY]);
-  return [[L[0], '英文', '中文'], rows];
+  const R = ROMAN[COUNTRY_LANG[cc]];
+  const rows = BASE.map(([en, zh], i) => [L[1][i], en, zh, ...(R ? [R[0][i]] : [])]);
+  if (L[2]) rows.push([L[2], ...NOT_SPICY, ...(R ? [R[1]] : [])]);
+  return [[L[0], '英文', '中文', ...(R ? ['拼音'] : [])], rows];
 }
 
 /** 比對用：用中文那欄（去掉括號說明和空白）判斷是不是同一句 */
 export const phraseKey = (zh) => String(zh || '').replace(/[（(][^）)]*[）)]/g, '').replace(/[\s？?]/g, '').trim();
 
 // 給 tools/sync_phrases.js 產生 Apps Script 版（WebApi.gs 的 TPL_PHRASES）用
-export const PHRASE_DATA = { base: BASE, notSpicy: NOT_SPICY, langs: LANGS, countryLang: COUNTRY_LANG, english: [...ENGLISH], chinese: [...CHINESE] };
+export const PHRASE_DATA = { base: BASE, notSpicy: NOT_SPICY, langs: LANGS, roman: ROMAN, countryLang: COUNTRY_LANG, english: [...ENGLISH], chinese: [...CHINESE] };
