@@ -88,7 +88,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
    4. 函式選單選 `tkMakeTemplate` → 執行，會建好「👋 開始」說明頁。
    5. 試算表右上「共用」→ 知道連結的任何人可以**檢視**。
 3. 把範本的「建立副本」連結填進 `config.js` 的 `TEMPLATE_COPY_URL`：`https://docs.google.com/spreadsheets/d/<範本 ID>/copy`
-4. （選用）自己部署一份範例旅行，把部署 ID 填進 `DEMO_TRIP`。
+4. 首頁的「先看範例旅行」（`?demo`）完全在瀏覽器裡跑（`demo.js` 用 `worker/src/template.js`、`ops.js` 產生範例和套用修改），不需要後端；不想顯示就把 `config.js` 的 `DEMO` 改成 `false`。
 
 ## 更新程式碼
 

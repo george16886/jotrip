@@ -1,6 +1,6 @@
 // 離線用：先走網路，失敗才拿快取（所以每次部署後都會拿到最新版）
 const CACHE = 'tripkit-shell-v1';
-const SHELL = ['./', 'index.html', 'help.html', 'styles.css', 'app.js', 'share.js', 'print.js', 'icons.js', 'scene.js', 'scene.css', 'ehon.css', 'pixel.css', 'config.js', 'icon.svg', 'manifest.webmanifest'];
+const SHELL = ['./', 'index.html', 'help.html', 'styles.css', 'app.js', 'demo.js', 'worker/src/template.js', 'worker/src/ops.js', 'share.js', 'print.js', 'icons.js', 'scene.js', 'scene.css', 'ehon.css', 'pixel.css', 'config.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

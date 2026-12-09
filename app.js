@@ -2584,7 +2584,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行'),
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
       window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
-      CFG.BACKEND === 'cf' ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
+      CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),
   ];
 }
@@ -2692,7 +2692,7 @@ function renderHeader() {
   const st = document.getElementById('status');
   const t = new Date(state.syncedAt || d.updated);
   const when = isNaN(t) ? '' : `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-  st.textContent = `● 即時同步 ${when}`;
+  st.textContent = CFG.IS_DEMO ? '● 範例旅行・改了不會存' : `● 即時同步 ${when}`;
   st.className = 'status live';
   st.title = say('直接讀取 Google 試算表', '直接讀取雲端資料');
 }
@@ -2706,7 +2706,7 @@ function render() {
   const fn = views[state.view] || renderMoney;
   const y = window.scrollY;
   state.afterRender = [];
-  document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), addFab(), sponsorFooter(), addSheet(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
+  document.getElementById('app').replaceChildren(...[demoCard(), newTripCard(), expiryCard(), fn(), addFab(), sponsorFooter(), addSheet(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
   themePop(document.getElementById('app'));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
@@ -2720,7 +2720,7 @@ async function switchTrip() {
   location.href = './';
 }
 async function shareTripLink() {
-  const url = location.origin + location.pathname + '?trip=' + encodeURIComponent(CFG.TRIP_PARAM || '');
+  const url = location.origin + location.pathname + (CFG.IS_DEMO ? '?demo' : '?trip=' + encodeURIComponent(CFG.TRIP_PARAM || ''));
   const title = state.data?.title || '旅行網頁';
   try {
     if (navigator.share) await navigator.share({ title, url });
@@ -2743,6 +2743,14 @@ function sponsorFooter() {
   if (!/^https:\/\//.test(CFG.SPONSOR_URL || '')) return null;
   return h('footer', { class: 'sponsor' },
     h('a', { href: CFG.SPONSOR_URL, target: '_blank', rel: 'noopener' }, CFG.SPONSOR_TEXT || '☕ 贊助 TripKit'));
+}
+
+/** 範例旅行（?demo）：每一頁最上面提醒改了不會存 */
+function demoCard() {
+  if (!CFG.IS_DEMO) return null;
+  return h('section', { class: 'demo-card' },
+    h('span', null, '👀 這是範例旅行：隨便改、打勾、記帳都可以，重新整理就恢復原狀'),
+    h('a', { href: './?new' }, '建立自己的旅行 →'));
 }
 
 /** 剛建好的旅行：最上面顯示分享卡片，直到按關閉 */
@@ -2992,7 +3000,7 @@ function showLanding() {
     CFG.CF_API
       ? h('details', { class: 'card landing-card land-google' }, h('summary', null, ico('memo'), '想用自己的 Google 試算表？'), ...googleSteps)
       : h('section', { class: 'card landing-card' }, h('h2', null, ico('map'), '幫自己的旅行做一個'), ...googleSteps),
-    CFG.DEMO_TRIP ? h('a', { class: 'land-demo', href: './?trip=' + encodeURIComponent(CFG.DEMO_TRIP) }, '👀 先看範例旅行') : null,
+    CFG.DEMO !== false ? h('a', { class: 'land-demo', href: './?demo' }, '👀 先看範例旅行（可以隨便改，不會存）') : null,
     h('section', { class: 'card landing-card' },
       h('h2', null, ico('memo'), '能做什麼'),
       h('ul', { class: 'land-feat' },

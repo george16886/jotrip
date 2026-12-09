@@ -786,3 +786,9 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .pv-notes dd, .pv-table td { overflow-wrap: anywhere; }
 .pv-table td:nth-child(-n+2), .pv-table th:nth-child(-n+2) { white-space: nowrap; }
 body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { font-weight: 700; } /* 像素風、繪本風把粗體關掉了，列印版要粗體 */
+
+/* 範例旅行（?demo）每一頁最上面的提醒 */
+.demo-card { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: center; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: #fff4c2; color: #5a4300; font-size: 14px; text-align: center; }
+.demo-card a { font-weight: 700; color: inherit; white-space: nowrap; }
+.theme-pixel .demo-card { border-radius: 0; background: #ffff55; color: #000033; }
+.theme-pixel .demo-card a { color: #000033; }
