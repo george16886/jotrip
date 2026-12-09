@@ -117,23 +117,29 @@
       <path d="M16 19.5V6.5M16 17l-7.5-5.6M16 17l7.5-5.6M16 19l-8.6 1.2M16 19l8.6 1.2" stroke="#ffb27a" stroke-width=".8" stroke-linecap="round" opacity=".8"/>
       <ellipse cx="16" cy="16.2" rx="6.8" ry="5.4" fill="#ff8a4c"/>
       ${kawaii(13, 19, 15.4, 1.45, '#ffd0a8')}`),
-    // 雪人
-    snowman: svg(`<g stroke="#8a5a3c" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M8.6 22.4L4.4 18.6M5.6 19.7l-1.9.3M5.6 19.7l-.2-1.9"/><path d="M23.4 22.6l4.3-2.2M26.3 21.1l1.2 1.5"/></g>
-      <ellipse cx="16" cy="24.6" rx="8.4" ry="6.6" fill="#fff" stroke="#cfdeec" stroke-width="1"/>
-      <path d="M8.4 25.6q1.6 5 7.6 5t7.6-5q-2 3.2-7.6 3.2t-7.6-3.2z" fill="#e3eef8"/>
-      <circle cx="16" cy="14.4" r="7.6" fill="#fff" stroke="#cfdeec" stroke-width="1"/>
-      <path d="M8.9 12.6q.3-7.4 7.1-7.4t7.1 7.4z" fill="#ff8fa0"/>
-      <path d="M11.4 6.8q1.2-1 2.6-1.4" stroke="#ffc2cb" stroke-width="1.2" stroke-linecap="round" fill="none"/>
-      <rect x="8.4" y="11.2" width="15.2" height="3" rx="1.5" fill="#ffd3da"/>
-      <circle cx="16" cy="4.6" r="2.3" fill="#fff" stroke="#ffc2cb" stroke-width=".8"/>
-      <circle cx="13" cy="16.2" r="1.55" fill="${D}"/><circle cx="19" cy="16.2" r="1.55" fill="${D}"/>
-      <circle cx="13.5" cy="15.6" r=".55" fill="#fff"/><circle cx="19.5" cy="15.6" r=".55" fill="#fff"/>
-      <ellipse cx="10.6" cy="18.4" rx="1.6" ry="1" fill="${BL}" opacity=".7"/><ellipse cx="21.4" cy="18.4" rx="1.6" ry="1" fill="${BL}" opacity=".7"/>
-      <path d="M15.3 17.6q.7-.5 1.4 0l-.7 1.5z" fill="#ff9f43"/>
-      <path d="M14.9 19.5q1.1.9 2.2 0" stroke="${D}" stroke-width="1" stroke-linecap="round" fill="none"/>
-      <path d="M9.4 21.4q6.6 2.6 13.2 0l.3 2.2q-6.9 2.6-13.8 0z" fill="#7cc3f0"/>
-      <path d="M18.6 23.4l.8 4.6 2.6-.6-1-4.4z" fill="#6ab5e8"/>
-      <circle cx="16" cy="26.4" r=".9" fill="#ff8fa0"/><circle cx="16" cy="29" r=".9" fill="#ff8fa0"/>`),
+    // 雪人（和網站圖示 icon.svg 同一隻：大頭、毛球毛帽、薄荷圍巾、小行李箱；座標沿用 icon.svg 的 512 格再縮小）
+    snowman: svg(`<g transform="translate(16 0) scale(.066) translate(-236 -36)">
+      <ellipse cx="256" cy="446" rx="124" ry="72" fill="#fff" stroke="#cfdeec" stroke-width="10"/>
+      <circle cx="256" cy="452" r="10" fill="#ff8fa3"/><circle cx="256" cy="486" r="10" fill="#ff8fa3"/>
+      <circle cx="256" cy="268" r="130" fill="#fff" stroke="#cfdeec" stroke-width="10"/>
+      <ellipse cx="256" cy="350" rx="104" ry="40" fill="#e6f0fb" opacity=".7"/>
+      <path d="M138 236C138 92 374 92 374 236z" fill="#ff8fa3"/>
+      <path d="M198 150q-5 35-4 70M256 124v96M314 150q5 35 4 70" stroke="#ff7590" stroke-width="12" fill="none" stroke-linecap="round" opacity=".55"/>
+      <rect x="126" y="212" width="260" height="48" rx="24" fill="#ffd3dc"/>
+      <circle cx="256" cy="96" r="36" fill="#fff" stroke="#ffc2cb" stroke-width="8"/>
+      <ellipse cx="208" cy="302" rx="22" ry="26" fill="#22344a"/><ellipse cx="304" cy="302" rx="22" ry="26" fill="#22344a"/>
+      <circle cx="216" cy="292" r="9" fill="#fff"/><circle cx="312" cy="292" r="9" fill="#fff"/>
+      <ellipse cx="172" cy="342" rx="25" ry="15" fill="#ffb3c3" opacity=".85"/><ellipse cx="340" cy="342" rx="25" ry="15" fill="#ffb3c3" opacity=".85"/>
+      <path d="M248 326q8-6 16 0l-8 9z" fill="#ffa24c" stroke="#ffa24c" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M234 350q11 12 22 0q11 12 22 0" fill="none" stroke="#22344a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="150" y="384" width="212" height="42" rx="21" fill="#7fd6c8"/>
+      <rect x="300" y="396" width="42" height="86" rx="16" fill="#7fd6c8" transform="rotate(-10 321 396)"/>
+      <g transform="rotate(-8 128 438)">
+        <path d="M106 392v-14q0-12 12-12h20q12 0 12 12v14" fill="none" stroke="#8a5a2b" stroke-width="11" stroke-linecap="round"/>
+        <rect x="76" y="390" width="104" height="84" rx="18" fill="#ffd36e"/>
+        <rect x="76" y="420" width="104" height="14" fill="#f2a93b"/>
+        <path d="M128 446c-6-8-20-4-16 6c3 7 16 14 16 14s13-7 16-14c4-10-10-14-16-6z" fill="#ff7f8e"/>
+      </g></g>`),
   };
 
   // 雲：先畫粗邊再蓋上填色，接縫才不會有線
