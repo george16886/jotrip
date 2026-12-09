@@ -2476,6 +2476,43 @@ function addPrep() {
   toast('加入出發前檢查清單中…');
 }
 
+/** 依目的地和季節補上建議行李（清單在 worker/src/packlist.js，跟建立新旅行同一份）：只補清單裡還沒有的 */
+async function suggestPack() {
+  if (!ensureToken(suggestPack)) return;
+  let mod;
+  try { mod = await import('./worker/src/packlist.js'); } catch { return toast('建議清單載入失敗，請檢查網路'); }
+  const { packList, packKey, seasonOf } = mod;
+  const rows = sheet('物品').rows;
+  const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
+  const days = parsePlan().days;
+  const cc = tripCountry(), start = days[0]?.date ? todayIso(days[0].date) : '';
+  const have = new Set(rows.flatMap((row) => (row || []).slice(1).map((x) => packKey(x?.v))).filter(Boolean));
+  const ops = [], added = [];
+  for (const [cat, ...items] of packList({ cc, start, days: days.length })) {
+    const need = items.filter((v) => !have.has(packKey(v)));
+    if (!need.length) continue;
+    const r = rows.findIndex((row) => String(row?.[0]?.v || '').trim() === cat);
+    if (r >= 0) {
+      // 已經有這個分類：接在後面的空格（跳過「須採購」那欄）
+      const row = rows[r];
+      let c = 1;
+      for (const v of need) { while (row[c] || c === buyCol) c++; ops.push({ op: 'set', sheet: '物品', row: r + 1, col: c + 1, v, old: '' }); c++; }
+    } else {
+      const cols = { 1: { v: cat } };
+      let c = 1;
+      for (const v of need) { c++; if (c - 1 === buyCol) c++; cols[c] = { v }; }
+      ops.push({ op: 'insert', sheet: '物品', startRow: 1, cols, checkCols: Object.keys(cols).map(Number) });
+    }
+    added.push(...need);
+  }
+  if (!added.length) return toast('建議的東西都已經在清單裡了 👍');
+  const season = { cold: '冬天', hot: '夏天', mild: '春秋' }[seasonOf(cc, start)];
+  const [country] = PREP[cc] || PREP._;
+  if (!(await askOk(`補上 ${added.length} 樣建議的行李？`, { text: `依${country || '目的地'}、${season}：` + added.join('、'), ok: '補上' }))) return;
+  queueOps(ops, { now: true, reload: true });
+  toast(`補上 ${added.length} 樣行李中…`);
+}
+
 function renderPack() {
   const S = '物品';
   const rows = sheet(S).rows;
@@ -2528,6 +2565,7 @@ function renderPack() {
         addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), c === prep ? '新增要辦的事' : '新增物品')))),
       buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
         addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),
+      !started ? h('button', { class: 'add-sec pack-suggest', onclick: suggestPack }, '✨ 依目的地和季節補上建議行李', h('small', null, '只補還沒有的，例如冬天的發熱衣、手套')) : null,
       h('button', { class: 'add-sec', onclick: async () => {
         if (!ensureToken()) return;
         const name = ((await askText('新增行李分類', { placeholder: '例如：滑雪裝備、3C' })) || '').trim();
@@ -2856,6 +2894,8 @@ function createTripForm() {
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
     h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「備註」頁可以改，每個人也能自己選')),
       h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'), h('option', { value: '像素風' }, '像素風（深藍夜空、像素字）'))),
+    h('label', { class: 'cf-field' }, h('span', null, '行李清單', h('small', null, '建議清單會依目的地和季節調整，之後可以自己增刪')),
+      h('select', { class: 'in', name: 'pack' }, h('option', { value: 'suggest' }, '帶一份建議清單（證件、電器、衣服…）'), h('option', { value: 'none' }, '空白，自己填'))),
     h('p', { class: 'cf-note muted' }, '🗓️ 旅程結束 30 天後會自動刪除，之前可以隨時下載備份。'),
     CFG.TURNSTILE_SITEKEY ? h('div', { class: 'ts-box' }) : null,
     h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
@@ -2949,7 +2989,7 @@ function createTripForm() {
     btn.disabled = true; btn.textContent = '建立中…';
     try {
       const body = { title: v('title'), start: v('start'), days, region: v('region'), people: v('people'),
-        password: v('password'), sample: false, theme: v('theme'), turnstile: form.dataset.ts || '' };
+        password: v('password'), sample: false, theme: v('theme'), pack: v('pack'), turnstile: form.dataset.ts || '' };
       const j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/trips', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json();
       if (!j.ok) throw new Error(j.error || '建立失敗');
       // 建立的人不用再輸入一次密碼

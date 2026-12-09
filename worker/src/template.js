@@ -1,6 +1,8 @@
 // 建立新旅行的範本：產生和 Apps Script 版 setupTemplate 一樣版面的「試算表格子」
 // 格子格式：rows[r][c] = { v: 文字, l?: 連結 } 或 null；merges = [[r0, c0, r1, c1], ...]（都從 0 開始）
 
+import { packList } from './packlist.js';
+
 export const SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -36,7 +38,7 @@ const PHRASES = {
 };
 
 /**
- * T = { title, start: 'yyyy-MM-dd', days, people: [...], region, sample, cc }
+ * T = { title, start: 'yyyy-MM-dd', days, people: [...], region, sample, cc, pack }（pack: false 不放建議行李）
  * 回傳 { 分頁名稱: { rows, merges } }
  */
 // 出發前檢查清單（第一個是分類名稱）；網站上「加入出發前檢查清單」用的是 app.js 的 PREP，改這裡也要改那裡
@@ -154,10 +156,11 @@ export function buildTrip(T) {
     const g = grid();
     // 第 1 列是出發前要辦的事（依目的地國家），項目跳過第 7 欄（須採購）
     (PREP[T.cc] || PREP._).forEach((v, i) => g.set(1, i < 6 ? i + 1 : i + 2, v));
-    [['證件', '護照', '機票', '信用卡', '當地貨幣'], ['電器', '手機充電線', '行動電源', '萬用插頭'],
-      ['衣服', '換洗衣物', '外套', '睡衣'], ['盥洗用品', '牙刷', '保養品'], ['藥品', '感冒藥', '腸胃藥']].forEach((row, i) => g.setRow(i + 2, 1, row));
+    // 第 2 列起是建議行李（依目的地和季節，packlist.js）；建立時選「空白」就不放
+    // 物品一樣跳過第 7 欄（須採購）
+    if (T.pack !== false) packList(T).forEach(([cat, ...items], i) => { g.set(i + 2, 1, cat); items.forEach((v, k) => g.set(i + 2, k < 5 ? k + 2 : k + 3, v)); });
     g.set(1, 7, '須採購');
-    if (T.sample) g.set(2, 7, '暖暖包');
+    if (T.sample) g.set(2, 7, '旅行用分裝瓶');
     sheets['物品'] = g.done();
   }
 

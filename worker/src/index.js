@@ -1,7 +1,8 @@
 // TripKit API（Cloudflare Worker + D1）：不用 Google 試算表的旅行。
 // 回應格式跟 Apps Script 版（apps-script/WebApi.gs）一樣，網頁兩種都能讀。
 //
-//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, password, turnstile?} → {ok, id}
+//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, pack?, password, turnstile?} → {ok, id}
+//                              pack: 'none' 行李清單空白（預設帶依目的地和季節的建議清單）
 //  GET  /api/t/:id             讀取 {title, updated, source, kit, sheets}
 //  GET  /api/t/:id?geocode=[…] 地名 → 座標（OpenStreetMap Nominatim，結果存在 D1）
 //  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
@@ -161,7 +162,7 @@ async function createTrip(req, env) {
   // 用目的地判斷國家（範本的日常用語、之後查地址的語言）
   let cc = '';
   try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
-  const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc }); // 預設不放範例，讓使用者自己填
+  const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc, pack: d.pack !== 'none' }); // 預設不放範例，讓使用者自己填
   if (d.theme === '繪本風' || d.theme === '像素風') applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: d.theme });
   const id = newId();
   const salt = newId();
