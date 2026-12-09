@@ -1,11 +1,11 @@
 """廣告片的配樂和音效（原創，程式合成，沒有版權問題）：python music.py timeline.json out.wav
 
-跟 timeline.json 對齊，120 BPM（一拍 0.5 秒、一小節 2 秒）：
-- 開場聊天：低音鋪底、越來越密的滴答聲，每則訊息一聲「叮咚」；「揪團出國／總是一團亂？」兩下重擊，接上升音效
-- 4 秒品牌亮相：鈸＋全部樂器進來（C–G–Am–F），主旋律從 7 秒開始
+跟 timeline.json 對齊，timeline.json 的 BPM（目前 100：一拍 0.6 秒、一小節 2.4 秒）：
+- 開場聊天：低音鋪底、輕輕的滴答聲，每則訊息一聲「叮咚」；兩行字出現時各一個鐘聲和弦，接小小的上升音效
+- 4 秒品牌亮相：樂器進來（C–G–Am–F），主旋律從 7 秒開始
 - 每換一個功能：「咻」一聲
-- 三個「免」：樂器停掉，每拍一下重擊和弦
-- 結尾：回到完整編制，最後一個和弦延長、淡出
+- 「免費…」清單：每一行一聲輕的鐘聲
+- 結尾：再兩小節，最後一個和弦延長、淡出
 """
 import json
 import sys
@@ -170,79 +170,76 @@ MEL = [  # 每小節 8 個八分音符，None 是休止
 
 # ---------- 開場（0–4 秒） ----------
 H = TL['hook']
-add(0, saw_pad([45, 52, 57, 60], 3.9), .3)
-add(0, bass(33, 3.9), .3)
+REV = SC['reveal']['start']  # 品牌亮相、樂器進來的時間
+add(0, saw_pad([45, 52, 57, 60], REV - .1), .3)
+add(0, bass(33, REV - .1), .3)
 for k in range(32):  # 十六分音符的滴答，越來越大聲
     t = k * BEAT / 4
     if t >= H['slam1']:
         break
-    add(t, noise(.03, .008, 2), .04 + .08 * t / H['slam1'], .3 if k % 2 else -.3)
+    add(t, noise(.03, .008, 2), .03 + .03 * t / H['slam1'], .3 if k % 2 else -.3)
 for i, (_, _, t) in enumerate(H['msgs']):
-    add(t, blip(84 + (i % 3) * 2, 91 + (i % 2) * 2), .4, -.25 if i % 2 else .25)
-for t in (H['slam1'], H['slam2']):
-    add(t, kick(True), 1.3)
-    add(t, boom(), 1.0)
-    add(t, noise(.4, .12, 1), .25)
-add(H['slam2'] + .1, riser(4 - H['slam2'] - .12), .6)
+    add(t, blip(84 + (i % 3) * 2, 91 + (i % 2) * 2), .3, -.25 if i % 2 else .25)
+for t, ms in ((H['slam1'], [69, 72, 76]), (H['slam2'], [71, 74, 79])):
+    for k, m in enumerate(ms):
+        add(t + k * .03, bell(m, 1.2), .22)
+add(H['slam2'] + .2, riser(REV - H['slam2'] - .2), .18)
+
 
 # ---------- 主段落（4 秒到三個「免」之前，結尾再一次） ----------
 def groove(t0, t1, melody_from=None):
-    bars = int(round((t1 - t0) / BAR))
+    bars = int(np.ceil((t1 - t0) / BAR - 1e-9))
+
+    def add_(t, *x):  # 最後一小節不完整時，超過 t1 的音不放
+        if t < t1 - 1e-6:
+            add(t, *x)
+
     for b in range(bars):
         s = t0 + b * BAR
         root, notes = CHORDS[b % 4]
-        add(s, saw_pad([n - 12 for n in notes] + [notes[0]], BAR), .07)
+        add_(s, saw_pad([n - 12 for n in notes] + [notes[0]], BAR), .07)
         arp = [notes[0], notes[1], notes[2], notes[1] + 12, notes[2] + 12, notes[1] + 12, notes[2], notes[1]]
         for k in range(8):
-            add(s + k * BEAT / 2, pluck(arp[k]), .075, .35 if k % 2 else -.35)
+            add_(s + k * BEAT / 2, pluck(arp[k]), .075, .35 if k % 2 else -.35)
         for k in range(8):  # 貝斯：八分音符，反拍高八度
-            add(s + k * BEAT / 2, bass(root + (12 if k % 2 else 0), BEAT / 2 * .9), .22)
+            add_(s + k * BEAT / 2, bass(root + (12 if k % 2 else 0), BEAT / 2 * .9), .22)
         for k in range(4):
-            add(s + k * BEAT, kick(), .55)
-            add(s + k * BEAT + BEAT / 2, noise(.06, .02, 2), .05, .2)  # 反拍 hi-hat
+            add_(s + k * BEAT, kick(), .55)
+            add_(s + k * BEAT + BEAT / 2, noise(.06, .02, 2), .05, .2)  # 反拍 hi-hat
             if k % 2:
-                add(s + k * BEAT, clap(), .16)
+                add_(s + k * BEAT, clap(), .16)
         for k in range(16):
-            add(s + k * BEAT / 4, noise(.025, .006, 2), .018 if k % 2 else .028, -.2)
+            add_(s + k * BEAT / 4, noise(.025, .006, 2), .018 if k % 2 else .028, -.2)
         if melody_from is not None and s >= melody_from:
             mel = MEL[int(round((s - melody_from) / BAR)) % 8]
             for k, m in enumerate(mel):
                 if m is not None:
-                    add(s + k * BEAT / 2, bell(m), .13, .1)
+                    add_(s + k * BEAT / 2, bell(m), .13, .1)
 
 
 stamps = SC['stamps']
-groove(4, stamps['start'], melody_from=SC['create']['start'])
-add(4, crash(2.5), .22)
-add(4, kick(True), .6)
-add(4, bell(84, 2), .18)
-add(4.05, bell(88, 2), .12)
+groove(REV, SC['cta']['start'], melody_from=SC['create']['start'])
+add(REV, crash(2.5), .1)
+add(REV, bell(84, 2), .18)
+add(REV + .05, bell(88, 2), .12)
 
 # 每次換鏡頭「咻」一聲（剛好在剪接點達到最大聲）
 for s in TL['scenes']:
-    if s['kind'] in ('phone', 'themes') and s['start'] > 4:
+    if s['kind'] in ('phone', 'themes') and s['start'] > REV:
         add(s['start'] - .3, whoosh(.45), .22, .3)
 # 三種外觀：閃亮刷弦
 th = SC['themes']['start']
 for k, m in enumerate([72, 76, 79, 84, 88, 91, 96]):
     add(th + k * .04, bell(m, .6), .06)
 
-# ---------- 三個「免」：每拍一下重擊 ----------
+# ---------- 「免費…」清單：每一行出現時一聲輕的鐘聲 ----------
 for i, _ in enumerate(stamps['words']):
-    t = stamps['start'] + i * BEAT
-    root, notes = CHORDS[i % 4]
-    add(t, kick(True), .7)
-    add(t, boom(), .3)
-    add(t, clap(), .2)
-    for m in notes:
-        add(t, pluck(m + 12, .45), .12)
-        add(t, bass(root, .45), .12)
-add(stamps['start'] + 1.0, riser(1.0), .28)
+    add(stamps['start'] + .1 + i * stamps['gap'], bell([79, 81, 84, 88][i], .5), .1)
+
 
 # ---------- 結尾 ----------
 cta = SC['cta']
-add(cta['start'], crash(3), .22)
-add(cta['start'], kick(True), .6)
+add(cta['start'], crash(3), .08)
 groove(cta['start'], cta['start'] + 2 * BAR, melody_from=cta['start'])
 end_t = cta['start'] + 2 * BAR
 add(end_t, saw_pad([48, 55, 60, 64, 67], DUR - end_t + .5), .14)

@@ -15,6 +15,11 @@ const WX = [[0, 11, 4, 0], [2, 10, 3, 10], [1, 12, 5, 0], [61, 9, 5, 70], [0, 11
 // 做法：視窗開 1080×1920，把網頁的 <meta name="viewport"> 換成 width=360、initial-scale=3，
 // 再向瀏覽器要每一幀（frames/*.jpg 和 frames/frames.json），用 build.js 組成影片。
 const SCALE = 3;
+const fs = require('fs');
+const path = require('path');
+const LOCAL = process.env.LOCAL_SITE ? path.resolve(process.env.LOCAL_SITE) : null;
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 async function setup() {
   const b = await chromium.launch({ executablePath: EXE, args: ['--overscroll-history-navigation=0'] }) // 橫向滑動不要被當成「上一頁」;
   const ctx = await b.newContext({
@@ -22,11 +27,20 @@ async function setup() {
     locale: 'zh-TW', timezoneId: 'Asia/Taipei',
     serviceWorkers: 'block', // 網站的離線快取會直接回應頁面，就改不到 <meta viewport>
   });
+  const zoom = (html) => html.replace('width=device-width, initial-scale=1', `width=360, initial-scale=${SCALE}, maximum-scale=${SCALE}, user-scalable=no`);
   await ctx.route(SITE + '**', async (r) => {
-    if (r.request().resourceType() !== 'document') return r.continue();
+    const isDoc = r.request().resourceType() === 'document';
+    // LOCAL_SITE=<資料夾>：網站的檔案改從本機讀（還沒部署的改動也錄得到）；其他服務（匯率、地點…）照樣連線上
+    if (LOCAL) {
+      const rel = decodeURIComponent(new URL(r.request().url()).pathname.slice(new URL(SITE).pathname.length)) || 'index.html';
+      const file = path.join(LOCAL, rel.endsWith('/') ? rel + 'index.html' : rel);
+      if (!fs.existsSync(file)) return r.fulfill({ status: 404, body: '' });
+      const body = isDoc ? zoom(fs.readFileSync(file, 'utf8')) : fs.readFileSync(file);
+      return r.fulfill({ body, contentType: MIME[path.extname(file)] || 'application/octet-stream' });
+    }
+    if (!isDoc) return r.continue();
     const res = await r.fetch();
-    const body = (await res.text()).replace('width=device-width, initial-scale=1', `width=360, initial-scale=${SCALE}, maximum-scale=${SCALE}, user-scalable=no`);
-    r.fulfill({ response: res, body });
+    r.fulfill({ response: res, body: zoom(await res.text()) });
   });
   // 安全：不讓錄影時建立真的旅行
   await ctx.route('**/api/trips**', (r) => r.abort());
@@ -49,8 +63,6 @@ async function setup() {
   p.toTripDay2 = () => p.clock.setFixedTime(new Date(iso(new Date(start.getTime() + DAY)) + 'T10:00:00+08:00').getTime());
 
   // 錄影：startRec() 開始存每一幀，stopRec() 結束並寫出 frames.json（每幀的時間）
-  const fs = require('fs');
-  const path = require('path');
   let dir = path.join(__dirname, 'frames');
   let cdp = null, frames = [], t0 = 0;
   // outDir：存到別的資料夾（廣告片一個鏡頭一個資料夾，見 promo/ad/shoot.js）；不給就存 frames/
