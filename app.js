@@ -1665,6 +1665,12 @@ function renderPlan() {
   return [chips, renderDay(d, idx, P)];
 }
 
+/** 「做成分享圖」按鈕（share.js 畫圖）；編輯模式不顯示 */
+function shareBtn(kind, d) {
+  if (state.edit || !window.openShare) return null;
+  return h('div', { class: 'share-row' }, h('button', { class: 'btn share-btn', onclick: () => window.openShare(kind, d) }, kind === 'day' ? '📤 這天做成分享圖' : '📤 整趟做成分享圖'));
+}
+
 function renderOverview(P) {
   const { days, flights, stays } = P;
   const cards = [];
@@ -1696,7 +1702,7 @@ function renderOverview(P) {
             d.items.map((x) => stripDone(x.v)).join('・')) : null,
           d.stay ? h('div', { class: 'tl-stay' }, '🏠 ' + (d.stay.hotel?.v || d.stay.name.v)) : null),
         w ? h('div', { class: 'tl-weather' }, wIco(w.code), h('small', null, `${Math.round(w.min)}°/${Math.round(w.max)}°`)) : null);
-    })))));
+    })), shareBtn('trip'))));
   return h('div', { class: 'overview' }, sortCards('overview', cards));
 }
 
@@ -1737,7 +1743,8 @@ function renderDay(d, idx, P) {
     sunChips(sunFor(d)),
     h('div', { class: 'day-meta' },
       h('div', null, h('small', { class: 'muted' }, '主題'), field(d.theme, { placeholder: '例如：滑雪day', cls: 'theme', empty: h('span', { class: 'muted' }, '—') })),
-      h('div', null, h('small', { class: 'muted' }, '區域'), field(d.region, { placeholder: '例如：東京都、大阪市 -> 京都市', empty: h('span', { class: 'muted' }, '—') }))));
+      h('div', null, h('small', { class: 'muted' }, '區域'), field(d.region, { placeholder: '例如：東京都、大阪市 -> 京都市', empty: h('span', { class: 'muted' }, '—') }))),
+    shareBtn('day', d));
 
   const flights = d.flights.length ? h('section', { class: 'card' }, h('h2', null, ico('plane'), '航班'), d.flights.map((f) => flightCard(f, P.days))) : null;
 

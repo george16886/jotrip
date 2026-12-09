@@ -729,3 +729,14 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .prep-add small { font-weight: 400; color: var(--muted); }
 .today.pre .prep-line { flex-basis: 100%; text-align: left; font-weight: 700; }
 .today.pre .prep-line.ok { color: var(--good); }
+
+/* 分享圖 */
+.share-row { display: flex; justify-content: flex-end; margin-top: 12px; }
+.share-sheet { display: flex; flex-direction: column; gap: 10px; }
+.share-sheet .seg { align-self: center; }
+.share-box { position: relative; display: grid; place-items: center; background: var(--ice); border-radius: 12px; padding: 10px; min-height: 200px; }
+.share-preview { display: block; max-width: 100%; max-height: 56vh; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); transition: opacity 0.2s; }
+.share-busy { position: absolute; margin: 0; }
+.share-btns { display: flex; gap: 10px; justify-content: center; }
+.share-btns .btn { padding: 9px 22px; font-size: 1rem; }
+.share-sheet > small { text-align: center; }
