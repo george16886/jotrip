@@ -2496,7 +2496,7 @@ document.getElementById('refreshBtn').addEventListener('click', () => {
   btn.classList.add('spinning');
   Promise.resolve(load(true)).catch(() => {}).finally(() => setTimeout(() => btn.classList.remove('spinning'), 400));
 });
-// 捲過封面後，右上角按鈕改成頂端細條（樣式在 styles.css）；往下捲藏起來、往上捲出現
+// 捲過封面後，右上角按鈕改成頂端細條（樣式在 styles.css）；往下捲時細條和右下角新增按鈕藏起來，往上捲或捲到底就出現
 (() => {
   const hero = document.querySelector('.hero');
   let lastY = window.scrollY;
@@ -2507,6 +2507,7 @@ document.getElementById('refreshBtn').addEventListener('click', () => {
     if (!past) document.body.classList.remove('bar-hide');
     else if (Math.abs(y - lastY) > 8) document.body.classList.toggle('bar-hide', y > lastY);
     if (!past || Math.abs(y - lastY) > 8) lastY = y;
+    if (y + window.innerHeight >= document.documentElement.scrollHeight - 8) document.body.classList.remove('bar-hide');
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();

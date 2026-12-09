@@ -377,6 +377,11 @@ body.editing .fl-time .in { font-size: 1rem; font-weight: 400; }
 }
 .fab:active { transform: scale(0.97); }
 @media (min-width: 900px) { .fab { bottom: 28px; right: max(28px, calc(50vw - 530px)); } }
+/* 往下捲時新增按鈕跟頂端細條一起藏起來，往上捲或捲到底就出現；頁面底部多留空間，捲到底時最後一張卡片不會被它蓋住 */
+.fab { transition: transform 0.2s ease, opacity 0.2s ease; }
+body.bar-hide .fab { transform: translateY(160%); opacity: 0; pointer-events: none; }
+body:has(.fab) { padding-bottom: calc(146px + var(--safe-b)); }
+@media (min-width: 900px) { body:has(.fab) { padding-bottom: 96px; } }
 .sheet-backdrop {
   position: fixed; inset: 0; z-index: 40; background: rgba(15, 39, 64, 0.45);
   display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s ease-out;
