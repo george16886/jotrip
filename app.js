@@ -948,6 +948,68 @@ function sortCard(page, key, el) {
   });
   return el;
 }
+/* ---------- 主題：經典 / 繪本風 ---------- */
+// 整趟旅行的預設寫在「設定」分頁（揪團的人選）；每支手機也可以自己另外選（只記在這支手機）
+const THEMES = ['經典', '繪本風'];
+const THEME_KEY = NS + 'theme';
+const tripTheme = () => {
+  const r = sheet('設定').rows.find((x, i) => i > 0 && String(x?.[0]?.v || '').trim() === '主題');
+  return THEMES.includes(r?.[1]?.v) ? r[1].v : '經典';
+};
+const myTheme = () => { try { const v = localStorage.getItem(THEME_KEY) || ''; return THEMES.includes(v) ? v : ''; } catch { return ''; } };
+/** 後端看得懂「設定」：Cloudflare 版，或更新過 WebApi.gs 的 Google 版 */
+const canTripTheme = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 3;
+let lastPage = '';
+function applyTheme() {
+  let t = myTheme();
+  if (!t) { if (state.data) t = tripTheme(); else try { t = localStorage.getItem(THEME_KEY + '-last') || '經典'; } catch { t = '經典'; } }
+  const on = t === '繪本風';
+  document.body.classList.toggle('theme-ehon', on);
+  // Huninn 圓體：選了繪本風才下載
+  if (on && !document.getElementById('ehonFont')) document.head.append(h('link', { id: 'ehonFont', rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Huninn&display=swap' }));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', on ? '#FFFCF6' : document.documentElement.dataset.sceneColor || '#16324f');
+  try { if (state.data) localStorage.setItem(THEME_KEY + '-last', t); } catch {}
+}
+/** 繪本風：換分頁、換日期時卡片彈一下（render 每次都會重畫，只有真的換頁才彈） */
+function themePop(app) {
+  const page = state.view + '|' + state.day;
+  if (page === lastPage) return;
+  const first = !lastPage;
+  lastPage = page;
+  if (first || !document.body.classList.contains('theme-ehon')) return;
+  app.classList.remove('pop'); void app.offsetWidth; app.classList.add('pop');
+  clearTimeout(app._popT); app._popT = setTimeout(() => app.classList.remove('pop'), 900);
+}
+function setTripTheme(v) {
+  if (v === tripTheme()) return;
+  if (!ensureToken(() => setTripTheme(v))) return;
+  queueOps([{ op: 'setting', sheet: '設定', key: '主題', v }], { now: true, reload: true });
+  const S = (state.data.sheets['設定'] ||= { rows: [[{ v: '項目' }, { v: '設定' }]], merges: [] });
+  let r = S.rows.findIndex((x, i) => i > 0 && String(x?.[0]?.v || '').trim() === '主題');
+  if (r < 0) { r = S.rows.length; S.rows.push([{ v: '主題' }]); }
+  S.rows[r][1] = { v };
+  toast(`整趟旅行的預設改成「${v}」`);
+  render();
+}
+function setMyTheme(v) {
+  try { if (v) localStorage.setItem(THEME_KEY, v); else localStorage.removeItem(THEME_KEY); } catch {}
+  render();
+}
+/** 備註頁的「外觀」卡片 */
+function themeCard() {
+  const mine = myTheme(), trip = tripTheme();
+  const seg = (items) => h('div', { class: 'seg theme-seg' }, items.map(([v, label, active, fn]) => h('button', { class: active ? 'active' : '', onclick: () => fn(v) }, label)));
+  return h('section', { class: 'card theme-card' }, h('h2', null, '🎨 外觀'),
+    h('div', { class: 'theme-row' }, h('b', null, '這支手機'),
+      seg([['', `跟著旅行（${trip}）`, !mine, setMyTheme], ['經典', '經典', mine === '經典', setMyTheme], ['繪本風', '繪本風', mine === '繪本風', setMyTheme]])),
+    h('div', { class: 'theme-row' }, h('b', null, '整趟旅行的預設'),
+      canTripTheme()
+        ? seg(THEMES.map((v) => [v, v, trip === v, setTripTheme]))
+        : h('small', { class: 'muted' }, '要先更新試算表的 WebApi.gs 才能設定整趟旅行的預設（見使用說明）')),
+    h('small', { class: 'muted' }, '整趟旅行的預設要輸入編輯密碼，大家打開都會是這個樣子；每個人也可以在自己的手機另外選，只記在那支手機上。'));
+}
+
 const narrow = matchMedia('(max-width: 899px)');
 narrow.addEventListener?.('change', () => { if (state.data) render(); });
 
@@ -2450,7 +2512,7 @@ function renderNotes() {
       state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
       ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map((row, i) => h('tr', null, [0, 1, 2].map((c) => h('td', null, field(ref('日常用語', i + 1, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
-      state.edit ? addPhraseForm() : null))]),
+      state.edit ? addPhraseForm() : null)), sortCard('notes', 'theme', themeCard())]),
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
       h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
@@ -2572,12 +2634,14 @@ function renderHeader() {
 function render() {
   if (!state.data) return;
   renderHeader();
+  applyTheme();
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   const views = { plan: renderPlan, places: renderPlaces, money: renderMoney, pack: renderPack, notes: renderNotes };
   const fn = views[state.view] || renderMoney;
   const y = window.scrollY;
   state.afterRender = [];
   document.getElementById('app').replaceChildren(...[newTripCard(), expiryCard(), fn(), addFab(), sponsorFooter(), addSheet(), state.driver ? driverOverlay() : null].flat(Infinity).filter(Boolean));
+  themePop(document.getElementById('app'));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
 }
@@ -2716,6 +2780,8 @@ function createTripForm() {
     f('title', '旅行名稱', { required: true, maxlength: 60, placeholder: '填好目的地和日期會自動產生' }, '自動產生，可以自己改'),
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
+    h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「備註」頁可以改，每個人也能自己選')),
+      h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'))),
     h('p', { class: 'cf-note muted' }, '🗓️ 旅程結束 30 天後會自動刪除，之前可以隨時下載備份。'),
     CFG.TURNSTILE_SITEKEY ? h('div', { class: 'ts-box' }) : null,
     h('button', { class: 'land-go', type: 'submit' }, '🚀 建立我的旅行'));
@@ -2809,7 +2875,7 @@ function createTripForm() {
     btn.disabled = true; btn.textContent = '建立中…';
     try {
       const body = { title: v('title'), start: v('start'), days, region: v('region'), people: v('people'),
-        password: v('password'), sample: false, turnstile: form.dataset.ts || '' };
+        password: v('password'), sample: false, theme: v('theme'), turnstile: form.dataset.ts || '' };
       const j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/trips', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json();
       if (!j.ok) throw new Error(j.error || '建立失敗');
       // 建立的人不用再輸入一次密碼
@@ -2948,6 +3014,7 @@ if (window.ICONS) {
 }
 // 頁首場景：先用上次存的資料，載入後 renderHeader 會再依行程更新
 try { window.applyScene?.(JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')); } catch { window.applyScene?.(null); }
+applyTheme(); // 主題：先用這支手機上次的，資料載入後再依旅行設定更新
 // Cloudflare 版沒有試算表：編輯列、重新整理按鈕的說法跟著換
 if (CFG.BACKEND === 'cf') {
   document.querySelector('.eb-long').textContent = '：修改會自動存到雲端，大家都看得到';

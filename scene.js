@@ -59,8 +59,10 @@
     var s = pick(data), root = document.documentElement;
     if (root.dataset.scene === s) return s;
     root.dataset.scene = s;
+    root.dataset.sceneColor = SCENES[s].color;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', SCENES[s].color);
+    // 繪本風主題的頁首是淺色，網址列顏色交給 app.js 的 applyTheme
+    if (meta && !document.body.classList.contains('theme-ehon')) meta.setAttribute('content', SCENES[s].color);
     var icon = (window.ICONS || {})[SCENES[s].mascot] || '';
     document.querySelectorAll('[data-scene-mascot]').forEach(function (el) { el.innerHTML = icon; });
     return s;

@@ -8,6 +8,7 @@
 //  {op:'addSection', sheet:'記帳', name}                      記帳新增分類
 //  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?}  整列搬到另一個範圍（記帳改分類）
 //  {op:'setStay', sheet:'行程表', col, nights, r1, r2}       住宿從 col 那天開始住 nights 晚：r1～r2 列（住宿那幾列）合併 col～col+nights-1
+//  {op:'setting', sheet:'設定', key, v}                      整趟旅行的設定（例如 主題=繪本風）：A 欄找 key，寫在 B 欄；沒有「設定」分頁就建一個
 
 const MAX_ROWS = 2000;
 const MAX_COLS = 120;
@@ -80,7 +81,20 @@ function expenseFirstRow(sh) {
   return Math.max(2, i + 2);
 }
 
+/** 「設定」分頁能改的項目和可以填的值 */
+export const SETTINGS = { 主題: ['', '經典', '繪本風'] };
+
 export function applyOp(sheets, op) {
+  if (op.op === 'setting') {
+    const key = String(op.key || ''), v = String(op.v ?? '');
+    if (!SETTINGS[key]) return { ok: false, error: '不認得這個設定' };
+    if (!SETTINGS[key].includes(v)) return { ok: false, error: '這個設定不能填「' + v + '」' };
+    const s = (sheets['設定'] ||= { rows: [[{ v: '項目' }, { v: '設定' }]], merges: [] });
+    let r = s.rows.findIndex((row, i) => i > 0 && String(row?.[0]?.v || '').trim() === key);
+    if (r < 0) { r = s.rows.length; s.rows.push([{ v: key }]); }
+    write(s, r + 1, 2, v, '');
+    return { ok: true };
+  }
   const sh = sheets[op.sheet];
   if (!sh) return { ok: false, error: '找不到分頁 ' + op.sheet };
   sh.merges = sh.merges || [];

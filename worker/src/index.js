@@ -1,7 +1,7 @@
 // TripKit API（Cloudflare Worker + D1）：不用 Google 試算表的旅行。
 // 回應格式跟 Apps Script 版（apps-script/WebApi.gs）一樣，網頁兩種都能讀。
 //
-//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, password, turnstile?} → {ok, id}
+//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, password, turnstile?} → {ok, id}
 //  GET  /api/t/:id             讀取 {title, updated, source, kit, sheets}
 //  GET  /api/t/:id?geocode=[…] 地名 → 座標（OpenStreetMap Nominatim，結果存在 D1）
 //  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
@@ -10,7 +10,7 @@
 import { buildTrip, SHEETS } from './template.js';
 import { applyOp } from './ops.js';
 
-const KIT_VERSION = 1;
+const KIT_VERSION = 2; // 2：有「設定」分頁（整趟旅行的主題）
 const MAX_DATA = 900 * 1024;
 const CREATE_PER_IP_PER_DAY = 20;
 const CREATE_PER_DAY = 1000;
@@ -162,6 +162,7 @@ async function createTrip(req, env) {
   let cc = '';
   try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
   const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc }); // 預設不放範例，讓使用者自己填
+  if (d.theme === '繪本風') applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: '繪本風' });
   const id = newId();
   const salt = newId();
   const now = Date.now();
@@ -201,7 +202,8 @@ async function editTrip(req, env, id) {
     const sheets = JSON.parse(row.data);
     const results = [], conflicts = [];
     (Array.isArray(body.ops) ? body.ops : []).slice(0, 200).forEach((op, i) => {
-      if (!SHEETS.includes(op?.sheet)) { results.push({ i, ok: false, error: '不允許修改這個分頁' }); return; }
+      // 「設定」分頁只能用 setting 改（只收認得的項目和值）
+      if (op?.op === 'setting' ? op.sheet !== '設定' : !SHEETS.includes(op?.sheet)) { results.push({ i, ok: false, error: '不允許修改這個分頁' }); return; }
       let r;
       try { r = applyOp(sheets, op); } catch (e) { r = { ok: false, error: e.message }; }
       if (r.conflict) conflicts.push({ i, current: r.current });
