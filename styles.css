@@ -652,3 +652,4 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 
 /* 表單裡「貼 Google 地圖連結最準」的提示 */
 .link-tip { display: block; margin: 2px 0 10px; font-size: 0.8rem; line-height: 1.45; color: var(--muted); font-weight: normal; }
+.place-grid + .add-form { margin-top: 14px; }

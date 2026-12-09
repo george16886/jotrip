@@ -603,6 +603,12 @@ function field(rf, opts = {}) {
     ? h('textarea', { class: 'in ' + cls, rows: Math.min(4, Math.max(1, rf.v.split('\n').length)), placeholder })
     : h('input', { class: 'in ' + cls, placeholder, inputmode: opts.numeric ? 'decimal' : null });
   input.value = rf.v;
+  if (multiline) {
+    // 輸入框跟著內容長高，長行程（訂位編號、網址）不會被切掉看不到
+    const grow = () => { if (!input.isConnected || !input.offsetWidth) return; input.style.height = 'auto'; input.style.height = input.scrollHeight + 2 + 'px'; };
+    input.addEventListener('input', grow);
+    requestAnimationFrame(grow);
+  }
   input.addEventListener('change', () => saveCell(rf, input.value));
   const linkBtn = h('button', {
     class: 'link-btn' + (rf.l ? ' on' : ''), type: 'button', title: rf.l ? '連結：' + rf.l : '加上連結',
