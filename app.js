@@ -2649,28 +2649,44 @@ function renderNotes() {
 
 /** 依目的地帶入常用的日常用語（句子在 worker/src/phrases.js，跟建立新旅行同一份）：只補還沒有的（用中文那欄比對） */
 async function suggestPhrases() {
-  if (!ensureToken(suggestPhrases)) return;
+  // 防止連按：送出後到畫面更新前（Google 試算表版可能要好幾秒）再按不會重複帶入
+  if (suggestPhrases.busy || !ensureToken(suggestPhrases)) return;
+  suggestPhrases.busy = true;
+  let sent = false;
+  try { sent = await suggestPhrasesRun(); } finally { setTimeout(() => { suggestPhrases.busy = false; }, sent ? 15000 : 0); }
+}
+async function suggestPhrasesRun() {
   let mod;
-  try { mod = await import('./worker/src/phrases.js'); } catch { return toast('常用語載入失敗，請檢查網路'); }
+  try { mod = await import('./worker/src/phrases.js'); } catch { return toast('常用語載入失敗，請檢查網路'), false; }
   const P = mod.phraseList(tripCountry());
-  if (!P) return toast('目的地講中文，不用帶日常用語 😄');
+  if (!P) return toast('目的地講中文，不用帶日常用語 😄'), false;
   const S = '日常用語';
   const rows = sheet(S).rows;
   const have = new Set(rows.slice(1).map((r) => mod.phraseKey(r?.[2]?.v)).filter(Boolean));
   const need = P[1].filter((r) => !have.has(mod.phraseKey(r[2])));
+  // 完全一樣的重複句子（當地語言、英文、中文都一樣）：留第一句，其他刪掉
+  const seen = new Set(), dups = [];
+  rows.forEach((row, r) => {
+    const cells = [0, 1, 2].map((c) => String(row?.[c]?.v || '').trim());
+    const k = JSON.stringify(cells);
+    if (!r || !cells.some(Boolean)) return;
+    if (seen.has(k)) dups.push({ r, old: row?.[0]?.v || '', zh: row?.[2]?.v || '' }); else seen.add(k);
+  });
+  const isDup = new Set(dups.map((x) => x.r));
   // 已經有的句子：當地語言一字不差、拼音那欄空著，就補上拼音
   const fill = P[0].length > 3 ? rows.map((row, r) => {
-    if (!r || row?.[3]?.v) return null;
+    if (!r || isDup.has(r) || row?.[3]?.v) return null;
     const m = P[1].find((p) => p[0] === String(row?.[0]?.v || '').trim());
     return m?.[3] ? { r, v: m[3], zh: m[2] } : null;
   }).filter(Boolean) : [];
-  if (!need.length && !fill.length) return toast('常用的句子和拼音都已經有了 👍');
+  if (!need.length && !fill.length && !dups.length) return toast('常用的句子和拼音都已經有了 👍'), false;
   const lang = P[0][0];
   const title = [need.length ? `帶入 ${need.length} 句${lang === '當地語言' ? '常用語' : lang + '常用語'}${P[0].length > 3 ? '（含拼音）' : ''}` : '',
-    fill.length ? `補上 ${fill.length} 句拼音` : ''].filter(Boolean).join('，');
+    fill.length ? `補上 ${fill.length} 句拼音` : '', dups.length ? `刪掉 ${dups.length} 句重複的` : ''].filter(Boolean).join('，');
   if (!(await askOk(title + '？', {
     text: [need.length ? need.map((r) => r[2]).join('、') + (lang === '當地語言' ? '（先放英文，當地語言可以自己補）' : '') : '',
-      fill.length ? '補拼音：' + fill.map((x) => x.zh).join('、') : ''].filter(Boolean).join('\n'), ok: '好' }))) return;
+      fill.length ? '補拼音：' + fill.map((x) => x.zh).join('、') : '',
+      dups.length ? '刪掉重複：' + dups.map((x) => x.zh).join('、') : ''].filter(Boolean).join('\n'), ok: '好' }))) return false;
   const ops = [];
   // 表頭：空的就寫上；原本是「當地語言」而現在知道是哪種語言，就改成那種語言
   P[0].forEach((v, c) => {
@@ -2683,8 +2699,11 @@ async function suggestPhrases() {
     ops.push({ op: 'insert', sheet: S, startRow: 2, cols, checkCols: [1, 2, 3] });
   }
   fill.forEach((x) => ops.push({ op: 'set', sheet: S, row: x.r + 1, col: 4, v: x.v, old: '' }));
+  // 重複的最後才刪，從下面往上刪，前面的列號才不會跑掉
+  dups.sort((a, b) => b.r - a.r).forEach((x) => ops.push({ op: 'deleteRow', sheet: S, row: x.r + 1, col: 1, old: x.old }));
   queueOps(ops, { now: true, reload: true });
-  toast(need.length ? `帶入 ${need.length} 句常用語中…` : `補上 ${fill.length} 句拼音中…`);
+  toast(need.length ? `帶入 ${need.length} 句常用語中…` : fill.length ? `補上 ${fill.length} 句拼音中…` : `刪掉 ${dups.length} 句重複的中…`);
+  return true;
 }
 
 function addPhraseForm() {
