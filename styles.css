@@ -345,7 +345,7 @@ body.editing .fl-time .in { font-size: 1rem; font-weight: 400; }
 .map-msg { padding: 20px; text-align: center; margin: 0; }
 .map-missing { margin-top: 6px; }
 .map-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-.btn.primary-btn { background: var(--navy); color: #fff; padding: 7px 14px; }
+.btn.primary-btn { background: #2a73b5; color: #fff; padding: 7px 14px; box-shadow: 0 2px 6px rgba(42, 115, 181, 0.3); }
 .pin { display: grid !important; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; font-size: 14px;
   border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
 .pin-item { background: var(--accent); }
