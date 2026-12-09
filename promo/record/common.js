@@ -51,9 +51,12 @@ async function setup() {
   // 錄影：startRec() 開始存每一幀，stopRec() 結束並寫出 frames.json（每幀的時間）
   const fs = require('fs');
   const path = require('path');
-  const dir = path.join(__dirname, 'frames');
+  let dir = path.join(__dirname, 'frames');
   let cdp = null, frames = [], t0 = 0;
-  p.startRec = async () => {
+  // outDir：存到別的資料夾（廣告片一個鏡頭一個資料夾，見 promo/ad/shoot.js）；不給就存 frames/
+  p.startRec = async (outDir) => {
+    dir = outDir || path.join(__dirname, 'frames');
+    frames = [];
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     cdp = await ctx.newCDPSession(p);
@@ -69,9 +72,10 @@ async function setup() {
   p.stopRec = async () => {
     const end = Date.now() / 1000;
     await cdp.send('Page.stopScreencast');
+    await cdp.detach().catch(() => {});
     fs.writeFileSync(path.join(dir, 'frames.json'), JSON.stringify({ end, frames }, null, 0));
     console.log(`錄了 ${frames.length} 幀，${(end - (frames[0]?.t || t0)).toFixed(1)} 秒`);
   };
   return { b, ctx, p };
 }
-module.exports = { setup, SITE, SCALE };
+module.exports = { setup, SITE, SCALE, chromium };

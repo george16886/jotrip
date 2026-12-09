@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>TripKit 廣告片合成</title>
+<!-- 廣告片的每一幀：render.js 打開這頁，依序呼叫 renderAt(秒) 再截圖。
+     所有動畫都是時間的函數（沒有 CSS transition），同一個時間點永遠畫出一樣的畫面。 -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+  body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  .layer { position: absolute; inset: 0; }
+  .hide { display: none !important; }
+  .emo { font-family: 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-weight: 400; }
+
+  /* ---------- 背景 ---------- */
+  #bgA, #bgB { position: absolute; inset: 0; }
+  #deco { position: absolute; inset: 0; pointer-events: none; }
+  .spark { position: absolute; width: 60px; height: 60px; }
+  #water { position: absolute; font-size: 560px; line-height: 1; opacity: .14; right: -140px; bottom: 120px; }
+  #route { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+
+  /* ---------- 開場：群組聊天 ---------- */
+  #hook { background: #0f1b2d; }
+  #chatTop { position: absolute; left: 0; right: 0; top: 0; height: 190px; background: #16263f; display: flex; align-items: flex-end; padding: 0 44px 30px; gap: 22px; font-size: 44px; font-weight: 700; border-bottom: 2px solid #22385a; z-index: 2; }
+  #chatTop .sub { font-size: 30px; font-weight: 500; opacity: .6; margin-left: auto; }
+  #chatWrap { position: absolute; left: 0; right: 0; top: 190px; bottom: 0; overflow: hidden; }
+  #chat { position: absolute; left: 0; right: 0; top: 40px; padding: 0 40px; display: flex; flex-direction: column; gap: 44px; }
+  .msg { display: flex; align-items: flex-end; gap: 20px; transform-origin: left bottom; }
+  .msg.me { flex-direction: row-reverse; transform-origin: right bottom; }
+  .ava { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; font-size: 52px; font-weight: 900; color: #22344a; flex: none; }
+  .bub { background: #fff; color: #1d2a3a; font-size: 60px; font-weight: 700; line-height: 1.3; padding: 28px 42px; border-radius: 50px 50px 50px 12px; max-width: 820px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .me .bub { background: #8ee08a; border-radius: 50px 50px 12px 50px; }
+  .nm { font-size: 34px; opacity: .6; margin: 0 0 8px 8px; font-weight: 500; }
+  #hookDim { position: absolute; inset: 0; background: #0b1420; }
+  #slam { position: absolute; left: 0; right: 0; top: 640px; text-align: center; }
+  #slam div { font-size: 170px; font-weight: 900; line-height: 1.2; letter-spacing: 4px; text-shadow: 0 14px 0 rgba(0,0,0,.35); }
+  #slam2 { color: #ffd36e; }
+
+  /* ---------- 品牌亮相 ---------- */
+  #earth { position: absolute; width: 2600px; height: 2600px; border-radius: 50%; left: -760px; top: 1440px; background: #4fb0ec; overflow: hidden; box-shadow: inset 0 0 0 26px rgba(255,255,255,.22); }
+  #earth i { position: absolute; background: #8fd16a; border-radius: 50%; }
+  .icon { position: absolute; width: 460px; height: 460px; left: 310px; top: 380px; border-radius: 100px; box-shadow: 0 30px 60px rgba(17,40,80,.35); }
+  #title { position: absolute; left: 0; right: 0; top: 920px; text-align: center; font-size: 210px; font-weight: 900; letter-spacing: 2px; text-shadow: 0 12px 0 rgba(20,50,100,.3); }
+  #title span { display: inline-block; }
+  #tag { position: absolute; left: 0; right: 0; top: 1200px; text-align: center; font-size: 66px; font-weight: 900; }
+  #chips { position: absolute; left: 0; right: 0; top: 1340px; display: flex; justify-content: center; gap: 18px; }
+  .chip { background: #fff; color: #22344a; font-size: 42px; font-weight: 800; padding: 14px 26px; border-radius: 999px; box-shadow: 0 10px 0 rgba(20,50,100,.25); }
+  #plane { position: absolute; font-size: 120px; left: 0; top: 0; }
+
+  /* ---------- 手機 ---------- */
+  .phone { position: absolute; width: 740px; height: 1284px; left: 170px; top: 560px; background: #1a2333; border-radius: 86px; padding: 20px; box-shadow: 0 50px 90px rgba(0,0,0,.4), inset 0 0 0 4px #3a465c; }
+  .phone::before { content: ''; position: absolute; right: -10px; top: 260px; width: 10px; height: 150px; background: #2a3448; border-radius: 0 6px 6px 0; }
+  .screen { position: relative; width: 700px; height: 1244px; border-radius: 66px; overflow: hidden; background: #fff; }
+  .screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #head { position: absolute; left: 50px; right: 50px; top: 120px; text-align: center; }
+  #hEmo { font-size: 150px; line-height: 1; display: inline-block; }
+  #h1 { display: inline-block; font-size: 96px; font-weight: 900; line-height: 1.15; margin-top: 20px; letter-spacing: 2px; text-shadow: 0 8px 0 rgba(0,0,0,.18); white-space: nowrap; }
+  #h1 span { display: inline-block; }
+  #h2 { display: inline-block; margin-top: 26px; background: #fff; color: #22344a; font-size: 46px; font-weight: 800; padding: 12px 36px; border-radius: 999px; box-shadow: 0 8px 0 rgba(0,0,0,.15); }
+
+  /* ---------- 三種外觀 ---------- */
+  #themes { perspective: 1800px; }
+  #thHead { position: absolute; left: 0; right: 0; top: 170px; text-align: center; font-size: 120px; font-weight: 900; line-height: 1.2; text-shadow: 0 10px 0 rgba(0,0,0,.25); }
+  #thHead span { display: inline-block; }
+  .tp { position: absolute; top: 660px; width: 336px; height: 590px; background: #1a2333; border-radius: 48px; padding: 12px; box-shadow: 0 34px 60px rgba(0,0,0,.45), inset 0 0 0 3px #3a465c; }
+  .tp .screen { width: 312px; height: 566px; border-radius: 38px; }
+  .tl { position: absolute; top: 1300px; width: 336px; text-align: center; font-size: 54px; font-weight: 900; }
+  .tl b { display: inline-block; background: #fff; color: #22344a; padding: 8px 30px; border-radius: 999px; }
+
+  /* ---------- 三個「免」 ---------- */
+  #stamp { position: absolute; left: 0; right: 0; top: 700px; text-align: center; font-size: 300px; font-weight: 900; line-height: 1.1; }
+  #stampSub { position: absolute; left: 0; right: 0; top: 1130px; text-align: center; font-size: 60px; font-weight: 800; opacity: .8; }
+  #stampDots { position: absolute; left: 0; right: 0; top: 1300px; display: flex; justify-content: center; gap: 26px; }
+  #stampDots i { width: 30px; height: 30px; border-radius: 50%; background: currentColor; opacity: .25; }
+
+  /* ---------- 結尾 ---------- */
+  #cta .icon { width: 380px; height: 380px; left: 350px; top: 230px; border-radius: 84px; }
+  #ctaTitle { position: absolute; left: 0; right: 0; top: 650px; text-align: center; font-size: 190px; font-weight: 900; text-shadow: 0 12px 0 rgba(20,50,100,.3); }
+  #ctaTag { position: absolute; left: 0; right: 0; top: 910px; text-align: center; font-size: 72px; font-weight: 900; }
+  #ctaCard { position: absolute; left: 90px; right: 90px; top: 1090px; background: #fff; color: #22344a; border-radius: 48px; padding: 44px 40px; text-align: center; box-shadow: 0 16px 0 rgba(20,50,100,.25); }
+  #ctaCard .k { font-size: 38px; font-weight: 700; opacity: .65; }
+  #ctaCard .u { font-size: 54px; font-weight: 900; margin-top: 10px; color: #2f6fb0; letter-spacing: .5px; }
+  #ctaBtn { position: absolute; left: 0; right: 0; top: 1420px; text-align: center; }
+  #ctaBtn b { display: inline-block; background: #e2574c; color: #fff; font-size: 56px; font-weight: 900; padding: 26px 64px; border-radius: 999px; box-shadow: 0 12px 0 #a83a31; }
+  #ctaFoot { position: absolute; left: 0; right: 0; top: 1610px; text-align: center; font-size: 44px; font-weight: 700; color: #22344a; }
+
+  #flash { position: absolute; inset: 0; background: #fff; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bgA"></div><div id="bgB"></div>
+  <div id="deco">
+    <svg id="route" viewBox="0 0 1080 1920"><path id="routePath" d="M-80 470 Q 400 160 1180 300" fill="none" stroke="#fff" stroke-width="10" stroke-dasharray="4 30" stroke-linecap="round" opacity=".35"/></svg>
+    <div id="water" class="emo"></div>
+  </div>
+
+  <!-- 開場 -->
+  <div id="hook" class="layer">
+    <div id="chatTop"><span class="emo">🧳</span><span>東京團 (4)</span><span class="sub">群組</span></div>
+    <div id="chatWrap"><div id="chat"></div></div>
+    <div id="hookDim"></div>
+    <div id="slam"><div id="slam1">揪團出國</div><div id="slam2">總是一團亂？</div></div>
+  </div>
+
+  <!-- 品牌亮相 -->
+  <div id="reveal" class="layer">
+    <div id="earth"><i style="left:300px;top:60px;width:520px;height:220px"></i><i style="left:1500px;top:40px;width:600px;height:260px"></i><i style="left:1000px;top:200px;width:300px;height:120px"></i></div>
+    <div id="plane" class="emo">✈️</div>
+    <img class="icon" id="revIcon" src="../../icon.svg">
+    <div id="title"></div>
+    <div id="tag">揪團出國的旅行 App</div>
+    <div id="chips"><span class="chip">💰 記帳</span><span class="chip">🗓️ 行程</span><span class="chip">🍜 美食</span><span class="chip">🧳 行李</span></div>
+  </div>
+
+  <!-- 功能：手機 -->
+  <div id="phoneScene" class="layer">
+    <div id="head"><div id="hEmo" class="emo"></div><div id="h1"></div><div id="h2"></div></div>
+    <div class="phone" id="phone"><div class="screen"><img id="scrOld"><img id="scrNew"></div></div>
+  </div>
+
+  <!-- 三種外觀 -->
+  <div id="themes" class="layer">
+    <div id="thHead"></div>
+    <div class="tp" id="tp0"><div class="screen"><img id="ti0"></div></div>
+    <div class="tp" id="tp1"><div class="screen"><img id="ti1"></div></div>
+    <div class="tp" id="tp2"><div class="screen"><img id="ti2"></div></div>
+    <div class="tl" id="tl0"><b>經典</b></div>
+    <div class="tl" id="tl1"><b>繪本風</b></div>
+    <div class="tl" id="tl2"><b>像素風</b></div>
+  </div>
+
+  <!-- 免費、免註冊… -->
+  <div id="stamps" class="layer">
+    <div id="stamp"></div>
+    <div id="stampSub">TripKit</div>
+    <div id="stampDots"><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <!-- 結尾 -->
+  <div id="cta" class="layer">
+    <div id="earth2" style="position:absolute;width:2600px;height:2600px;border-radius:50%;left:-760px;top:1720px;background:#4fb0ec;box-shadow:inset 0 0 0 26px rgba(255,255,255,.22)"></div>
+    <img class="icon" id="ctaIcon" src="../../icon.svg">
+    <div id="ctaTitle"></div>
+    <div id="ctaTag">揪團出國，一個網址搞定</div>
+    <div id="ctaCard"><div class="k">手機打開就能用・加到主畫面像 App</div><div class="u">george16886.github.io/tripkit</div></div>
+    <div id="ctaBtn"><b>👀 先看範例旅行</b></div>
+    <div id="ctaFoot">網址後面加 ?demo，隨便玩都不會存</div>
+  </div>
+
+  <div id="flash"></div>
+</div>
+
+<script>
+// render.js 會先放進 window.TL（timeline.json）和 window.SHOTS（每個鏡頭的幀和時間）
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const outCubic = (k) => 1 - Math.pow(1 - k, 3);
+const inCubic = (k) => k * k * k;
+const inOut = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const outBack = (k, s = 1.70158) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const outElastic = (k) => (k === 0 || k === 1 ? k : Math.pow(2, -10 * k) * Math.sin((k * 10 - .75) * (2 * Math.PI / 3)) + 1);
+
+const SKY = 'linear-gradient(180deg,#2f6fb0 0%,#5d9fda 55%,#8cc6f0 100%)';
+const AVA = { '明': '#ffd36e', '華': '#7fd6c8', '美': '#ff8fa3', '強': '#b5d3f0' };
+const LAYERS = ['hook', 'reveal', 'phoneScene', 'themes', 'stamps', 'cta'];
+
+// ---------- 鏡頭的幀 ----------
+function frameAt(shot, u) {
+  const s = SHOTS[shot];
+  const f = s.frames;
+  u = clamp(u, 0, s.dur);
+  let lo = 0, hi = f.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f[m].t <= u) lo = m; else hi = m - 1; }
+  return `shots/${shot}/${f[lo].name}`;
+}
+const pending = [];
+function setImg(img, src) {
+  if (img.getAttribute('src') === src) return;
+  img.setAttribute('src', src);
+  pending.push(img.decode().catch(() => {}));
+}
+function shotSrc(sc, local) { return frameAt(sc.shot, sc.off + local * sc.speed); }
+
+// ---------- 逐字動畫 ----------
+function spans(el, text, key) {
+  if (el.dataset.key === key) return [...el.children];
+  el.dataset.key = key;
+  el.innerHTML = '';
+  for (const ch of [...text]) {
+    const s = document.createElement('span');
+    s.textContent = ch === ' ' ? ' ' : ch;
+    if (/\p{Extended_Pictographic}/u.test(ch)) s.className = 'emo';
+    el.append(s);
+  }
+  return [...el.children];
+}
+function popChars(list, local, start, gap, dur = .34, dy = 70) {
+  list.forEach((s, i) => {
+    const k = seg(local, start + i * gap, start + i * gap + dur);
+    s.style.opacity = clamp(k * 3);
+    s.style.transform = `translateY(${(1 - outBack(k, 2.2)) * dy}px) rotate(${(1 - outCubic(k)) * 8}deg)`;
+  });
+}
+
+// ---------- 背景 ----------
+let bgCache = ['', ''];
+function bg(base, top, wipeK, cx = 540, cy = 1150) {
+  if (bgCache[0] !== base) { $('bgA').style.background = base; bgCache[0] = base; }
+  if (bgCache[1] !== top) { $('bgB').style.background = top || 'transparent'; bgCache[1] = top; }
+  const r = top ? outCubic(wipeK) * 2400 : 0;
+  $('bgB').style.clipPath = top ? `circle(${r}px at ${cx}px ${cy}px)` : 'none';
+}
+function deco(t, emoji, alpha) {
+  $('water').textContent = emoji || '';
+  $('water').style.transform = `rotate(${Math.sin(t * .8) * 8 - 10}deg) translateY(${Math.sin(t * 1.1) * 20}px)`;
+  $('water').style.opacity = alpha;
+  $('routePath').style.strokeDashoffset = -t * 60;
+  $('route').style.opacity = alpha ? 1 : 0;
+}
+
+// ---------- 各段 ----------
+function drawHook(t) {
+  const H = TL.hook;
+  const chat = $('chat');
+  if (!chat.children.length) {
+    for (const [who, text] of H.msgs) {
+      const me = who === '明';
+      const m = document.createElement('div');
+      m.className = 'msg' + (me ? ' me' : '');
+      m.innerHTML = `<div class="ava" style="background:${AVA[who]}">${who}</div><div>${me ? '' : `<div class="nm">小${who}</div>`}<div class="bub">${text.replace(/(\p{Extended_Pictographic})/gu, '<span class="emo">$1</span>')}</div></div>`;
+      chat.append(m);
+    }
+  }
+  let lastBottom = 0;
+  [...chat.children].forEach((m, i) => {
+    const t0 = H.msgs[i][2];
+    const k = seg(t, t0, t0 + .28);
+    m.style.visibility = t >= t0 ? 'visible' : 'hidden';
+    const shake = t > 1.9 ? Math.sin(t * 61 + i * 3) * seg(t, 1.9, 2.8) * 9 : 0;
+    m.style.transform = `translateX(${shake}px) scale(${t >= t0 ? .5 + .5 * outBack(k, 2.4) : .5})`;
+    if (t >= t0) lastBottom = m.offsetTop + m.offsetHeight;
+  });
+  const room = 1640;
+  const target = Math.max(0, lastBottom - room);
+  chat.style.top = (40 - target) + 'px';
+
+  const dimK = seg(t, H.slam1 - .1, H.slam1 + .1);
+  $('hookDim').style.opacity = dimK * .78;
+  const s1 = seg(t, H.slam1, H.slam1 + .16), s2 = seg(t, H.slam2, H.slam2 + .16);
+  $('slam1').style.opacity = s1 ? 1 : 0;
+  $('slam1').style.transform = `scale(${lerp(2.4, 1, outCubic(s1))}) rotate(${lerp(-6, -2, s1)}deg)`;
+  $('slam2').style.opacity = s2 ? 1 : 0;
+  $('slam2').style.transform = `scale(${lerp(2.4, 1, outCubic(s2))}) rotate(${lerp(6, 2, s2)}deg)`;
+  // 撞擊時畫面震一下
+  const hit = Math.max(seg(t, H.slam1 + .1, H.slam1 + .35) > 0 && t < H.slam1 + .35 ? 1 - seg(t, H.slam1 + .1, H.slam1 + .35) : 0,
+    t > H.slam2 + .1 && t < H.slam2 + .35 ? 1 - seg(t, H.slam2 + .1, H.slam2 + .35) : 0);
+  $('hook').style.transform = `translate(${Math.sin(t * 90) * hit * 18}px, ${Math.cos(t * 77) * hit * 14}px)`;
+  bg('#0f1b2d', '', 0);
+  deco(t, '', 0);
+}
+
+function drawReveal(t, local, dur) {
+  bg('#0f1b2d', SKY, seg(local, 0, .45), 540, 610);
+  deco(t, '', 0);
+  const R = $('reveal');
+  // 離場：整組放大淡出，交給下一段
+  const out = seg(local, dur - .3, dur);
+  R.style.opacity = 1 - out;
+  R.style.transform = `scale(${1 + inCubic(out) * .25})`;
+  const ik = seg(local, .05, .7);
+  $('revIcon').style.transform = `translateY(${Math.sin(t * 2.4) * 12}px) scale(${outBack(ik, 2.6) * (ik ? 1 : 0)}) rotate(${(1 - outCubic(ik)) * -25}deg)`;
+  const ch = spans($('title'), 'TripKit', 'title');
+  popChars(ch, local, .45, .06, .4, 160);
+  const tk = seg(local, .95, 1.3);
+  $('tag').style.opacity = tk;
+  $('tag').style.transform = `translateY(${(1 - outCubic(tk)) * 40}px)`;
+  [...$('chips').children].forEach((c, i) => {
+    const k = seg(local, 1.35 + i * .15, 1.65 + i * .15);
+    c.style.opacity = k ? 1 : 0;
+    c.style.transform = `scale(${outBack(k, 2.5)})`;
+  });
+  $('earth').style.transform = `translateY(${(1 - outCubic(seg(local, 0, .8))) * 500}px) rotate(${t * 4}deg)`;
+  // 飛機沿著弧線飛過去
+  const pk = seg(local, .1, 2.2);
+  const x = lerp(-160, 1200, inOut(pk)), y = 330 - Math.sin(pk * Math.PI) * 220 + pk * 60;
+  $('plane').style.transform = `translate(${x}px, ${y}px) rotate(${-15 + pk * 30}deg)`;
+}
+
+function drawPhone(t, local, dur, sc, prev, next) {
+  const prevPhone = prev && prev.kind === 'phone';
+  const nextPhone = next && next.kind === 'phone';
+  const base = prev ? (prev.kind === 'phone' ? prev.bg : prev.kind === 'reveal' ? SKY : prev.kind === 'themes' ? THEME_BG : '#22344a') : sc.bg;
+  bg(base, sc.bg, seg(local, 0, .42), 540, 1200);
+  deco(t, sc.emoji, .16);
+
+  // 手機：第一次出現從下面彈上來；最後一段往下掉出畫面
+  const enter = prevPhone ? 1 : outBack(seg(local, 0, .55), 1.4);
+  const exit = nextPhone ? 0 : inCubic(seg(local, dur - .32, dur));
+  const punch = prevPhone ? 1 - .04 * (1 - outCubic(seg(local, 0, .3))) : 1;
+  const push = 1 + seg(local, 0, dur) * .025;
+  const y = (1 - enter) * 1500 + exit * 1500 + Math.sin(t * 2.1) * 7;
+  const rot = Math.sin(t * 1.3) * .7 + exit * 8;
+  $('phone').style.transform = `translateY(${y}px) rotate(${rot}deg) scale(${punch * push})`;
+
+  // 畫面：換鏡頭時舊的往左滑走、新的從右邊滑進來
+  const zoom = sc.zoom ? lerp(1, sc.zoom, inOut(seg(local, .3, dur))) : 1;
+  setImg($('scrNew'), shotSrc(sc, local));
+  const sk = prevPhone ? outCubic(seg(local, 0, .3)) : 1;
+  $('scrNew').style.transform = `translateX(${(1 - sk) * 100}%) scale(${zoom})`;
+  $('scrNew').style.transformOrigin = '50% 45%';
+  if (prevPhone && sk < 1) {
+    $('scrOld').classList.remove('hide');
+    setImg($('scrOld'), shotSrc(prev, prev.end - prev.start));
+    $('scrOld').style.transform = `translateX(${-sk * 100}%) scale(${prev.zoom || 1})`;
+    $('scrOld').style.transformOrigin = '50% 45%';
+  } else $('scrOld').classList.add('hide');
+
+  // 標題
+  const hOut = seg(local, dur - .2, dur);
+  $('head').style.opacity = 1 - hOut;
+  $('head').style.transform = `translateY(${-hOut * 40}px)`;
+  const ek = seg(local, .04, .45);
+  $('hEmo').textContent = sc.emoji;
+  $('hEmo').style.transform = `scale(${outBack(ek, 3)}) rotate(${(1 - outCubic(ek)) * -40 + Math.sin(t * 5) * 6}deg)`;
+  popChars(spans($('h1'), sc.h1, sc.id), local, .08, .035);
+  // 太長就縮小到畫面寬度內
+  const w = $('h1').offsetWidth;
+  $('h1').style.transform = `scale(${w > 980 ? 980 / w : 1})`;
+  const k2 = seg(local, .4, .7);
+  $('h2').textContent = sc.h2;
+  $('h2').style.opacity = k2;
+  $('h2').style.transform = `translateY(${(1 - outBack(k2, 2)) * 50}px)`;
+}
+
+const THEME_BG = 'linear-gradient(180deg,#2b2360 0%,#22344a 100%)';
+function drawThemes(t, local, dur, sc, prev) {
+  bg(prev.bg, THEME_BG, seg(local, 0, .45), 540, 960);
+  deco(t, '🎨', .12);
+  const ch = spans($('thHead'), '三種風格，隨你換', 'themes');
+  popChars(ch, local, .05, .04, .34, 80);
+  const names = ['theme-classic', 'theme-ehon', 'theme-pixel'];
+  const xs = [30, 372, 714];
+  const out = seg(local, dur - .3, dur);
+  for (let i = 0; i < 3; i++) {
+    const k = seg(local, .3 + i * .25, .85 + i * .25);
+    // 輪到誰就往前浮起來（照節拍輪流）
+    const beat = Math.floor((local - 1.6) / .5);
+    const focus = local > 1.6 && beat % 3 === i ? Math.sin(seg((local - 1.6) % .5, 0, .5) * Math.PI) : 0;
+    const ry = (i - 1) * -14 * (1 - focus);
+    const tp = $('tp' + i);
+    tp.style.left = xs[i] + 'px';
+    tp.style.opacity = k ? 1 - out : 0;
+    tp.style.transform = `translateY(${(1 - outBack(k, 1.6)) * 1200 + Math.sin(t * 2 + i) * 8 - focus * 50 + out * 300}px) rotateY(${ry}deg) scale(${1 + focus * .1})`;
+    tp.style.zIndex = focus > 0 ? 5 : 1;
+    // 先停在頁首（三種外觀差最多的地方），最後一秒再往下捲
+    setImg($('ti' + i), frameAt(names[i], .3 + Math.max(0, local - 2.6) * .9));
+    const lk = seg(local, .7 + i * .25, 1.0 + i * .25);
+    const tl = $('tl' + i);
+    tl.style.left = xs[i] + 'px';
+    tl.style.opacity = lk * (1 - out);
+    tl.style.transform = `scale(${outBack(lk, 2.5) * (1 + focus * .12)})`;
+  }
+  $('thHead').style.opacity = 1 - out;
+}
+
+function drawStamps(t, local, dur, sc) {
+  const i = Math.min(sc.words.length - 1, Math.floor(local / .5));
+  const [word, col, ink] = sc.words[i];
+  bg(col, '', 0);
+  deco(t, '', 0);
+  const k = seg(local - i * .5, 0, .14);
+  const el = $('stamp');
+  el.textContent = word;
+  el.style.color = ink;
+  el.style.transform = `scale(${lerp(2.6, 1, outCubic(k))}) rotate(${(i % 2 ? 3 : -3)}deg)`;
+  $('stampSub').style.color = ink;
+  $('stampDots').style.color = ink;
+  [...$('stampDots').children].forEach((d, j) => { d.style.opacity = j <= i ? .9 : .25; });
+  const hit = 1 - seg(local - i * .5, .1, .3);
+  $('stamps').style.transform = `translate(${Math.sin(t * 95) * hit * 12}px, ${Math.cos(t * 80) * hit * 10}px)`;
+}
+
+function drawCta(t, local, dur, sc, prev) {
+  bg(prev.words.at(-1)[1], SKY, seg(local, 0, .4), 540, 420);
+  deco(t, '', 0);
+  const ik = seg(local, .05, .65);
+  $('ctaIcon').style.transform = `translateY(${Math.sin(t * 2.4) * 10}px) scale(${outBack(ik, 2.6)}) rotate(${(1 - outCubic(ik)) * 25}deg)`;
+  popChars(spans($('ctaTitle'), 'TripKit', 'cta'), local, .3, .05, .38, 140);
+  const a = seg(local, .75, 1.05), b = seg(local, 1.15, 1.5), c = seg(local, 1.6, 1.9), d = seg(local, 1.9, 2.2);
+  $('ctaTag').style.opacity = a; $('ctaTag').style.transform = `translateY(${(1 - outCubic(a)) * 40}px)`;
+  $('ctaCard').style.opacity = b; $('ctaCard').style.transform = `translateY(${(1 - outBack(b, 2)) * 120}px)`;
+  // 按鈕每拍輕輕跳一下
+  const bounce = local > 2.2 ? Math.abs(Math.sin(((local - 2.2) / .5) * Math.PI)) * 10 : 0;
+  $('ctaBtn').style.opacity = c; $('ctaBtn').style.transform = `scale(${outBack(c, 3)}) translateY(${-bounce}px)`;
+  $('ctaFoot').style.opacity = d;
+  $('earth2').style.transform = `translateY(${(1 - outCubic(seg(local, 0, .8))) * 400}px) rotate(${t * 4}deg)`;
+}
+
+// ---------- 主程式 ----------
+window.renderAt = async function (t) {
+  const S = TL.scenes;
+  let idx = S.findIndex((s) => t >= s.start && t < s.end);
+  if (idx < 0) idx = S.length - 1;
+  const sc = S[idx], prev = S[idx - 1], next = S[idx + 1];
+  const local = t - sc.start, dur = sc.end - sc.start;
+  const layer = { hook: 'hook', reveal: 'reveal', phone: 'phoneScene', themes: 'themes', stamps: 'stamps', cta: 'cta' }[sc.kind];
+  for (const l of LAYERS) $(l).classList.toggle('hide', l !== layer);
+  if (sc.kind === 'hook') drawHook(t);
+  else if (sc.kind === 'reveal') drawReveal(t, local, dur);
+  else if (sc.kind === 'phone') drawPhone(t, local, dur, sc, prev, next);
+  else if (sc.kind === 'themes') drawThemes(t, local, dur, sc, prev);
+  else if (sc.kind === 'stamps') drawStamps(t, local, dur, sc);
+  else if (sc.kind === 'cta') drawCta(t, local, dur, sc, prev);
+  // 閃白：開場轉品牌
+  const fl = t < 4 ? seg(t, 3.82, 4) : 1 - seg(t, 4, 4.22);
+  $('flash').style.opacity = fl;
+  await Promise.all(pending.splice(0));
+  await new Promise(requestAnimationFrame);
+};
+</script>
+</body>
+</html>
