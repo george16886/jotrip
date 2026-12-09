@@ -733,6 +733,7 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 
 /* 分享圖 */
 .share-row { display: flex; justify-content: flex-end; margin-top: 12px; }
+.overview > .share-row { justify-content: flex-start; margin: 0 0 14px; }
 .share-sheet { display: flex; flex-direction: column; gap: 10px; }
 .share-sheet .seg { align-self: center; }
 .share-box { position: relative; display: grid; place-items: center; background: var(--ice); border-radius: 12px; padding: 10px; min-height: 200px; }

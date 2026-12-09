@@ -1686,7 +1686,6 @@ function shareBtn(kind, d) {
 function renderOverview(P) {
   const { days, flights, stays } = P;
   const cards = [];
-  cards.push(sortCard('overview', 'map', overviewMapCard(P))); // 一個地點都沒有時是 null
   if (flights.length || state.edit) cards.push(sortCard('overview', 'flights', h('section', { class: 'card' },
     h('h2', null, ico('plane'), '航班'),
     flights.map((f) => flightCard(f, days)),
@@ -1714,8 +1713,10 @@ function renderOverview(P) {
             d.items.map((x) => stripDone(x.v)).join('・')) : null,
           d.stay ? h('div', { class: 'tl-stay' }, '🏠 ' + (d.stay.hotel?.v || d.stay.name.v)) : null),
         w ? h('div', { class: 'tl-weather' }, wIco(w.code), h('small', null, `${Math.round(w.min)}°/${Math.round(w.max)}°`)) : null);
-    })), shareBtn('trip'))));
-  return h('div', { class: 'overview' }, sortCards('overview', cards));
+    })))));
+  cards.push(sortCard('overview', 'map', overviewMapCard(P))); // 地圖排最後；一個地點都沒有時是 null
+  // 列印、整趟做成分享圖放最前面（不跟著卡片拖曳）
+  return h('div', { class: 'overview' }, shareBtn('trip'), sortCards('overview', cards));
 }
 
 function flightCard(f, days) {
@@ -1827,9 +1828,10 @@ function renderDay(d, idx, P) {
 
   // 中間的大卡片可以按住標題拖曳換順序（記在這支手機上）；手機排成一欄，電腦左右兩欄各自排
   const C = (key, el) => sortCard('day', key, el);
-  const left = [C('items', items), C('map', dayMapCard(d, P, placesByName))];
+  const map = C('map', dayMapCard(d, P, placesByName));
+  const left = [C('items', items), map];
   const right = [C('flights', flights), C('stay', stay), C('nearby', nearbyCard(d, P)), C('ground', ground)];
-  if (narrow.matches) return h('div', { class: 'day' }, h('div', { class: 'col' }, head, sortCards('day', [...left, ...right]), nav));
+  if (narrow.matches) return h('div', { class: 'day' }, h('div', { class: 'col' }, head, sortCards('day', [left[0], ...right, map]), nav));
   return h('div', { class: 'day' }, h('div', { class: 'col' }, head, sortCards('day', left), nav), h('div', { class: 'col' }, sortCards('day', right)));
 }
 
@@ -2000,7 +2002,6 @@ function renderPlaces() {
         ` 只看已排入 ${md(sel.date)} 行程的`) : null,
       h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
       regions.length > 1 ? h('div', { class: 'tags' }, chip('region', 'all', '所有地區'), regions.map((r) => chip('region', r, r))) : null),
-    placesMapCard(shown, P, sel),
     shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => placeSort(p, h('article', { class: 'card place' },
       h('div', { class: 'place-head' },
         h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.sheet === '吃' ? (p.cat || '美食') : (p.cat || '景點')),
@@ -2022,6 +2023,7 @@ function renderPlaces() {
           queueOps([{ op: 'deleteRow', sheet: p.sheet, row: p.r + 1, col: p.C.name + 1, old: p.name.v }], { now: true, reload: true });
         } }, '✕') : null))))) : emptyHint('找不到符合的美食或景點 😭'),
     state.edit ? addPlaceForm(groups) : null,
+    placesMapCard(shown, P, sel), // 地圖排最後
     state.addPlace ? addToPlanSheet(list.find((p) => placeKey(p) === state.addPlace), P, sel) : null,
   ];
 }
