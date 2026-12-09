@@ -589,6 +589,39 @@ function deleteItemUndo(it, label) {
   });
 }
 
+// 長按卡片跳出的編輯視窗：改文字和地點連結；文字清空就當成刪除（一樣可以復原）
+function editItemDialog(rf, it) {
+  if (!ensureToken(() => editItemDialog(rf, it))) return;
+  const ta = h('textarea', { class: 'in', rows: 3, placeholder: '行程內容' });
+  ta.value = rf.v;
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, window.innerHeight * 0.4) + 'px'; };
+  ta.addEventListener('input', grow);
+  const ln = h('input', { class: 'in', type: 'url', placeholder: 'https://…', autocomplete: 'off' });
+  ln.value = rf.l || '';
+  let wrap = null;
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', key); };
+  const save = () => {
+    const v = ta.value.trim(), l = ln.value.trim();
+    close();
+    if (!v) return deleteItemUndo(it, rf.v);
+    if (v === rf.v && l === (rf.l || '')) return;
+    saveCell(rf, v, l); render(); toast('已儲存');
+  };
+  wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'ui-dialog-box' },
+      h('h3', null, '編輯行程'),
+      ta,
+      h('label', { class: 'ui-field' }, h('span', null, '地點連結', h('small', null, '選填')), ln, linkTip()),
+      h('div', { class: 'ui-dialog-btns' },
+        h('button', { type: 'button', class: 'btn', onclick: close }, '取消'),
+        h('button', { type: 'button', class: 'btn primary-btn', onclick: save }, '儲存'))));
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  document.body.append(wrap);
+  document.addEventListener('keydown', key);
+  requestAnimationFrame(grow);
+}
+
 function undoToast(msg, onUndo, ms = 6000) {
   const t = document.getElementById('toast');
   t.textContent = '';
@@ -611,19 +644,35 @@ document.addEventListener('pointerdown', (e) => { if (openSwipe && !openSwipe.ro
 document.addEventListener('click', (e) => { if (Date.now() < eatTapUntil) { eatTapUntil = 0; e.preventDefault(); e.stopPropagation(); } }, true);
 window.addEventListener('scroll', closeSwipe, { passive: true });
 
-function swipeRow(row, fg, onDone) {
-  const DEL = 92, TRIG = 72, EDGE = 24;
-  let s = null;
+function swipeRow(row, fg, onDone, onLong) {
+  const DEL = 92, TRIG = 72, EDGE = 24, HOLD = 500;
+  let s = null, holdT = 0, pressT = 0;
+  const unpress = () => { clearTimeout(holdT); clearTimeout(pressT); row.classList.remove('pressing'); };
   const move = (x, anim) => { fg.style.transition = anim ? 'transform .2s ease' : 'none'; fg.style.transform = x ? `translateX(${x}px)` : ''; };
   const eat = () => { row._eat = true; clearTimeout(row._eatT); row._eatT = setTimeout(() => (row._eat = false), 450); };
   row.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || state.edit || e.target.closest('.swipe-del')) return;
     if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
-    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0 };
+    s = { x0: e.clientX, y0: e.clientY, id: e.pointerId, lock: false, base: openSwipe?.row === row ? -DEL : 0, x: 0, long: false };
+    // 長按：按住不動 0.5 秒就跳出編輯（卡片先微微縮一下當提示）
+    unpress();
+    if (onLong && !s.base) {
+      const mine = s;
+      pressT = setTimeout(() => { if (s === mine && !s.lock) row.classList.add('pressing'); }, 150);
+      holdT = setTimeout(() => {
+        if (s !== mine || s.lock) return;
+        s.long = true; row.classList.remove('pressing'); eat();
+        if (navigator.vibrate) navigator.vibrate(12);
+        onLong();
+      }, HOLD);
+    }
   });
+  row.addEventListener('contextmenu', (e) => { if (s || row._eat) e.preventDefault(); });
   row.addEventListener('pointermove', (e) => {
     if (!s || e.pointerId !== s.id) return;
+    if (s.long) return;
     const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) unpress();
     if (!s.lock) {
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
       if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
@@ -640,7 +689,8 @@ function swipeRow(row, fg, onDone) {
   });
   const end = (e) => {
     if (!s || e.pointerId !== s.id) return;
-    const st = s; s = null;
+    const st = s; s = null; unpress();
+    if (st.long) { eat(); return; }
     if (!st.lock) { if (st.base && e.type === 'pointerup') { eat(); closeSwipe(); } return; }
     eat(); row.classList.remove('swiping', 'armed');
     if (st.x > TRIG) { move(0, true); if (openSwipe?.row === row) openSwipe = null; onDone(); return; }
@@ -1420,7 +1470,7 @@ function renderDay(d, idx, P) {
           h('span', { class: 'swipe-done' }, done ? '↩ 未完成' : '✅ 完成'),
           h('button', { class: 'swipe-del', tabindex: '-1', onclick: () => deleteItemUndo(it, text.v) }, '🗑️ 刪除')),
         fg);
-      swipeRow(row, fg, () => toggleDone(it));
+      swipeRow(row, fg, () => toggleDone(it), () => editItemDialog(text, it));
       return row;
     })) : h('p', { class: 'muted' }, '還沒有安排，自由行動 🙌'),
     state.edit && P.rPlan >= 0 ? addItemForm((v, l) => {

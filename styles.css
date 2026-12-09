@@ -209,6 +209,11 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 .items .item-row.done { border-left-color: var(--good); background: #f1f8f4; }
 .items .item-row.done .item-main > .f { color: var(--muted); text-decoration: line-through; }
 .swipe-row.swiping { -webkit-user-select: none; user-select: none; }
+/* 長按：關掉手機的文字選取和連結預覽，按住時卡片微微縮一下 */
+.swipe-row { -webkit-touch-callout: none; }
+@media (pointer: coarse) { .swipe-row .item-row { -webkit-user-select: none; user-select: none; } }
+.swipe-row .item-row { transition: transform 0.25s ease; }
+.swipe-row.pressing .item-row { transform: scale(0.97); }
 .swipe-under { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: stretch; border-radius: 10px; overflow: hidden; visibility: hidden; }
 .swipe-row.swiping .swipe-under, .swipe-row.open .swipe-under { visibility: visible; }
 .swipe-done { display: flex; align-items: center; padding: 0 16px; font-weight: 700; color: #fff; background: #8fa3b5; flex: 1; transition: background 0.15s; }
@@ -681,6 +686,7 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .ui-dialog-box .in { width: 100%; font-size: 1rem; padding: 9px 10px; }
 .ui-field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: var(--navy); font-size: 0.9rem; }
 .ui-field small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.ui-field .in { font-weight: 400; }
 .ui-dialog-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .ui-dialog-btns .btn { padding: 8px 18px; font-size: 0.95rem; }
 .btn.primary-btn.danger { background: #c0392b; }
