@@ -1668,7 +1668,9 @@ function renderPlan() {
 /** 「做成分享圖」按鈕（share.js 畫圖）；編輯模式不顯示 */
 function shareBtn(kind, d) {
   if (state.edit || !window.openShare) return null;
-  return h('div', { class: 'share-row' }, h('button', { class: 'btn share-btn', onclick: () => window.openShare(kind, d) }, kind === 'day' ? '📤 這天做成分享圖' : '📤 整趟做成分享圖'));
+  return h('div', { class: 'share-row' },
+    kind === 'trip' && window.openPrint ? h('button', { class: 'btn print-btn', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
+    h('button', { class: 'btn share-btn', onclick: () => window.openShare(kind, d) }, kind === 'day' ? '📤 這天做成分享圖' : '📤 整趟做成分享圖'));
 }
 
 function renderOverview(P) {
@@ -2581,6 +2583,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
       h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行'),
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
+      window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
       CFG.BACKEND === 'cf' ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),
   ];

@@ -740,3 +740,49 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .share-btns { display: flex; gap: 10px; justify-content: center; }
 .share-btns .btn { padding: 9px 22px; font-size: 1rem; }
 .share-sheet > small { text-align: center; }
+
+/* 列印 / 存 PDF：按鈕、選項視窗，和列印時另外排的 A4 版面（print.js） */
+.share-row { gap: 8px; flex-wrap: wrap; }
+.print-opts { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 6px; }
+.print-opts .cf-check { font-size: 1rem; color: var(--text); }
+#printView { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm 12mm 14mm; }
+  body.printing { background: #fff !important; color: #111 !important; padding: 0 !important; }
+  body.printing > *:not(#printView) { display: none !important; }
+  body.printing #printView { display: block; }
+}
+.pv { font-family: -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; color: #111; font-size: 10.5pt; line-height: 1.45; }
+.pv h1 { font-size: 18pt; margin: 0 0 2pt; }
+.pv-head { border-bottom: 1.5pt solid #111; padding-bottom: 6pt; margin-bottom: 10pt; }
+.pv-head p { margin: 0; }
+.pv-muted, .pv small { color: #555; }
+.pv h2 { font-size: 13pt; margin: 14pt 0 6pt; padding-bottom: 2pt; border-bottom: 0.75pt solid #999; }
+.pv-part:first-of-type h2 { margin-top: 0; }
+.pv-day { break-inside: avoid; page-break-inside: avoid; padding: 6pt 0 8pt; border-bottom: 0.5pt dashed #bbb; }
+.pv-day h3 { font-size: 11.5pt; margin: 0 0 4pt; display: flex; flex-wrap: wrap; gap: 4pt 10pt; align-items: baseline; }
+.pv-dn { background: #111; color: #fff; padding: 0 5pt; border-radius: 3pt; font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pv-theme { font-weight: 700; }
+.pv-region { color: #333; font-weight: 400; }
+.pv-w { margin-left: auto; font-weight: 400; color: #333; }
+.pv-items { list-style: none; margin: 2pt 0 4pt; padding: 0; }
+.pv-items li { display: flex; gap: 6pt; align-items: baseline; padding: 1.5pt 0; }
+.pv-items small, .pv-stay small, .pv-table small { display: block; font-size: 8.5pt; }
+.pv-box { flex: 0 0 auto; width: 8pt; height: 8pt; border: 0.9pt solid #333; border-radius: 1.5pt; display: inline-block; position: relative; top: 0.5pt; }
+.pv-line { margin: 2pt 0; }
+.pv-table { width: 100%; border-collapse: collapse; margin: 0 0 8pt; font-size: 9.5pt; }
+.pv-table th, .pv-table td { border: 0.5pt solid #999; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+.pv-table th { background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pv-table tr { break-inside: avoid; }
+.pv-notes { display: grid; grid-template-columns: max-content 1fr; gap: 3pt 10pt; margin: 0 0 8pt; }
+.pv-notes dt { font-weight: 700; }
+.pv-notes dd { margin: 0; white-space: pre-line; }
+.pv-pack { columns: 3; column-gap: 14pt; }
+.pv-cat { break-inside: avoid; margin-bottom: 8pt; }
+.pv-cat h4 { margin: 0 0 3pt; font-size: 10.5pt; }
+.pv-cat ul { list-style: none; margin: 0; padding: 0; }
+.pv-cat li { display: flex; gap: 6pt; align-items: baseline; padding: 1pt 0; }
+.pv-notes .pv-wide { grid-column: 1 / -1; }
+.pv-notes dd, .pv-table td { overflow-wrap: anywhere; }
+.pv-table td:nth-child(-n+2), .pv-table th:nth-child(-n+2) { white-space: nowrap; }
+body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { font-weight: 700; } /* 像素風、繪本風把粗體關掉了，列印版要粗體 */
