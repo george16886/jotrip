@@ -1,4 +1,4 @@
-# 🧳 TripKit 旅遊規劃
+# 🧳 JoTrip 旅遊規劃
 
 [![開始使用](https://img.shields.io/badge/🌐_開始使用-e2574c?style=for-the-badge)](https://george16886.github.io/tripkit/?new)
 [![使用說明](https://img.shields.io/badge/📖_使用說明-2f80c9?style=for-the-badge)](https://george16886.github.io/tripkit/help.html)
@@ -39,7 +39,7 @@
 ## 運作方式
 
 ```
-朋友的手機 ──► TripKit 網站（GitHub Pages，大家共用一個，純靜態檔案）
+朋友的手機 ──► JoTrip 網站（GitHub Pages，大家共用一個，純靜態檔案）
                  │  ?trip=<旅行代號>
                  ├──► Cloudflare 版：Worker + D1（網站擁有者的帳號）
                  └──► Google 試算表版：每趟旅行自己的試算表 + Apps Script 網頁應用程式
@@ -60,7 +60,7 @@
 
 | 檔案 | 用途 |
 | --- | --- |
-| `index.html`、`app.js`、`styles.css` | 網站本體；沒有旅行代號時顯示 TripKit 首頁 |
+| `index.html`、`app.js`、`styles.css` | 網站本體；沒有旅行代號時顯示 JoTrip 首頁 |
 | `config.js` | 網站擁有者的設定（範本連結、Cloudflare API、Turnstile、範例旅行、贊助連結），以及解析 `?trip=` |
 | `demo.js` | 範例旅行（`?demo`）：在瀏覽器裡用 `worker/src` 的範本和修改邏輯，不需要後端 |
 | `share.js`、`print.js` | 分享圖、列印 / 存 PDF |
@@ -176,6 +176,6 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 
 ## 贊助
 
-TripKit 免費、沒有廣告、不用註冊。覺得好用的話，歡迎 [☕ 請作者喝杯咖啡](https://portaly.cc/george16886/support)，贊助會用在網站維護和開發新功能。
+JoTrip 免費、沒有廣告、不用註冊。覺得好用的話，歡迎 [☕ 請作者喝杯咖啡](https://portaly.cc/george16886/support)，贊助會用在網站維護和開發新功能。
 
 網站每一頁最下方也有贊助按鈕，網址設定在 `config.js` 的 `SPONSOR_URL`。

@@ -1,4 +1,4 @@
--- TripKit D1 資料表
+-- JoTrip D1 資料表
 CREATE TABLE IF NOT EXISTS trips (
   id TEXT PRIMARY KEY,          -- 12 碼旅行代號（網址 ?trip=）
   title TEXT NOT NULL,

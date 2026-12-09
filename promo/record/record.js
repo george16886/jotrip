@@ -57,7 +57,7 @@ const OVERLAY_CSS = `
   await p.goto(SITE + '?new', { waitUntil: 'networkidle' });
   await inject();
   await p.startRec();
-  await card(`<div style="font-size:64px">🧳</div><div class="big">TripKit</div><div class="mid">全團共用的旅行 App</div>
+  await card(`<div style="font-size:64px">🧳</div><div class="big">JoTrip</div><div class="mid">全團共用的旅行 App</div>
     <div class="sm">記帳分攤・每日行程・美食景點・行李清單</div><div class="pill">免費・免註冊・不用下載</div>`, 2800);
 
   // ---------- 1. 建立旅行（只填表，不送出） ----------
@@ -180,10 +180,10 @@ const OVERLAY_CSS = `
 
   // ---------- 10. 結尾 ----------
   await cap('');
-  await card(`<div style="font-size:56px">🧳</div><div class="big">TripKit</div>
+  await card(`<div style="font-size:56px">🧳</div><div class="big">JoTrip</div>
     <div class="mid">揪團出國，一個網址搞定</div>
     <div class="sm">免費・沒有廣告・不用註冊<br>手機加到主畫面就像 App</div>
-    <div class="pill">搜尋 TripKit 或看留言連結</div>`, 3200);
+    <div class="pill">搜尋 JoTrip 或看留言連結</div>`, 3200);
 
   await p.stopRec();
   await b.close();

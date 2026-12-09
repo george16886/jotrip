@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>TripKit 廣告片合成</title>
+<title>JoTrip 廣告片合成</title>
 <!-- 廣告片的每一幀：render.js 打開這頁，依序呼叫 renderAt(秒) 再截圖。
      所有動畫都是時間的函數（沒有 CSS transition），同一個時間點永遠畫出一樣的畫面。 -->
 <style>
@@ -135,7 +135,7 @@
   <!-- 免費、免註冊… -->
   <div id="stamps" class="layer">
     <div id="stamp"></div>
-    <div id="stampSub">TripKit</div>
+    <div id="stampSub">JoTrip</div>
     <div id="stampDots"><i></i><i></i><i></i><i></i></div>
   </div>
 
@@ -274,7 +274,7 @@ function drawReveal(t, local, dur) {
   R.style.transform = `scale(${1 + inCubic(out) * .25})`;
   const ik = seg(local, .05, .7);
   $('revIcon').style.transform = `translateY(${Math.sin(t * 2.4) * 12}px) scale(${outBack(ik, 2.6) * (ik ? 1 : 0)}) rotate(${(1 - outCubic(ik)) * -25}deg)`;
-  const ch = spans($('title'), 'TripKit', 'title');
+  const ch = spans($('title'), 'JoTrip', 'title');
   popChars(ch, local, .45, .06, .4, 160);
   const tk = seg(local, .95, 1.3);
   $('tag').style.opacity = tk;
@@ -390,7 +390,7 @@ function drawCta(t, local, dur, sc, prev) {
   deco(t, '', 0);
   const ik = seg(local, .05, .65);
   $('ctaIcon').style.transform = `translateY(${Math.sin(t * 2.4) * 10}px) scale(${outBack(ik, 2.6)}) rotate(${(1 - outCubic(ik)) * 25}deg)`;
-  popChars(spans($('ctaTitle'), 'TripKit', 'cta'), local, .3, .05, .38, 140);
+  popChars(spans($('ctaTitle'), 'JoTrip', 'cta'), local, .3, .05, .38, 140);
   const a = seg(local, .75, 1.05), b = seg(local, 1.15, 1.5), c = seg(local, 1.6, 1.9), d = seg(local, 1.9, 2.2);
   $('ctaTag').style.opacity = a; $('ctaTag').style.transform = `translateY(${(1 - outCubic(a)) * 40}px)`;
   $('ctaCard').style.opacity = b; $('ctaCard').style.transform = `translateY(${(1 - outBack(b, 2)) * 120}px)`;

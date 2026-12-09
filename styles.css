@@ -604,7 +604,7 @@ h2 > .ico { width: 1.5em; height: 1.5em; vertical-align: -0.38em; }
 .range-btn:hover { background: rgba(255, 255, 255, 0.28); }
 .range-btn:active { transform: scale(0.96); }
 
-/* ---------- TripKit 首頁、讀取失敗、換旅行 ---------- */
+/* ---------- JoTrip 首頁、讀取失敗、換旅行 ---------- */
 body.landing .tabs { display: none; }
 body.landing main { padding-bottom: 40px; }
 .landing-card p { margin: 0 0 10px; line-height: 1.6; }

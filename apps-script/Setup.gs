@@ -1,5 +1,5 @@
 /**
- * TripKit：試算表上方的「🧳 旅行網頁」選單。
+ * JoTrip：試算表上方的「🧳 旅行網頁」選單。
  *
  *  🚀 建立旅行網頁   填旅行名稱、日期、成員、城市、編輯密碼 → 建好分頁 → 同一個視窗帶著發布 → 給分享網址
  *  🔗 取得分享網址   之後要再拿網址用
@@ -10,7 +10,7 @@
  * 網站擁有者：做範本時在編輯器執行一次 tkMakeTemplate，會建好「👋 開始」說明頁。
  */
 
-// TripKit 網站的網址（大家共用的那個網站）
+// JoTrip 網站的網址（大家共用的那個網站）
 var TK_SITE = 'https://george16886.github.io/tripkit/';
 
 function onOpen() {
@@ -22,7 +22,7 @@ function onOpen() {
     .addItem('重新發布（網址失效時）', 'tkShowManual')
     .addToUi();
   var ss = SpreadsheetApp.getActive();
-  if (!ss.getSheetByName('行程表')) ss.toast('點上方選單「🧳 旅行網頁 → 🚀 建立旅行網頁」', '👋 歡迎使用 TripKit', 20);
+  if (!ss.getSheetByName('行程表')) ss.toast('點上方選單「🧳 旅行網頁 → 🚀 建立旅行網頁」', '👋 歡迎使用 JoTrip', 20);
 }
 
 /* ---------- 共用：對話框外觀 ---------- */
@@ -118,7 +118,7 @@ function tkClient_() {
     var a = new Date(f.start.value + 'T00:00'), b = new Date(f.end.value + 'T00:00');
     return isNaN(a) || isNaN(b) ? 0 : Math.round((b - a) / 864e5) + 1;
   }
-  // 日期：自己畫的日曆，先點出發日、再點回程日，點完自動收起來（跟 TripKit 網站的建立表單一樣）
+  // 日期：自己畫的日曆，先點出發日、再點回程日，點完自動收起來（跟 JoTrip 網站的建立表單一樣）
   var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
   var picking = null, month = null, lastDays = 5;
   function label(v) { var d = new Date(v + 'T00:00'); return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEK[d.getDay()] + '）'; }
@@ -222,7 +222,7 @@ function tkShowSetup() {
   var startIso = Utilities.formatDate(start, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var endIso = Utilities.formatDate(new Date(start.getTime() + 4 * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var name = ss.getName().replace(/^(的)?副本\s*[-–]?\s*|^Copy of\s*|\s*的副本$/gi, '');
-  if (/範本|TripKit/i.test(name)) name = '';
+  if (/範本|TripKit|JoTrip/i.test(name)) name = '';
   tkDialog_(
     '<div id="main"><form id="f">' +
     '<label>要去哪裡 <small>（城市名稱，查天氣、地圖、匯率用）</small></label><input name="region" required placeholder="例如：京都市、首爾、曼谷">' +
@@ -322,7 +322,7 @@ function tkMakeTemplate() {
   var sh = ss.getSheetByName('👋 開始') || ss.insertSheet('👋 開始', 0);
   sh.clear();
   var rows = [
-    ['🧳 TripKit 旅遊規劃'],
+    ['🧳 JoTrip 旅遊規劃'],
     [''],
     ['點上方選單「🧳 旅行網頁 → 🚀 建立旅行網頁」，填旅行名稱、日期、城市、成員、編輯密碼，就會拿到分享網址。'],
     ['    • 看不到選單：重新整理這一頁，等幾秒'],
@@ -338,5 +338,5 @@ function tkMakeTemplate() {
   sh.setColumnWidth(1, 860);
   sh.setHiddenGridlines(true);
   ss.getSheets().forEach(function (s) { if (s.getName() !== '👋 開始' && s.getLastRow() === 0) ss.deleteSheet(s); });
-  ss.rename('TripKit 旅行範本');
+  ss.rename('JoTrip 旅行範本');
 }

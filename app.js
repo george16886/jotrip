@@ -1,5 +1,5 @@
 'use strict';
-/* TripKit 旅遊行程網頁：資料來自每趟旅行自己的 Google 試算表（網址 ?trip= 指定的 Apps Script 即時讀寫）。
+/* JoTrip 旅遊行程網頁：資料來自每趟旅行自己的 Google 試算表（網址 ?trip= 指定的 Apps Script 即時讀寫）。
  * 所有欄位都記得它在試算表中的位置（分頁、列、欄），編輯時直接寫回那一格。 */
 
 const CFG = window.TRIP_CONFIG || {};
@@ -2835,7 +2835,7 @@ function render() {
 /* ---------- 沒有旅行代號：首頁介紹 / 讀取失敗 ---------- */
 
 async function switchTrip() {
-  if (!(await askOk('要離開這趟旅行，回到 TripKit 首頁嗎？', { text: '之後用朋友給的網址就能再打開', ok: '離開' }))) return;
+  if (!(await askOk('要離開這趟旅行，回到 JoTrip 首頁嗎？', { text: '之後用朋友給的網址就能再打開', ok: '離開' }))) return;
   CFG.forgetTrip?.();
   location.href = './';
 }
@@ -2862,7 +2862,7 @@ const openTrip = (t) => { location.href = './?trip=' + encodeURIComponent(t); };
 function sponsorFooter() {
   if (!/^https:\/\//.test(CFG.SPONSOR_URL || '')) return null;
   return h('footer', { class: 'sponsor' },
-    h('a', { href: CFG.SPONSOR_URL, target: '_blank', rel: 'noopener' }, CFG.SPONSOR_TEXT || '☕ 贊助 TripKit'));
+    h('a', { href: CFG.SPONSOR_URL, target: '_blank', rel: 'noopener' }, CFG.SPONSOR_TEXT || '☕ 贊助 JoTrip'));
 }
 
 /** 範例旅行（?demo）：每一頁最上面提醒改了不會存 */
@@ -3094,8 +3094,8 @@ function showLanding() {
   document.body.classList.add('landing');
   document.getElementById('tabs').hidden = true;
   document.querySelector('.hero-actions').hidden = true;
-  document.getElementById('title').replaceChildren('TripKit 旅遊規劃', ico('suitcase'));
-  document.title = 'TripKit 旅遊規劃';
+  document.getElementById('title').replaceChildren('JoTrip 旅遊規劃', ico('suitcase'));
+  document.title = 'JoTrip 旅遊規劃';
   document.getElementById('subtitle').replaceChildren(h('span', { class: 'sub-row' },
     h('span', { class: 'badge' }, '全團共用的旅行 App，30 秒建好')));
   const input = h('input', { class: 'in', placeholder: '貼上朋友給的旅行網址', 'aria-label': '旅行網址' });
@@ -3150,7 +3150,7 @@ function loadError(err) {
     h('p', null, msg[1]),
     h('div', { class: 'land-row' },
       h('button', { class: 'btn primary-btn', onclick: () => location.reload() }, '⟳ 再試一次'),
-      h('button', { class: 'btn', onclick: () => { CFG.forgetTrip?.(); location.href = './'; } }, '回 TripKit 首頁')));
+      h('button', { class: 'btn', onclick: () => { CFG.forgetTrip?.(); location.href = './'; } }, '回 JoTrip 首頁')));
 }
 
 /* ---------- 啟動 ---------- */

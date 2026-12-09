@@ -1,6 +1,6 @@
 /* 列印 / 存 PDF：另外排一份 A4 黑白版面（每日行程、航班住宿、備註日常用語、行李清單），跟外觀主題無關
  * 按「列印 / 存成 PDF」先選要印哪些；直接按 Ctrl+P 也會印這份（用上次選的）
- * 用 app.js 的 parsePlan、parsePlaces、sheet 這些函式（一般 script，共用全域）；TripKit 和北海道網站共用同一份檔案
+ * 用 app.js 的 parsePlan、parsePlaces、sheet 這些函式（一般 script，共用全域）；JoTrip 和北海道網站共用同一份檔案
  */
 (function () {
   const OPT_KEY = (typeof NS !== 'undefined' ? NS : 'trip-') + 'print-opts';

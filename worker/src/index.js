@@ -1,4 +1,4 @@
-// TripKit API（Cloudflare Worker + D1）：不用 Google 試算表的旅行。
+// JoTrip API（Cloudflare Worker + D1）：不用 Google 試算表的旅行。
 // 回應格式跟 Apps Script 版（apps-script/WebApi.gs）一樣，網頁兩種都能讀。
 //
 //  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, pack?, password, turnstile?} → {ok, id}
@@ -45,7 +45,7 @@ export default {
         return await readTrip(env, m[1], bm);
       }
       if (m && req.method === 'POST') return await editTrip(req, env, m[1]);
-      if (url.pathname === '/' || url.pathname === '/api') return json({ ok: true, name: 'TripKit API', kit: KIT_VERSION });
+      if (url.pathname === '/' || url.pathname === '/api') return json({ ok: true, name: 'JoTrip API', kit: KIT_VERSION });
       return fail('找不到', 404);
     } catch (e) {
       console.error(e);
@@ -312,7 +312,7 @@ async function geocode(env, queries, tripCc) {
 }
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
-const UA = { 'User-Agent': 'TripKit/1.0 (travel planner)' };
+const UA = { 'User-Agent': 'JoTrip/1.0 (travel planner)' };
 
 /** 地址有沒有到路名、門牌這一級（沒有的話大概只到城市、鄉鎮） */
 const precise = (g) => /[路街道號号巷弄段丁目番町通]|\d{2,}/.test(String(g?.addr || '').replace(/^\d{3,6}/, '').replace(/^〒?\d{3}-\d{4}/, ''));

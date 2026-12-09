@@ -1,4 +1,4 @@
-// 用 clasp 把 apps-script/ 的程式部署到 Google Apps Script 專案（做法參考 Telegram-Stock-Bot/tools/deploy.js；TripKit 和 Travel-Plan 用同一份）。
+// 用 clasp 把 apps-script/ 的程式部署到 Google Apps Script 專案（做法參考 Telegram-Stock-Bot/tools/deploy.js；JoTrip 和 Travel-Plan 用同一份）。
 //
 // 只要做一次：
 //   1. 到 https://script.google.com/home/usersettings 開啟「Google Apps Script API」
@@ -55,7 +55,7 @@ function deploy(name, target, force) {
 
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'appsscript.json'), 'utf8'));
   if (manifest.timeZone !== 'Asia/Taipei') console.warn(`注意：${name} 專案時區是 ${manifest.timeZone}（觸發條件照這個時區跑）`);
-  // repo 也有 appsscript.json 的話（TripKit 範本），跟線上的不一樣就提醒：部署保留線上的，要改請到 Apps Script 網頁上改
+  // repo 也有 appsscript.json 的話（JoTrip 範本），跟線上的不一樣就提醒：部署保留線上的，要改請到 Apps Script 網頁上改
   const repoManifest = path.join(ROOT, 'apps-script', 'appsscript.json');
   if (fs.existsSync(repoManifest)) {
     const norm = (o) => JSON.stringify(o, Object.keys(o).sort());

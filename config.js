@@ -1,4 +1,4 @@
-// TripKit 共用設定（網站擁有者才需要改；一般使用者完全不用動）
+// JoTrip 共用設定（網站擁有者才需要改；一般使用者完全不用動）
 window.TRIP_CONFIG = {
   // 範本試算表的「建立副本」連結：https://docs.google.com/spreadsheets/d/<範本 ID>/copy
   TEMPLATE_COPY_URL: 'https://docs.google.com/spreadsheets/d/10skWOV1EtpOV-quebhMIMwnrgTXvdBTGd9nTiXMSAdE/copy',
@@ -14,7 +14,7 @@ window.TRIP_CONFIG = {
 
   // 網頁最下方的贊助連結（Buy Me a Coffee、Ko-fi、Portaly…），留空就不顯示
   SPONSOR_URL: 'https://portaly.cc/george16886/support',
-  SPONSOR_TEXT: '☕ 喜歡 TripKit 嗎？請作者喝杯咖啡',
+  SPONSOR_TEXT: '☕ 喜歡 JoTrip 嗎？請作者喝杯咖啡',
 
   // 網頁開著時每隔幾分鐘自動抓一次試算表（編輯中不會抓）
   REFRESH_MINUTES: 3,

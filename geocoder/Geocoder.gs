@@ -1,15 +1,15 @@
 /**
- * TripKit 地點查詢服務（網站擁有者部署一次，給 Cloudflare 版用）
+ * JoTrip 地點查詢服務（網站擁有者部署一次，給 Cloudflare 版用）
  *
  * Cloudflare 版的旅行沒有自己的 Google 試算表，地點座標原本用 OpenStreetMap 查，台灣的中文地名常常查錯。
  * 這個 Apps Script 用 Google 地圖服務（免費）幫它查，Worker 先問這裡，查不到或額度用完才改用 OpenStreetMap。
  *
  * 部署方式：
- *  1. 到 https://script.google.com 新增專案，命名為「TripKit 地點查詢」，把這個檔案整份貼上、儲存
- *  2. 左邊「專案設定」→ 指令碼屬性 → 新增屬性 KEY，值填 TripKit 給你的密鑰
+ *  1. 到 https://script.google.com 新增專案，命名為「JoTrip 地點查詢」，把這個檔案整份貼上、儲存
+ *  2. 左邊「專案設定」→ 指令碼屬性 → 新增屬性 KEY，值填 JoTrip 給你的密鑰
  *  3. 上方函式選單選 testGeocoder → 執行，照畫面授權（要允許「連線到外部服務」，展開短網址用）
  *  4. 部署 → 新增部署作業 → 網頁應用程式：執行身分「我」、誰可以存取「所有人」→ 部署
- *  5. 把 /exec 網址交給 TripKit（存成 Worker 的 GOOGLE_GEO_URL）
+ *  5. 把 /exec 網址交給 JoTrip（存成 Worker 的 GOOGLE_GEO_URL）
  *
  * 請求：GET …/exec?key=密鑰&lang=ja&cc=JP&q=["地名或 Google 地圖連結", …]
  * 回應：{ ok: true, geo: { "查詢": { lat, lng, addr, cc } 或 null } }
