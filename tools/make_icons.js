@@ -52,8 +52,40 @@ const globe = `<clipPath id="earth"><circle cx="256" cy="712" r="320"/></clipPat
   </g>`;
 
 const petal = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M0-14c10 0 14 10 8 18c-3 4-6 6-8 6s-5-2-8-6c-6-8-2-18 8-18z" fill="#ffd0de" stroke="#ff9fbb" stroke-width="2"/><path d="M0-14v6" stroke="#ff9fbb" stroke-width="2"/></g>`;
-const leaf = (x, y, r, c = '#ff8a3d') => `<g transform="translate(${x} ${y}) rotate(${r}) scale(1.1)"><path d="M0-22l5 10 10-4-3 11 10 3-10 6 4 9-11-3-5 10-5-10-11 3 4-9-10-6 10-3-3-11 10 4z" fill="${c}"/><path d="M0 0v18" stroke="#a8471d" stroke-width="3" stroke-linecap="round"/></g>`;
-const flake = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".9"><path d="M0-14v28M-12-7l24 14M-12 7l24-14"/></g>`;
+// 楓葉：三片大裂片 + 兩片小裂片、鋸齒邊、葉脈、彎彎的葉柄
+// 輪廓用極座標算：五片裂片（角度、長度、寬度），底寬頭尖，邊緣加細鋸齒
+const LOBES = [[-90, 19, 44], [-36, 17, 40], [-144, 17, 40], [20, 10, 34], [-200, 10, 34]];
+const MAPLE = (() => {
+  const pts = [];
+  for (let i = 0; i < 240; i++) {
+    const a = (i / 240) * 360 - 270; // 從正下方（葉柄）開始繞一圈
+    let r = 5.5;
+    for (const [c, len, w] of LOBES) {
+      let d = Math.abs(((a - c + 540) % 360) - 180);
+      if (d < w) r = Math.max(r, 5.5 + len * Math.pow(1 - d / w, 0.55)); // 指數小於 1：頭尖、中段飽滿
+    }
+    if (r > 9) r *= 1 - 0.07 * ((i * 360 / 240 / 7.5) % 1); // 鋸齒
+    const rad = (a * Math.PI) / 180;
+    pts.push(`${(r * Math.cos(rad)).toFixed(1)} ${(r * Math.sin(rad) + 3).toFixed(1)}`);
+  }
+  return 'M' + pts.join('L') + 'z';
+})();
+const leaf = (x, y, r, c = '#ff8a3d', s = 1.5) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">
+    <path d="M0 7q1 9 5 15" fill="none" stroke="#9a3f16" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="${MAPLE}" fill="${c}" stroke="#000" stroke-opacity=".12" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M0 6V-20M0 5 16-10M0 5-16-10M0 6 13.5 2M0 6-13.5 2" fill="none" stroke="#9a3f16" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M-3-13q-1 6-3 10" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/></g>`;
+// 雪花冰晶：六支主幹各帶兩層 V 形分枝、尖端小菱形、中間六角形；淡藍描邊 + 白色內線
+const ARM = 'M0-4V-19M0-9l-6-5M0-9l6-5M0-14l-4-3.5M0-14l4-3.5';
+const flake = (x, y, s = 1) => {
+  const arms = (stroke, w) => `<g stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none">${[0, 60, 120, 180, 240, 300].map((a) => `<path d="${ARM}" transform="rotate(${a})"/>`).join('')}</g>`;
+  const tips = [0, 60, 120, 180, 240, 300].map((a) => `<path d="M0-23l1.8 2.6L0-18l-1.8-2.6z" transform="rotate(${a})"/>`).join('');
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    ${arms('#8fcdf2', 3.4)}<g fill="#8fcdf2" stroke="#8fcdf2" stroke-width="1.4" stroke-linejoin="round">${tips}</g>
+    ${arms('#fff', 1.4)}<g fill="#fff">${tips}</g>
+    <path d="M0-5.5 4.8-2.75v5.5L0 5.5-4.8 2.75v-5.5z" fill="#e8f6ff" stroke="#8fcdf2" stroke-width="1.3"/>
+    <circle cx="-1.4" cy="-1.6" r="1.3" fill="#fff"/></g>`;
+};
 
 const ICONS = {
   icon: `${bg('#2f6fb0', '#8cc6f0')}
@@ -65,15 +97,21 @@ const ICONS = {
   'icon-spring': `${bg('#c95584', '#f7b7cf')}
   ${petal(84, 96, -20)}${petal(428, 70, 30)}${petal(452, 250, 10)}${petal(62, 300, -40)}${petal(400, 470, 20)}
   ${suitcase({ color: '#ffd9e4', band: '#ff9fbb', place: 'translate(0 20)', extra: `<g transform="translate(300 128)"><circle r="26" fill="#fff0f5"/>${[0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-22" rx="14" ry="18" fill="#ffc2d4" transform="rotate(${a})"/>`).join('')}<circle r="9" fill="#ffd36e"/></g>` })}`,
-  'icon-summer': `${bg('#1683c4', '#7fd3f0')}
-  <circle cx="92" cy="92" r="46" fill="#ffd36e"/><g stroke="#ffd36e" stroke-width="10" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path d="M92 30v-16" transform="rotate(${a} 92 92)"/>`).join('')}</g>
-  <path d="M0 470q64-30 128 0t128 0 128 0 128 0V512H0z" fill="#5bc4e8"/><path d="M0 492q64-24 128 0t128 0 128 0 128 0V512H0z" fill="#fff" opacity=".6"/>
-  ${suitcase({ color: '#7fd6c8', band: '#4fb8a8', place: 'translate(0 6)', extra: `<rect x="196" y="270" width="52" height="40" rx="16" fill="${D}"/><rect x="264" y="270" width="52" height="40" rx="16" fill="${D}"/><path d="M248 284h16" stroke="${D}" stroke-width="7"/><path d="M206 280h12M274 280h12" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".7"/>` })}`,
+  // 夏：太陽、下面是海（行李箱大小、位置和其他季節一樣，輪子泡在水裡）
+  'icon-summer': `${bg('#0e86d4', '#8fe3ff')}
+  <g stroke="#ffcf3f" stroke-width="8" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path d="M84 40v-12" transform="rotate(${a} 84 84)"/>`).join('')}</g>
+  <circle cx="84" cy="84" r="32" fill="#ffd84a"/>
+  <defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22b5e6"/><stop offset="1" stop-color="#0a6fb5"/></linearGradient></defs>
+  <path d="M0 404q32-14 64 0t64 0 64 0 64 0 64 0 64 0 64 0 64 0V512H0z" fill="url(#sea)"/>
+  <path d="M0 404q32-14 64 0t64 0 64 0 64 0 64 0 64 0 64 0 64 0" fill="none" stroke="#fff" stroke-width="6" opacity=".8"/>
+  ${suitcase({ color: '#7fd6c8', band: '#4fb8a8', place: 'translate(0 6)', extra: `<rect x="196" y="270" width="52" height="40" rx="16" fill="${D}"/><rect x="264" y="270" width="52" height="40" rx="16" fill="${D}"/><path d="M248 284h16" stroke="${D}" stroke-width="7"/><path d="M206 280h12M274 280h12" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".7"/>` })}
+  <path d="M0 446q32-10 64 0t64 0 64 0 64 0 64 0 64 0 64 0 64 0V512H0z" fill="#0d7fc4" opacity=".9"/>
+  <g stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"><path d="M40 430h26M446 428h30M96 480h24M392 484h28"/></g>`,
   'icon-autumn': `${bg('#b4502a', '#f4ab62')}
   ${leaf(84, 96, -20)}${leaf(430, 80, 25, '#ffc23d')}${leaf(450, 260, -10)}${leaf(66, 300, 30, '#ffc23d')}${leaf(410, 450, 15, '#e8572a')}
   ${suitcase({ color: '#ffe0a8', band: '#e8a04a', place: 'translate(0 20)', extra: leaf(314, 150, 20, '#e8572a') })}`,
   'icon-winter': `${bg('#25507f', '#6fa8dc')}
-  ${flake(84, 92, 1.4)}${flake(430, 76)}${flake(452, 250, 1.2)}${flake(62, 300)}
+  ${flake(86, 94, 1.9)}${flake(428, 80, 1.35)}${flake(452, 252, 1.6)}${flake(62, 300, 1.25)}
   <ellipse cx="256" cy="540" rx="340" ry="110" fill="#eef6ff"/>
   ${suitcase({ place: 'translate(0 10)', extra: '<path d="M140 228v-4q0-54 54-54h124q54 0 54 54v4q-30 14-60 0t-56 8-56-8-60 0z" fill="#fff"/>' })}`,
 };
