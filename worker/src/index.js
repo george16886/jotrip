@@ -10,7 +10,7 @@
 //                              刪除整趟旅行 {token, action:'delete'}
 //  排程（每天）                 旅程最後一天過後 KEEP_DAYS 天自動刪除
 import { buildTrip, SHEETS } from './template.js';
-import { applyOp } from './ops.js';
+import { applyOp, SETTINGS } from './ops.js';
 
 const KIT_VERSION = 2; // 2：有「設定」分頁（整趟旅行的主題）
 const MAX_DATA = 900 * 1024;
@@ -182,7 +182,7 @@ async function createTrip(req, env) {
   let cc = '';
   try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
   const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc, pack: d.pack !== 'none' }); // 預設不放範例，讓使用者自己填
-  if (d.theme === '繪本風' || d.theme === '像素風') applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: d.theme });
+  if (d.theme && d.theme !== '經典' && SETTINGS.主題.includes(d.theme)) applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: d.theme });
   const id = newId();
   const salt = newId();
   const now = Date.now();

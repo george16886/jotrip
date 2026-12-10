@@ -61,8 +61,8 @@
     root.dataset.scene = s;
     root.dataset.sceneColor = SCENES[s].color;
     var meta = document.querySelector('meta[name="theme-color"]');
-    // 繪本風、像素風主題的網址列顏色交給 app.js 的 applyTheme
-    if (meta && !document.body.matches('.theme-ehon, .theme-pixel')) meta.setAttribute('content', SCENES[s].color);
+    // 經典以外的主題，網址列顏色交給 app.js 的 applyTheme
+    if (meta && !document.body.matches('.theme-ehon, .theme-pixel, .theme-hand, .theme-gogh')) meta.setAttribute('content', SCENES[s].color);
     var icon = (window.ICONS || {})[SCENES[s].mascot] || '';
     document.querySelectorAll('[data-scene-mascot]').forEach(function (el) { el.innerHTML = icon; });
     // 分頁小圖示也跟著季節換（icon-spring.svg…，tools/make_icons.js 產生）；主畫面圖示固定用 icon.svg

@@ -958,11 +958,13 @@ function sortCard(page, key, el) {
   });
   return el;
 }
-/* ---------- 主題：經典 / 繪本風 / 像素風 ---------- */
+/* ---------- 主題：經典 / 繪本風 / 像素風 / 手繪風 / 梵谷風 ---------- */
 // 整趟旅行的預設寫在「設定」分頁（揪團的人選）；每支手機也可以自己另外選（只記在這支手機）
-const THEMES = ['經典', '繪本風', '像素風'];
+const THEMES = ['經典', '繪本風', '像素風', '手繪風', '梵谷風'];
 // 各主題的 body class、網址列顏色（經典跟著頁首場景）
-const THEME_CLASS = { 繪本風: ['theme-ehon', '#FFFCF6'], 像素風: ['theme-pixel', '#000033'] };
+const THEME_CLASS = { 繪本風: ['theme-ehon', '#FFFCF6'], 像素風: ['theme-pixel', '#000033'], 手繪風: ['theme-hand', '#5fb0e0'], 梵谷風: ['theme-gogh', '#1b2f6b'] };
+// 各主題的字型（選到才下載）：繪本風 Huninn 圓體、手繪風霞鶩文楷、梵谷風標題用思源宋體；像素風的俐方體寫在 pixel.css 的 @font-face
+const THEME_FONT = { 繪本風: 'Huninn', 手繪風: 'LXGW+WenKai+TC:wght@400;700', 梵谷風: 'Noto+Serif+TC:wght@700;900' };
 const THEME_KEY = NS + 'theme';
 const tripTheme = () => {
   const r = sheet('設定').rows.find((x, i) => i > 0 && String(x?.[0]?.v || '').trim() === '主題');
@@ -976,20 +978,20 @@ function applyTheme() {
   let t = myTheme();
   if (!t) { if (state.data) t = tripTheme(); else try { t = localStorage.getItem(THEME_KEY + '-last') || '經典'; } catch { t = '經典'; } }
   for (const [k, [cls]] of Object.entries(THEME_CLASS)) document.body.classList.toggle(cls, k === t);
-  // Huninn 圓體：選了繪本風才下載（像素風的俐方體寫在 pixel.css 的 @font-face，用到才會下載）
-  if (t === '繪本風' && !document.getElementById('ehonFont')) document.head.append(h('link', { id: 'ehonFont', rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Huninn&display=swap' }));
+  const font = THEME_FONT[t], fid = 'font-' + THEME_CLASS[t]?.[0];
+  if (font && !document.getElementById(fid)) document.head.append(h('link', { id: fid, rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?family=${font}&display=swap` }));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', THEME_CLASS[t]?.[1] || document.documentElement.dataset.sceneColor || '#16324f');
   try { if (state.data) localStorage.setItem(THEME_KEY + '-last', t); } catch {}
 }
-/** 繪本風、像素風：換分頁、換日期時卡片彈一下（render 每次都會重畫，只有真的換頁才彈）；像素風的咪幾也開心一下 */
+/** 經典以外的主題：換分頁、換日期時卡片彈一下（render 每次都會重畫，只有真的換頁才彈）；像素風的咪幾也開心一下 */
 function themePop(app) {
   const page = state.view + '|' + state.day;
   if (page === lastPage) return;
   const first = !lastPage;
   lastPage = page;
   const b = document.body;
-  if (first || !(b.classList.contains('theme-ehon') || b.classList.contains('theme-pixel'))) return;
+  if (first || !Object.values(THEME_CLASS).some(([cls]) => b.classList.contains(cls))) return;
   app.classList.remove('pop'); void app.offsetWidth; app.classList.add('pop');
   clearTimeout(app._popT); app._popT = setTimeout(() => app.classList.remove('pop'), 900);
   b.classList.add('px-happy');
@@ -1232,15 +1234,25 @@ function airportQuery(text) {
 }
 
 /** 導航用的地點：查詢字串是 Google 地圖連結的話，換成查到的座標（連結不能放進導航網址） */
-function navPt(q) {
+// 導航用的地點：一般文字直接用；Google 地圖連結換成座標（查過的話），
+// 不然從連結裡拿出地名（search/?query=、/place/<名稱>）。整條路線的中途點不能放連結，Google 會說找不到
+function navPt(q, name) {
   if (!isMapLink(q)) return q;
   const g = geoCache[q];
-  return g ? `${g.lat},${g.lng}` : q;
+  if (g) return `${g.lat},${g.lng}`;
+  try {
+    const u = new URL(q);
+    const s = u.searchParams.get('query') || u.searchParams.get('q') || u.searchParams.get('destination');
+    if (s) return s;
+    const m = /\/maps\/(?:place|search)\/([^/@]+)/.exec(u.pathname);
+    if (m) return decodeURIComponent(m[1]).replace(/\+/g, ' ');
+  } catch {}
+  return name || q;
 }
 
 function directionsUrl(stops) {
   const todo = stops.items.filter((x) => !x.done);
-  const pts = [stops.start, ...todo, stops.end || stops.start].filter(Boolean).map((x) => navPt(x.q));
+  const pts = [stops.start, ...todo, stops.end || stops.start].filter(Boolean).map((x) => navPt(x.q, x.name));
   if (pts.length < 2) return pts.length ? mapUrl(pts[0]) : null;
   const u = new URL('https://www.google.com/maps/dir/');
   u.searchParams.set('api', '1');
@@ -2975,7 +2987,8 @@ function createTripForm() {
     f('people', '成員', { required: true, placeholder: '例如：小明, 小華, 小美' }, '記帳用，用逗號或空白隔開，最多 8 人'),
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
     h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「更多」頁可以改，每個人也能自己選')),
-      h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'), h('option', { value: '像素風' }, '像素風（深藍夜空、像素字）'))),
+      h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'), h('option', { value: '像素風' }, '像素風（深藍夜空、像素字）'),
+        h('option', { value: '手繪風' }, '手繪風（藍天白雲、水彩、手寫字）'), h('option', { value: '梵谷風' }, '梵谷風（星空漩渦、鈷藍和鉻黃）'))),
     h('label', { class: 'cf-field' }, h('span', null, '行李清單', h('small', null, '建議清單會依目的地和季節調整，之後可以自己增刪')),
       h('select', { class: 'in', name: 'pack' }, h('option', { value: 'suggest' }, '帶一份建議清單（證件、電器、衣服…）'), h('option', { value: 'none' }, '空白，自己填'))),
     h('p', { class: 'cf-note muted' }, '🗓️ 旅程結束 30 天後會自動刪除，之前可以隨時下載備份。'),

@@ -49,32 +49,39 @@ body.theme-pixel, .theme-pixel .today, .theme-pixel .new-trip, .theme-pixel .pre
 
 /* ---------- 頁首：一格一格的夜空、像素星星、棋盤格地面、咪幾和魚乾 ---------- */
 .theme-pixel .hero { color: #fff; padding-bottom: 34px; }
-.theme-pixel .scene-bg { background: linear-gradient(180deg, #000033 0 30%, #001144 30% 55%, #002266 55% 78%, #003388 78%); }
-html[data-scene="spring"] .theme-pixel .scene-bg { background: linear-gradient(180deg, #220033 0 30%, #441155 30% 55%, #662266 55% 78%, #994488 78%); }
-html[data-scene="summer"] .theme-pixel .scene-bg { background: linear-gradient(180deg, #002255 0 30%, #003388 30% 55%, #0055aa 55% 78%, #0077cc 78%); }
-html[data-scene="autumn"] .theme-pixel .scene-bg { background: linear-gradient(180deg, #220a00 0 30%, #441800 30% 55%, #662a08 55% 78%, #994411 78%); }
+/* 天空：一格一格的色帶，加上像素月亮和地面上的城市剪影（季節只換天空顏色） */
+body.theme-pixel .scene-bg {
+  --px-sky: linear-gradient(180deg, #000033 0 30%, #001144 30% 55%, #002266 55% 78%, #003388 78%);
+  background: var(--px-moon) no-repeat right max(130px, calc((100vw - 1100px) / 2 + 130px)) top 22px / 36px 36px,
+    var(--px-city) repeat-x left 0 bottom 14px / 180px 42px, var(--px-sky);
+  image-rendering: pixelated;
+}
+html[data-scene="spring"] body.theme-pixel .scene-bg { --px-sky: linear-gradient(180deg, #220033 0 30%, #441155 30% 55%, #662266 55% 78%, #994488 78%); }
+html[data-scene="summer"] body.theme-pixel .scene-bg { --px-sky: linear-gradient(180deg, #002255 0 30%, #003388 30% 55%, #0055aa 55% 78%, #0077cc 78%); }
+html[data-scene="autumn"] body.theme-pixel .scene-bg { --px-sky: linear-gradient(180deg, #220a00 0 30%, #441800 30% 55%, #662a08 55% 78%, #994411 78%); }
 .theme-pixel .hero h1 { text-shadow: 3px 3px 0 #000; letter-spacing: 0.06em; }
 .theme-pixel .status, .theme-pixel .status.live { color: var(--px-green); opacity: 1; }
 .theme-pixel .badge { background: var(--px-dark); border: 2px solid var(--px-cyan); border-radius: 0; color: var(--px-cyan); font-weight: 400; }
-.theme-pixel .scene-fx {
-  opacity: 0.9; background-size: 160px 120px;
+/* 星星慢慢往下飄（夏天往上）：用 transform 移動圖層，不重畫 */
+body.theme-pixel .scene-fx {
+  inset: -120px 0 0 0; opacity: 0.9; background-size: 160px 120px; image-rendering: pixelated;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120' shape-rendering='crispEdges'%3E%3Cg fill='%23fff'%3E%3Crect x='14' y='18' width='3' height='3'/%3E%3Crect x='70' y='64' width='2' height='2'/%3E%3Crect x='118' y='12' width='3' height='3'/%3E%3Crect x='42' y='96' width='2' height='2'/%3E%3Crect x='136' y='80' width='3' height='3'/%3E%3C/g%3E%3Cg fill='%23ffff55'%3E%3Crect x='96' y='40' width='2' height='2'/%3E%3Crect x='24' y='58' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E");
-  animation: px-fall 12s steps(60) infinite;
+  animation: px-fall 16s linear infinite;
 }
 html[data-scene="spring"] .theme-pixel .scene-fx { filter: sepia(1) saturate(4) hue-rotate(290deg) brightness(1.3); }
 html[data-scene="autumn"] .theme-pixel .scene-fx { filter: sepia(1) saturate(5) hue-rotate(-20deg); }
-html[data-scene="summer"] .theme-pixel .scene-fx { animation-name: px-rise; }
-@keyframes px-fall { to { background-position: 40px 120px; } }
-@keyframes px-rise { to { background-position: -40px -120px; } }
+html[data-scene="summer"] body.theme-pixel .scene-fx { animation-name: px-rise; inset: 0 0 -120px 0; }
+@keyframes px-fall { from { transform: translateY(0); } to { transform: translateY(120px); } }
+@keyframes px-rise { from { transform: translateY(0); } to { transform: translateY(-120px); } }
 /* 地面：主題色實線 + 灰色棋盤格（同錶面） */
-.theme-pixel .scene-hills {
+body.theme-pixel .scene-hills {
   left: 0; right: 0; bottom: 0; height: 14px;
   border-top: 3px solid var(--px-cyan);
   background: repeating-conic-gradient(#555 0 25%, #333 0 50%) 0 0 / 8px 8px;
 }
-html[data-scene="spring"] .theme-pixel .scene-hills { border-top-color: var(--px-pink); }
-html[data-scene="summer"] .theme-pixel .scene-hills { border-top-color: var(--px-yellow); }
-html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px-orange); }
+html[data-scene="spring"] body.theme-pixel .scene-hills { border-top-color: var(--px-pink); }
+html[data-scene="summer"] body.theme-pixel .scene-hills { border-top-color: var(--px-yellow); }
+html[data-scene="autumn"] body.theme-pixel .scene-hills { border-top-color: var(--px-orange); }
 /* 吉祥物換成咪幾（站在地面上，每兩秒跳一下），左邊一條魚乾 */
 .theme-pixel .hero-snowman {
   bottom: 14px; width: 44px; height: 44px; filter: none; transform-origin: 50% 100%;
@@ -112,8 +119,8 @@ html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px
 .theme-pixel .tabs button { color: var(--muted); }
 .theme-pixel .tabs button.active { color: var(--px-cyan); font-weight: 400; }
 .theme-pixel .tabs button span { border-radius: 0; filter: grayscale(0.5); }
-.theme-pixel .tabs button.active span { filter: none; background: var(--px-surface); box-shadow: inset 0 -3px 0 0 var(--px-cyan); animation: px-tab 0.3s steps(2); }
-@keyframes px-tab { 50% { transform: translateY(-4px); } }
+.theme-pixel .tabs button.active span { filter: none; background: var(--px-surface); box-shadow: inset 0 -3px 0 0 var(--px-cyan); animation: px-tab 0.28s ease-out; }
+@keyframes px-tab { 40% { transform: translateY(-4px); } }
 @media (min-width: 900px) {
   .theme-pixel .tabs { border-top: 0; border-bottom: 3px solid var(--px-line); }
   .theme-pixel .tabs button { border-radius: 0; }
@@ -125,7 +132,7 @@ html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px
 /* ---------- 卡片 ---------- */
 .theme-pixel main { padding-left: 17px; padding-right: 17px; }
 .theme-pixel .card, .theme-pixel .help-link { box-shadow: var(--px-frame); border-radius: 0; }
-.theme-pixel .card h2 { font-weight: 400; color: var(--px-cyan); }
+.theme-pixel .card h2 { font-weight: 400; color: var(--px-cyan); padding-bottom: 8px; background: repeating-linear-gradient(90deg, var(--px-line) 0 6px, transparent 6px 9px) left bottom / 100% 3px no-repeat; }
 .theme-pixel .today { background: var(--px-card); border: 0; --px-line: var(--px-yellow); }
 .theme-pixel .today-head b { color: var(--px-yellow); }
 .theme-pixel .today-next, .theme-pixel .flight, .theme-pixel .stat, .theme-pixel .checkout, .theme-pixel .settle {
@@ -194,7 +201,7 @@ html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px
 .theme-pixel .cal-day.sel-start, .theme-pixel .cal-day.sel-end, .theme-pixel .cal-step.on { background: var(--px-cyan); color: var(--px-bg); }
 .theme-pixel .cal-step.on i { background: var(--px-yellow); color: var(--px-bg); }
 .theme-pixel .progress { background: var(--px-dark); border: 2px solid var(--px-line); border-radius: 0; height: 14px; }
-.theme-pixel .progress div { background: repeating-linear-gradient(90deg, var(--px-green) 0 8px, transparent 8px 10px); transition: width 0.3s steps(6); }
+.theme-pixel .progress div { background: repeating-linear-gradient(90deg, var(--px-green) 0 8px, transparent 8px 10px); transition: width 0.3s ease-out; }
 .theme-pixel .toast { background: var(--px-dark); color: #fff; border: 3px solid var(--px-cyan); border-radius: 0; box-shadow: 4px 4px 0 0 #000; }
 .theme-pixel .toast-undo { border-radius: 0; background: var(--px-surface); color: var(--px-yellow); }
 .theme-pixel .sheet, .theme-pixel .ui-dialog-box { background: var(--px-card); border-radius: 0; box-shadow: var(--px-frame); }
@@ -222,13 +229,14 @@ html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px
 .theme-pixel .ico-w-snow { background-image: var(--px-wx-snow); }
 .theme-pixel .ico-w-fog { background-image: var(--px-wx-fog); }
 
-/* ---------- 動畫：換分頁、換日期時卡片一格一格滑上來，咪幾開心一下 ---------- */
-.theme-pixel #app.pop > * { animation: px-pop 0.32s steps(4) backwards; }
-.theme-pixel #app.pop > :nth-child(2) { animation-delay: 0.04s; }
-.theme-pixel #app.pop > :nth-child(3) { animation-delay: 0.08s; }
-.theme-pixel #app.pop > :nth-child(n+4) { animation-delay: 0.12s; }
-.theme-pixel #app.pop .chip.active { animation: px-tab 0.3s steps(2); }
-@keyframes px-pop { from { opacity: 0; transform: translateY(16px); } }
+/* ---------- 動畫：換分頁、換日期時卡片很快滑上來，咪幾開心一下 ----------
+ * 原本用 steps() 一格一格跳，看起來像卡住；改成平滑但很短 */
+.theme-pixel #app.pop > * { animation: px-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.theme-pixel #app.pop > :nth-child(2) { animation-delay: 0.03s; }
+.theme-pixel #app.pop > :nth-child(3) { animation-delay: 0.06s; }
+.theme-pixel #app.pop > :nth-child(n+4) { animation-delay: 0.09s; }
+.theme-pixel #app.pop .chip.active { animation: px-tab 0.28s ease-out; }
+@keyframes px-pop { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) {
   .theme-pixel .scene-fx, .theme-pixel .hero-snowman, .theme-pixel .tabs button.active span,
   .theme-pixel #app.pop > *, .theme-pixel #app.pop .chip.active { animation: none !important; }
@@ -237,6 +245,11 @@ html[data-scene="autumn"] .theme-pixel .scene-hills { border-top-color: var(--px
 /* 出發前檢查清單 */
 .theme-pixel .prep-card { --px-line: var(--px-yellow); border: 0; }
 .theme-pixel .pack-grid .prep-add { border-color: var(--px-yellow); color: var(--px-yellow); }
+
+body.theme-pixel {
+  --px-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Crect x='4' y='0' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='0' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='6' y='0' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='7' y='0' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='1' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='1' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='1' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='1' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='6' y='1' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='2' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='2' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='2' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='3' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='3' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='3' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='3' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='0' y='4' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='4' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='4' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='4' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='4' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='0' y='5' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='5' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='5' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='5' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='5' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='0' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='0' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='6' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='11' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='1' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='6' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='7' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='8' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='9' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='10' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='2' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='3' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='6' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='7' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='8' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='9' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='4' y='11' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='11' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='6' y='11' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='7' y='11' width='1' height='1' fill='%23ffff55'/%3E%3C/svg%3E");
+  --px-city: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 14' shape-rendering='crispEdges'%3E%3Crect x='0' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='1' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='2' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='3' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='4' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='5' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='6' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='7' y='10' width='1' height='4' fill='%23000a26'/%3E%3Crect x='8' y='10' width='1' height='4' fill='%23000a26'/%3E%3Crect x='9' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='10' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='11' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='12' y='2' width='1' height='12' fill='%23000a26'/%3E%3Crect x='13' y='2' width='1' height='12' fill='%23000a26'/%3E%3Crect x='14' y='2' width='1' height='12' fill='%23000a26'/%3E%3Crect x='15' y='2' width='1' height='12' fill='%23000a26'/%3E%3Crect x='16' y='2' width='1' height='12' fill='%23000a26'/%3E%3Crect x='17' y='9' width='1' height='5' fill='%23000a26'/%3E%3Crect x='18' y='9' width='1' height='5' fill='%23000a26'/%3E%3Crect x='19' y='9' width='1' height='5' fill='%23000a26'/%3E%3Crect x='20' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='21' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='22' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='23' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='24' y='11' width='1' height='3' fill='%23000a26'/%3E%3Crect x='25' y='11' width='1' height='3' fill='%23000a26'/%3E%3Crect x='26' y='7' width='1' height='7' fill='%23000a26'/%3E%3Crect x='27' y='7' width='1' height='7' fill='%23000a26'/%3E%3Crect x='28' y='7' width='1' height='7' fill='%23000a26'/%3E%3Crect x='29' y='7' width='1' height='7' fill='%23000a26'/%3E%3Crect x='30' y='3' width='1' height='11' fill='%23000a26'/%3E%3Crect x='31' y='3' width='1' height='11' fill='%23000a26'/%3E%3Crect x='32' y='3' width='1' height='11' fill='%23000a26'/%3E%3Crect x='33' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='34' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='35' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='36' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='37' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='38' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='39' y='4' width='1' height='10' fill='%23000a26'/%3E%3Crect x='40' y='10' width='1' height='4' fill='%23000a26'/%3E%3Crect x='41' y='10' width='1' height='4' fill='%23000a26'/%3E%3Crect x='42' y='10' width='1' height='4' fill='%23000a26'/%3E%3Crect x='43' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='44' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='45' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='46' y='6' width='1' height='8' fill='%23000a26'/%3E%3Crect x='47' y='1' width='1' height='13' fill='%23000a26'/%3E%3Crect x='48' y='1' width='1' height='13' fill='%23000a26'/%3E%3Crect x='49' y='1' width='1' height='13' fill='%23000a26'/%3E%3Crect x='50' y='1' width='1' height='13' fill='%23000a26'/%3E%3Crect x='51' y='9' width='1' height='5' fill='%23000a26'/%3E%3Crect x='52' y='9' width='1' height='5' fill='%23000a26'/%3E%3Crect x='53' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='54' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='55' y='5' width='1' height='9' fill='%23000a26'/%3E%3Crect x='56' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='57' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='58' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='59' y='8' width='1' height='6' fill='%23000a26'/%3E%3Crect x='4' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='5' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='8' y='11' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='13' y='4' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='15' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='14' y='10' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='21' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='22' y='11' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='27' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='31' y='5' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='32' y='8' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='38' y='7' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='44' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='45' y='11' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='48' y='3' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='50' y='6' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='49' y='9' width='1' height='1' fill='%23ffff55'/%3E%3Crect x='54' y='10' width='1' height='1' fill='%23ffff55'/%3E%3C/svg%3E");
+}
 
 /* sprites:start（tools/pixel_sprites.py 產生，不要手動修改） */
 body.theme-pixel {

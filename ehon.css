@@ -23,23 +23,30 @@ body.theme-ehon {
   --shadow: none;
   color-scheme: light;
   font-family: "Huninn", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
-  background: var(--paper);
+  /* 圖畫紙上的小圓點 */
+  background: radial-gradient(#efe3cd 1.3px, transparent 1.8px) 0 0 / 22px 22px, var(--paper);
+  --eh-cloud: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 50'%3E%3Cpath d='M14 44a12 12 0 0 1 2-23 16 16 0 0 1 28-10 18 18 0 0 1 32 4 13 13 0 0 1 14 18 10 10 0 0 1-6 11z' fill='%23fff' stroke='%233e3a39' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --eh-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Cg stroke='%233e3a39' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M30 3v8M30 49v8M3 30h8M49 30h8M11 11l6 6M43 43l6 6M11 49l6-6M43 17l6-6'/%3E%3Ccircle cx='30' cy='30' r='13' fill='%23f6d27a'/%3E%3C/g%3E%3C/svg%3E");
 }
 .theme-ehon a { color: var(--accent); }
 
-/* ---------- 頁首：平塗的天空 + 墨線山丘 ---------- */
-.theme-ehon .scene-bg { background: var(--mizu); }
-html[data-scene="spring"] .theme-ehon .scene-bg { background: #f7c9bf; }
-html[data-scene="summer"] .theme-ehon .scene-bg { background: #9fd3e3; }
-html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
+/* ---------- 頁首：平塗的天空、墨線白雲和太陽、兩層墨線山丘 ---------- */
+body.theme-ehon .scene-bg {
+  --eh-sky: var(--mizu);
+  background: var(--eh-cloud) no-repeat 52% 10% / 64px 32px, var(--eh-cloud) no-repeat 93% 50% / 54px 27px,
+    var(--eh-sun) no-repeat 74% 36% / 44px 44px, var(--eh-sky);
+}
+html[data-scene="spring"] body.theme-ehon .scene-bg { --eh-sky: #f7c9bf; }
+html[data-scene="summer"] body.theme-ehon .scene-bg { --eh-sky: #9fd3e3; }
+html[data-scene="autumn"] body.theme-ehon .scene-bg { --eh-sky: var(--yellow); }
 .theme-ehon .hero { color: var(--ink); border-bottom: 3px solid var(--ink); }
 .theme-ehon .hero h1 { font-weight: 400; letter-spacing: 0.04em; }
 .theme-ehon .status, .theme-ehon .status.live { color: var(--ink); opacity: 0.8; }
 .theme-ehon .badge { background: #fff; border: 2px solid var(--ink); font-weight: 400; }
 .theme-ehon .scene-fx { opacity: 0.7; }
-.theme-ehon .scene-hills {
-  height: 30px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 30' preserveAspectRatio='none'%3E%3Cpath d='M0 20C40 4 80 4 120 16S200 36 240 20V30H0Z' fill='%23b9daa5'/%3E%3Cpath d='M0 20C40 4 80 4 120 16S200 36 240 20' fill='none' stroke='%233e3a39' stroke-width='3'/%3E%3C/svg%3E") repeat-x bottom / 240px 30px;
+body.theme-ehon .scene-hills {
+  height: 40px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 40' preserveAspectRatio='none'%3E%3Cpath d='M0 22C30 8 70 8 100 18S170 26 240 14V40H0Z' fill='%23d9ecc9' stroke='%233e3a39' stroke-width='2.5'/%3E%3Cpath d='M0 30C40 14 80 14 120 26S200 46 240 30V40H0Z' fill='%23b9daa5'/%3E%3Cpath d='M0 30C40 14 80 14 120 26S200 46 240 30' fill='none' stroke='%233e3a39' stroke-width='3'/%3E%3C/svg%3E") repeat-x bottom / 300px 40px;
 }
 .theme-ehon .scene-mascot { filter: none; }
 .theme-ehon .help-btn, .theme-ehon .help-btn.install-btn, .theme-ehon .range-btn {
@@ -70,7 +77,10 @@ html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
 .theme-ehon .edit-bar button { background: var(--ink); color: var(--paper); box-shadow: none; }
 
 /* ---------- 卡片 ---------- */
-.theme-ehon .card { border: 3px solid var(--ink); box-shadow: none; }
+.theme-ehon .card { border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+.theme-ehon .card h2 > .ico { background: var(--yellow-l); border-radius: 50%; padding: 2px; box-shadow: 0 0 0 2px var(--ink); }
+.theme-ehon .card:nth-of-type(3n+2) h2 > .ico { background: var(--coral-l); }
+.theme-ehon .card:nth-of-type(3n) h2 > .ico { background: var(--mizu-l); }
 .theme-ehon .card h2 { font-weight: 400; font-size: 1.08rem; }
 .theme-ehon .today { background: var(--yellow-l); border: 3px solid var(--ink); }
 .theme-ehon .today-next, .theme-ehon .flight, .theme-ehon .stat, .theme-ehon .today-items li label {
@@ -80,7 +90,7 @@ html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
 .theme-ehon .stat b, .theme-ehon .big-date b { font-weight: 400; }
 .theme-ehon .my-balance { border: 2px solid var(--ink); }
 .theme-ehon .day-map, .theme-ehon .places-map, .theme-ehon .overview-map { border: 2.5px solid var(--ink); border-radius: 16px; }
-.theme-ehon .help-link { background: #fff; border: 2.5px solid var(--ink); box-shadow: none; color: var(--ink); }
+.theme-ehon .help-link { background: #fff; border: 2.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); color: var(--ink); }
 .theme-ehon .add-sec { border: 2.5px dashed var(--ink); color: var(--ink); border-radius: var(--radius); }
 .theme-ehon .loading, .theme-ehon .empty { color: var(--muted); }
 
@@ -96,15 +106,16 @@ html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
 .theme-ehon .pill.food { background: var(--coral-l); color: var(--ink); }
 .theme-ehon .pill.spot { background: var(--green-l); color: var(--ink); }
 .theme-ehon .pill.planned { background: var(--mizu-l); color: var(--ink); }
-.theme-ehon .btn, .theme-ehon button.btn { background: #fff; color: var(--ink); border: 2px solid var(--ink); box-shadow: none; }
+.theme-ehon .btn, .theme-ehon button.btn { background: #fff; color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); transition: transform 0.1s, box-shadow 0.1s; }
+.theme-ehon .btn:active, .theme-ehon .primary:active, .theme-ehon .day-nav button:active { transform: translate(2px, 2px); box-shadow: none; }
 .theme-ehon .btn.primary-btn { background: var(--mizu); color: var(--ink); }
 .theme-ehon .btn.add-day { background: var(--yellow-l); }
 .theme-ehon .btn.primary-btn.danger { background: var(--coral); }
-.theme-ehon .primary { background: var(--coral); color: var(--ink); border: 2px solid var(--ink); }
+.theme-ehon .primary { background: var(--coral); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
 .theme-ehon .seg { background: #fff; border: 2px solid var(--ink); box-shadow: none; }
 .theme-ehon .seg button { color: var(--ink); }
 .theme-ehon .seg button.active { background: var(--yellow); color: var(--ink); }
-.theme-ehon .fab { background: var(--coral); color: var(--ink); border: 3px solid var(--ink); box-shadow: none; }
+.theme-ehon .fab { background: var(--coral); color: var(--ink); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
 .theme-ehon .day-nav button { background: #fff; border: 2px solid var(--ink); box-shadow: none; color: var(--ink); }
 .theme-ehon .map-btn { background: #fff; border: 2px solid var(--ink); box-shadow: none; }
 .theme-ehon .sun-chip { border: 2px solid var(--ink); }
@@ -113,7 +124,7 @@ html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
 .theme-ehon .progress { background: #fff; border: 2px solid var(--ink); height: 12px; }
 .theme-ehon .progress div { background: var(--green); }
 .theme-ehon .toast { background: var(--ink); color: var(--paper); border-radius: 16px; }
-.theme-ehon .sheet, .theme-ehon .ui-dialog-box { border: 3px solid var(--ink); box-shadow: none; }
+.theme-ehon .sheet, .theme-ehon .ui-dialog-box { border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); }
 
 /* ---------- 行程卡片 ---------- */
 .theme-ehon .items li, .theme-ehon .items .item-row {
@@ -123,11 +134,6 @@ html[data-scene="autumn"] .theme-ehon .scene-bg { background: var(--yellow); }
 .theme-ehon .items .item-row.done, .theme-ehon .items li.done { background: var(--green-l); border-left-color: var(--green); }
 .theme-ehon .swipe-under { border-radius: 14px; }
 .theme-ehon .timeline li { border-bottom: 2px dashed var(--ice-2); }
-
-/* ---------- 外觀卡片 ---------- */
-.theme-card .theme-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
-.theme-card .theme-row > b { min-width: 7em; }
-.theme-card .theme-seg { flex-wrap: wrap; }
 
 /* ---------- 動畫：插圖輕輕晃、換頁換日期時卡片彈一下 ---------- */
 .theme-ehon h2 > .ico { animation: ehon-bob 3.2s ease-in-out infinite; display: inline-block; }

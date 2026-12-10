@@ -82,7 +82,7 @@ function expenseFirstRow(sh) {
 }
 
 /** 「設定」分頁能改的項目和可以填的值 */
-export const SETTINGS = { 主題: ['', '經典', '繪本風', '像素風'] };
+export const SETTINGS = { 主題: ['', '經典', '繪本風', '像素風', '手繪風', '梵谷風'] };
 
 export function applyOp(sheets, op) {
   if (op.op === 'setting') {

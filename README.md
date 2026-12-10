@@ -13,7 +13,7 @@
 - **給司機看**：用當地語言顯示「請載我到這個地址」。
 - **日常用語**：依目的地帶入 11 句常用語，日、韓、泰、廣東話附羅馬拼音。
 - **分享圖、列印**：把一天或整趟行程做成 IG 限時動態／貼文的圖，或排成 A4 黑白版面存 PDF。
-- **三種外觀**：經典、繪本風、像素風，可以設定整趟旅行的預設，每個人也能在自己手機另外選。
+- **五種外觀**：經典、繪本風、像素風、手繪風、梵谷風，可以設定整趟旅行的預設，每個人也能在自己手機另外選。
 - **手機手勢**：行程卡片右滑完成、左滑刪除（可以復原）、長按編輯、長按拖曳排序。
 - **加到主畫面**：像 App 一樣打開，沒網路時看上次的資料。
 
@@ -64,7 +64,7 @@
 | `config.js` | 網站擁有者的設定（範本連結、Cloudflare API、Turnstile、範例旅行、贊助連結），以及解析 `?trip=` |
 | `demo.js` | 範例旅行（`?demo`）：在瀏覽器裡用 `worker/src` 的範本和修改邏輯，不需要後端 |
 | `share.js`、`print.js` | 分享圖、列印 / 存 PDF |
-| `ehon.css`、`pixel.css` | 繪本風、像素風主題（經典是 `styles.css`） |
+| `ehon.css`、`pixel.css`、`hand.css`、`gogh.css` | 繪本風、像素風、手繪風、梵谷風主題（經典是 `styles.css`） |
 | `icons.js`、`scene.js`、`scene.css` | 插圖、依季節換的頁首場景 |
 | `help.html` | 使用說明，含「做自己的旅行網頁」步驟 |
 | `sw.js`、`manifest.webmanifest` | 加到主畫面、離線看上次的資料 |
@@ -164,6 +164,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
   - 不會動到觸發條件、指令碼屬性和試算表內容。`.deploy/` 是它的工作目錄（不進 git）。
 - `node tools/sync_phrases.js`、`node tools/sync_packlist.js`：把 `worker/src` 的資料寫進 `WebApi.gs` 標記起來的區塊，那段不要手改。
 - `node tools/make_icons.js`：產生主圖示、四季分頁圖示和 PNG（PNG 需要 playwright）。
+- `node tools/theme_art.js`：產生手繪風、梵谷風頁首的雲、山丘、漩渦星空這些圖，寫進 `hand.css`、`gogh.css`。
 - `python tools/pixel_sprites.py`：把像素風的咪幾、魚乾、天氣圖轉成 SVG 寫進 `pixel.css`。
 
 ## 安全與隱私

@@ -9,7 +9,8 @@
   const SANS = '-apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
   const SCENE_MASCOT = { winter: 'snowman', spring: 'sakura', summer: 'kakigori', autumn: 'momiji' };
 
-  /** 目前主題的配色（頁首依季節換色，同 scene.css / ehon.css / pixel.css） */
+  /** 目前主題的配色（頁首依季節換色，同 scene.css / ehon.css / pixel.css / hand.css / gogh.css）
+   *  手繪風、梵谷風用經典的畫法（漸層頁首、圓角卡片），換顏色、字型、卡片框線（stroke）和山丘顏色（hill） */
   function palette() {
     const scene = document.documentElement.dataset.scene || 'winter';
     const b = document.body.classList;
@@ -19,6 +20,20 @@
       const ground = { winter: '#55ffff', spring: '#ffaaaa', summer: '#ffff55', autumn: '#ffaa00' }[scene];
       return { kind: 'pixel', bg: '#000033', card: '#001a4d', text: '#e8f4ff', muted: '#8fb3d9', accent: '#55ffff', warm: '#ffff55',
         line: '#0055aa', headText: '#ffffff', bands, ground, font: `"Cubic 11", ${SANS}`, bold: '400', r: 0 };
+    }
+    if (b.contains('theme-hand')) {
+      const grad = { winter: ['#7fb0d6', '#b5d3e8', '#e9f1f7'], spring: ['#6db7e4', '#a8d6ef', '#f3dbe4'],
+        summer: ['#1f7fc8', '#4fa8e0', '#b5e0f5'], autumn: ['#5d9fcf', '#a9cde3', '#f6dcae'] }[scene];
+      const hill = { winter: '#f2f7fb', spring: '#9fd07f', summer: '#5aa64a', autumn: '#d99a4e' }[scene];
+      return { kind: 'classic', bg: '#fbf6ea', card: '#fffdf8', text: '#3f3a33', muted: '#8a7f70', accent: '#3d84b8', warm: '#d0583f',
+        line: '#e8dcc4', headText: '#ffffff', grad, hill, stroke: 'rgba(74,64,54,0.45)', strokeW: 3, font: `"LXGW WenKai TC", ${SANS}`, bold: '700', r: 44 };
+    }
+    if (b.contains('theme-gogh')) {
+      const grad = { winter: ['#0f2257', '#1b3a86', '#2b59c3'], spring: ['#3f9aa8', '#6fb7c4', '#a7d8dc'],
+        summer: ['#1f4fb8', '#2f63c9', '#6f9be6'], autumn: ['#b5541e', '#d9822b', '#f0b44c'] }[scene];
+      const hill = { winter: '#1d3550', spring: '#6f9f4a', summer: '#d9a22a', autumn: '#b8551f' }[scene];
+      return { kind: 'classic', bg: '#f4ead2', card: '#fffaf0', text: '#1d2340', muted: '#6b6a7a', accent: '#2b59c3', warm: '#c8553d',
+        line: '#e3d3ad', headText: '#ffffff', grad, hill, stroke: '#1f3c88', strokeW: 6, font: `"Noto Serif TC", ${SANS}`, bold: '900', r: 16 };
     }
     if (b.contains('theme-ehon')) {
       const sky = { winter: '#a8d3e6', spring: '#f7c9bf', summer: '#9fd3e3', autumn: '#f6d27a' }[scene];
@@ -79,6 +94,7 @@
     roundRect(ctx, x, y, w, h, P.r); ctx.fillStyle = P.card; ctx.fill();
     ctx.restore();
     if (P.kind === 'ehon') { roundRect(ctx, x, y, w, h, P.r); ctx.lineWidth = 6; ctx.strokeStyle = P.ink; ctx.stroke(); }
+    if (P.stroke) { roundRect(ctx, x, y, w, h, P.r); ctx.lineWidth = P.strokeW; ctx.strokeStyle = P.stroke; ctx.stroke(); }
   }
 
   /** 頁首：天空、地面、吉祥物；先排好文字，頁首高度跟著文字長短；回傳頁首高度 */
@@ -123,9 +139,11 @@
       const g = ctx.createLinearGradient(0, 0, W, hh);
       P.grad.forEach((c, i) => g.addColorStop(i / (P.grad.length - 1), c));
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, hh);
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hh); ctx.clip(); // 山丘只畫在頁首裡
+      ctx.fillStyle = P.hill || 'rgba(255,255,255,0.14)';
       ctx.beginPath(); ctx.ellipse(220, hh + 40, 420, 120, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(860, hh + 50, 380, 110, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
     if (P.kind !== 'pixel') {
       const img = await svgImg((window.ICONS || {})[SCENE_MASCOT[document.documentElement.dataset.scene] || 'snowman']);
