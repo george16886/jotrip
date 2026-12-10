@@ -7,6 +7,13 @@ binding = "DB"
 database_name = "tripkit"
 database_id = "3056081f-130a-4280-9d89-5c6071720cb5"
 
+# 防大量請求：同一個 IP 每 60 秒最多 300 個請求（每個 Cloudflare 機房分開算，粗略擋掉亂灌的）。
+# 設得比較寬：同一家飯店 Wi-Fi、同一家電信的很多人可能共用一個 IP
+[[ratelimits]]
+name = "RL"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }
+
 # 人機驗證（選用）：wrangler secret put TURNSTILE_SECRET
 
 # 每天台灣時間 03:00 清掉旅程結束超過 30 天的旅行

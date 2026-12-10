@@ -18,7 +18,11 @@ var SETTINGS = { '主題': ['', '經典', '繪本風', '像素風', '素描風',
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  if (p.geocode) return json_({ geo: geocode_(JSON.parse(p.geocode)) });
+  if (p.geocode) {
+    var qs;
+    try { qs = JSON.parse(p.geocode); } catch (err) { return json_({ geo: {} }); }
+    return json_({ geo: geocode_(Array.isArray(qs) ? qs : []) });
+  }
   var out = readAll_();
   out.kit = KIT_VERSION;
   return json_(out);
@@ -42,7 +46,7 @@ function geocode_(queries) {
     var cached = props.getProperty(key);
     if (cached) { out[q] = JSON.parse(cached); return; }
     var res = geocodeOne_(q);
-    if (res) props.setProperty(key, JSON.stringify(res));
+    if (res) try { props.setProperty(key, JSON.stringify(res)); } catch (err) {} // 指令碼屬性滿了就不存，照樣回傳
     out[q] = res;
   });
   return out;
@@ -78,15 +82,29 @@ function doPost(e) {
   }
   var token = PropertiesService.getScriptProperties().getProperty('EDIT_TOKEN');
   if (!token) return json_({ ok: false, error: '尚未在指令碼屬性設定 EDIT_TOKEN' });
-  if (body.token !== token) return json_({ ok: false, error: '編輯密碼錯誤', auth: false });
+  // 密碼錯太多次：10 分鐘內最多 20 次（不然短密碼可以一直猜）
+  var cache = CacheService.getScriptCache();
+  var fails = Number(cache.get('pw-fails') || 0);
+  if (fails >= 20) return json_({ ok: false, error: '密碼錯太多次，請 10 分鐘後再試', auth: false });
+  if (body.token !== token) {
+    cache.put('pw-fails', String(fails + 1), 600);
+    return json_({ ok: false, error: '編輯密碼錯誤', auth: false });
+  }
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var ss = SpreadsheetApp.getActive();
+    // 同一批修改重送（上次網路斷掉、其實已經存到）：不再寫一次
+    var batchKey = typeof body.batch === 'string' && body.batch.length <= 40 ? 'batch:' + body.batch : '';
+    if (batchKey && cache.get(batchKey)) {
+      var same = readAll_();
+      same.ok = true; same.results = []; same.conflicts = []; same.dup = true;
+      return json_(same);
+    }
     var results = [];
     var conflicts = [];
-    (body.ops || []).forEach(function (op, i) {
+    (Array.isArray(body.ops) ? body.ops.slice(0, 200) : []).forEach(function (op, i) {
       if (op.op === 'setting') { results.push(Object.assign({ i: i }, setting_(ss, op))); return; }
       var sh = ss.getSheetByName(op.sheet);
       if (!sh) { results.push({ i: i, ok: false, error: '找不到分頁 ' + op.sheet }); return; }
@@ -96,6 +114,7 @@ function doPost(e) {
       results.push(Object.assign({ i: i }, r));
     });
     SpreadsheetApp.flush();
+    if (batchKey) cache.put(batchKey, '1', 21600);
     var data = readAll_();
     data.ok = true;
     data.results = results;
@@ -206,6 +225,7 @@ function findTargetRow_(sh, startRow, endRow, checkCols) {
 
 function write_(range, v, l, clearLink) {
   v = v === undefined || v === null ? '' : String(v);
+  if (l && !/^https?:\/\//i.test(String(l))) l = ''; // 連結只收 http(s)
   if (l && v !== '') {
     range.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(v).setLinkUrl(l).build());
   } else if (clearLink && v !== '') {
@@ -214,7 +234,8 @@ function write_(range, v, l, clearLink) {
   } else if (v === '') {
     range.clearContent();
   } else {
-    range.setValue(v);
+    // 網頁送來的字一律當文字：= 開頭不變成公式；0 開頭（電話）、超過 15 位數（訂位代號）不被試算表轉成數字
+    range.setValue(v.charAt(0) === '=' || /^-?0\d+$/.test(v) || /^\d{16,}$/.test(v) ? "'" + v : v);
   }
 }
 
@@ -304,7 +325,7 @@ function toCell_(value, display, formula, rich, tz) {
     var m = formula.match(/^=HYPERLINK\(\s*"([^"]+)"/i);
     if (m) link = m[1];
   }
-  if (link) cell.l = link;
+  if (link && /^https?:\/\//i.test(link)) cell.l = link; // 只回傳 http(s) 連結
   if (formula) cell.f = 1;
   return cell;
 }

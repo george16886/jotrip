@@ -19,6 +19,8 @@ const link = (href) => (CFG.withTrip ? CFG.withTrip(href) : href);
 /** 依後端換說法：Google 版講「試算表」，Cloudflare 版沒有試算表 */
 const say = (gas, cf) => (CFG.BACKEND === 'cf' ? cf : gas);
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+/** 往後 n 天（用年月日算，不加毫秒：有日光節約時間的地方加 24 小時會差一天） */
+const addDay = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 const state = {
   data: null,
@@ -38,6 +40,8 @@ const state = {
 /** 可愛插圖圖示（icons.js） */
 const ico = (n) => h('span', { class: 'ico ico-' + n, html: (window.ICONS || {})[n] || '' });
 
+/** 可以放進 href / src 的網址：http(s)、站內相對路徑、#、mailto:、tel:、blob:（分享圖） */
+const safeUrl = (u) => !/^\s*[a-z][\w+.-]*:/i.test(String(u)) || /^\s*(https?|mailto|tel|blob):/i.test(String(u));
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   if (attrs) {
@@ -46,6 +50,7 @@ function h(tag, attrs, ...children) {
       if (k === 'class') el.className = v;
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else if (k === 'html') el.innerHTML = v; // 只用在固定字串
+      else if ((k === 'href' || k === 'src') && !safeUrl(v)) continue; // 資料裡的連結只放 http(s)：擋掉 javascript: 這類
       else el.setAttribute(k, v === true ? '' : v);
     }
   }
@@ -57,7 +62,7 @@ function h(tag, attrs, ...children) {
 }
 
 const mapUrl = (q) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
-const isMapLink = (l) => /maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps/.test(l || '');
+const isMapLink = (l) => /^https?:\/\/[^/?#]*(maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps)/i.test(l || '') || /^https?:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(l || '');
 /** 查座標時優先用 Google 地圖連結（後端看得懂連結才用：Cloudflare 版，或更新過 WebApi.gs 的 Google 版） */
 const linkGeo = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 2;
 const mapQ = (...links) => (linkGeo() && links.find(isMapLink)) || null;
@@ -302,8 +307,11 @@ function parseMoney() {
 
 /** 「Yong,Sophia」→ 成員的索引；空白或對不到人 = 所有人平分 */
 function parseSplit(v, names) {
-  const toks = String(v || '').split(/[,，、/\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-  const idx = [...new Set(toks.map((t) => names.findIndex((n) => n.toLowerCase() === t)).filter((i) => i >= 0))];
+  // 先用逗號、頓號、斜線分；整段對不到名字才再用空白分（名字本身有空白，像「Mary Ann」，也認得出來）
+  const low = names.map((n) => n.toLowerCase());
+  const toks = String(v || '').split(/[,，、/]+/).map((s) => s.trim().toLowerCase()).filter(Boolean)
+    .flatMap((t) => (low.includes(t) ? [t] : t.split(/\s+/)));
+  const idx = [...new Set(toks.map((t) => low.indexOf(t)).filter((i) => i >= 0))];
   return idx.length ? idx.sort((a, b) => a - b) : names.map((_, i) => i);
 }
 const splitText = (parts, names) => (parts.length === names.length ? '' : parts.map((i) => names[i]).join(','));
@@ -333,13 +341,17 @@ async function load(force, quiet, auto) {
     } catch {}
   }
   let data = null, err = '';
+  const gen = queue.gen;
   try {
     const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL), { cache: 'no-store' });
     const text = await res.text();
     try { data = JSON.parse(text); } catch { err = /<html/i.test(text) ? 'notpublic' : 'bad'; }
     if (data && !data.sheets) { err = data.error || 'bad'; data = null; }
   } catch (e) { console.warn('Apps Script 讀取失敗', e); err = 'net'; }
-  if (data) {
+  if (data && (queue.gen !== gen || queue.busy || queuePending())) {
+    // 讀取期間又改了東西：這份資料比畫面舊，不用它（存檔完成後會拿到最新的）
+    saveBookmark(data);
+  } else if (data) {
     saveBookmark(data);
     state.syncedAt = Date.now(); // 這支手機最後一次成功跟伺服器同步的時間（左上角顯示）
     setData(data, { auto });
@@ -437,12 +449,39 @@ function weatherFor(d) {
 
 /* ---------- 編輯：寫回 Google 試算表 ---------- */
 
-const queue = { ops: [], timer: null, busy: false };
+/* 存檔佇列：ops 是還沒送的；retry 是上次網路斷掉、不確定有沒有存到的那一批（帶同一個 batch 代號重送，
+ * 伺服器看到同一個代號就知道已經存過，不會重複新增）。還沒存到的都記在手機裡，關掉 App 再打開會補送。 */
+const queue = { ops: [], timer: null, busy: false, retry: null, inflight: null, gen: 0 };
+const PENDING_KEY = NS + 'pending';
+const queuePending = () => queue.ops.length > 0 || !!queue.retry;
+const newBatchId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+function persistQueue() {
+  try {
+    const p = { retry: queue.inflight || queue.retry, ops: queue.ops };
+    if (p.retry || p.ops.length) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch {}
+}
+/** 上次關掉 App 時還沒存到的修改：載入後補送 */
+function restoreQueue() {
+  if (CFG.IS_DEMO) return;
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch {}
+  if (!p || !(p.retry?.ops?.length || p.ops?.length)) return;
+  queue.retry = p.retry?.ops?.length ? p.retry : null;
+  queue.ops.push(...(p.ops || []));
+  queue.reload = true;
+  toast('補存上次沒存到的修改…');
+  clearTimeout(queue.timer);
+  queue.timer = setTimeout(flush, 0);
+}
 
 function canEdit() { return !!CFG.APPS_SCRIPT_URL; }
 
 function queueOps(ops, { now = false, reload = false } = {}) {
   queue.ops.push(...ops);
+  queue.gen++;
+  persistQueue();
   queue.reload = queue.reload || reload;
   setSaveState('待儲存…');
   clearTimeout(queue.timer);
@@ -450,16 +489,21 @@ function queueOps(ops, { now = false, reload = false } = {}) {
 }
 
 async function flush() {
-  if (queue.busy || !queue.ops.length) return;
+  if (queue.busy || !queuePending()) return;
   queue.busy = true;
-  const ops = queue.ops.splice(0);
+  // 上次沒確定存到的那批先單獨重送（同一個代號），新的修改下一次再送
+  const batch = queue.retry || { id: newBatchId(), ops: queue.ops.splice(0) };
+  const ops = batch.ops;
+  queue.retry = null;
+  queue.inflight = batch;
+  persistQueue();
   const reload = queue.reload; queue.reload = false;
   setSaveState('儲存中…');
   try {
     const res = await fetch(CFG.APPS_SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 避免 CORS preflight
-      body: JSON.stringify({ token: localStorage.getItem(TOKEN_KEY) || '', ops }),
+      body: JSON.stringify({ token: localStorage.getItem(TOKEN_KEY) || '', ops, batch: batch.id }),
     });
     const j = await res.json();
     if (!j.ok) {
@@ -477,12 +521,19 @@ async function flush() {
     else if (errs.length) toast(errs[0].error, 4000);
     setSaveState('✓ 已儲存');
     saveBookmark(j);
-    delete j.ok; delete j.results; delete j.conflicts;
-    state.data = j;
+    delete j.ok; delete j.results; delete j.conflicts; delete j.dup;
     state.syncedAt = Date.now();
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(j)); } catch {}
-    renderHeader();
-    if (reload || conflicts.length || errs.length) safeRender();
+    if (queuePending()) {
+      // 送出後又改了東西（畫面上已經有）：先留著畫面上的版本，下一次存檔會拿到全部
+      queue.reload = queue.reload || reload || conflicts.length > 0 || errs.length > 0;
+      renderHeader();
+    } else {
+      const changed = !state.data || JSON.stringify(state.data.sheets) !== JSON.stringify(j.sheets);
+      state.data = j;
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(j)); } catch {}
+      renderHeader();
+      if (reload || conflicts.length || errs.length || changed) safeRender();
+    }
   } catch (e) {
     setSaveState('⚠ 儲存失敗');
     toast('儲存失敗：' + e.message, 5000);
@@ -490,12 +541,15 @@ async function flush() {
       // 被拒絕的修改不重送，重新載入試算表，把畫面改回真正的內容
       load(true, true).catch(() => {});
     } else {
-      // 網路問題：放回佇列，稍後再送
-      queue.ops.unshift(...ops);
+      // 網路問題：不確定有沒有存到，同一批（同一個代號）稍後重送
+      queue.retry = batch;
+      queue.reload = queue.reload || reload;
     }
   } finally {
     queue.busy = false;
-    if (queue.ops.length) queue.timer = setTimeout(flush, 3000);
+    queue.inflight = null;
+    persistQueue();
+    if (queuePending()) queue.timer = setTimeout(flush, 3000);
   }
 }
 
@@ -1186,11 +1240,20 @@ async function geocodeFetch(queries, tries = 0) {
   // 沒查過的要查；查不到的隔一天再試
   const need = [...new Set(queries)].filter((q) => q && (geoCache[q] === undefined || (geoCache[q] === null && Date.now() - (geoCache['miss:' + q] || 0) > 864e5)));
   if (!need.length || !CFG.APPS_SCRIPT_URL) return;
-  const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(need))));
+  // 一次最多 25 個、網址不要太長（地點一多，整串放進網址會超過伺服器的上限）
+  const batch = [];
+  for (let i = 0, len = 0; i < need.length && batch.length < 25; i++) {
+    const l = encodeURIComponent(JSON.stringify(need[i])).length + 3;
+    if (batch.length && len + l > 6000) break;
+    batch.push(need[i]); len += l;
+  }
+  const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(batch))));
+  if (!res.ok) return; // 查太多次、伺服器忙：這次先不查
   const j = await res.json();
   if (!j.geo) { state.geoOutdated = true; return; }
+  if (batch.length < need.length) j.more = true;
   let got = 0;
-  for (const q of need) {
+  for (const q of batch) {
     if (!(q in j.geo)) continue; // 這次沒查（後端每次有上限），下面再問
     got++;
     geoCache[q] = j.geo[q] || null;
@@ -1200,7 +1263,7 @@ async function geocodeFetch(queries, tries = 0) {
   if (j.more) {
     // 後端在排隊（大家共用 OpenStreetMap 每秒 1 次）而且這次一個都沒查到：等一下再問，越等越久，最多再問 5 次
     if (j.busy && !got) { if (tries >= 5) return; await new Promise((ok) => setTimeout(ok, 4000 * (tries + 1))); }
-    await geocodeFetch(need.filter((q) => geoCache[q] === undefined), got ? 0 : tries + 1);
+    await geocodeFetch(need.filter((q) => !batch.includes(q) || geoCache[q] === undefined), got ? 0 : tries + 1);
     safeRender();
   }
 }
@@ -1715,7 +1778,7 @@ function renderOverview(P) {
       const from = days.find((d) => d.c === s.s), to = days.find((d) => d.c === s.e);
       const nights = s.e - s.s + 1;
       return h('div', { class: 'stay-row' },
-        h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(new Date(+to.date + 864e5))) : '', h('small', null, `${nights} 晚`)),
+        h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(addDay(to.date, 1))) : '', h('small', null, `${nights} 晚`)),
         h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, `NT$ ${fmtMoney(num(s.price.v))}`) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
     }))));
@@ -2983,7 +3046,7 @@ function createTripForm() {
     h('span', { class: 'cf-label' }, '旅行日期'),
     // 日期：自己畫的日曆，先點出發日、再點回程日，點完自動收起來（不用按系統日曆的「完成」）
     h('input', { type: 'hidden', name: 'start', value: todayIso(start) }),
-    h('input', { type: 'hidden', name: 'end', value: todayIso(new Date(start.getTime() + 4 * 864e5)) }),
+    h('input', { type: 'hidden', name: 'end', value: todayIso(addDay(start, 4)) }),
     h('div', { class: 'cf-dates' },
       h('button', { type: 'button', class: 'cf-date', 'data-pick': 'start' }, h('small', null, '出發日'), h('b')),
       h('span', { class: 'cf-arrow' }, '→'),
@@ -3056,12 +3119,12 @@ function createTripForm() {
     if (picking === 'start') {
       // 選好出發日：回程日先照原本的天數往後排，接著選回程日
       form.elements.start.value = iso;
-      form.elements.end.value = todayIso(new Date(new Date(iso + 'T00:00').getTime() + (lastDays - 1) * 864e5));
+      form.elements.end.value = todayIso(addDay(new Date(iso + 'T00:00'), lastDays - 1));
       picking = 'end';
     } else if (iso < form.elements.start.value) {
       // 回程日點到出發日之前：當成重新選出發日
       form.elements.start.value = iso;
-      form.elements.end.value = todayIso(new Date(new Date(iso + 'T00:00').getTime() + (lastDays - 1) * 864e5));
+      form.elements.end.value = todayIso(addDay(new Date(iso + 'T00:00'), lastDays - 1));
     } else {
       form.elements.end.value = iso;
       lastDays = daysOf();
@@ -3190,7 +3253,7 @@ document.getElementById('tabs').addEventListener('click', (e) => {
 document.getElementById('editBtn').addEventListener('click', () => setEdit(!state.edit));
 document.getElementById('editDone').addEventListener('click', () => setEdit(false));
 document.getElementById('refreshBtn').addEventListener('click', () => {
-  if (queue.ops.length) return toast('還有修改在儲存中，請稍候');
+  if (queuePending() || queue.busy) return toast('還有修改在儲存中，請稍候');
   load._last = Date.now();
   const btn = document.getElementById('refreshBtn');
   btn.classList.add('spinning');
@@ -3212,11 +3275,13 @@ document.getElementById('refreshBtn').addEventListener('click', () => {
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 })();
-window.addEventListener('beforeunload', (e) => { if (queue.ops.length || queue.busy) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (queuePending() || queue.busy) { e.preventDefault(); e.returnValue = ''; } });
+// iPhone 關掉 App 不會觸發 beforeunload：切到背景時先把還沒存的記在手機裡（下次打開補送），也試著馬上送
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && queuePending()) { persistQueue(); clearTimeout(queue.timer); flush(); } });
 // 自動更新：畫面開著時每隔 REFRESH_MINUTES 分鐘抓一次；切回這個分頁時超過 1 分鐘也會抓。
 // 編輯中、還有修改沒存完、或網頁在背景時都不抓。
 function autoRefresh(minMs) {
-  if (document.visibilityState !== 'visible' || state.edit || state.expenseOpen || state.addPlace || state.addOpen || state.driver || queue.ops.length || queue.busy || !state.data) return;
+  if (document.visibilityState !== 'visible' || state.edit || state.expenseOpen || state.addPlace || state.addOpen || state.driver || queuePending() || queue.busy || !state.data) return;
   if (Date.now() - (load._last || 0) < minMs) return;
   load._last = Date.now();
   load(true, true, true).catch(() => {});
@@ -3243,6 +3308,6 @@ if (CFG.BACKEND === 'cf') {
 }
 if (CFG.APPS_SCRIPT_URL) {
   load._last = Date.now();
-  load(false);
+  Promise.resolve(load(false)).finally(restoreQueue);
   loadFx();
 } else showLanding();

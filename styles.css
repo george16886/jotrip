@@ -346,6 +346,8 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .notes li > :first-child { font-weight: 700; }
 .phrases { width: 100%; border-collapse: collapse; }
 .phrases td { padding: 6px; border-bottom: 1px solid var(--ice); }
+/* 中文意思那欄至少放得下 4 個字（窄手機上不會一字一行） */
+.phrases td:last-child { min-width: 4.5em; }
 .phrase-roman { display: block; margin-top: 2px; font-size: 0.8em; color: var(--muted); }
 .phrase-roman-edit { margin-top: 4px; }
 
@@ -422,6 +424,11 @@ body.editing .fl-time .in { font-size: 1rem; font-weight: 400; }
 body.bar-hide .fab { transform: translateY(160%); opacity: 0; pointer-events: none; }
 body:has(.fab) { padding-bottom: calc(146px + var(--safe-b)); }
 @media (min-width: 900px) { body:has(.fab) { padding-bottom: 96px; } }
+/* 不支援 :has() 的瀏覽器（iOS 15.3 以前）：一律留出浮動按鈕的空間 */
+@supports not selector(:has(a)) {
+  body { padding-bottom: calc(146px + var(--safe-b)); }
+  @media (min-width: 900px) { body { padding-bottom: 96px; } }
+}
 .sheet-backdrop {
   position: fixed; inset: 0; z-index: 40; background: rgba(15, 39, 64, 0.45);
   display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s ease-out;

@@ -13,7 +13,11 @@ import { buildTrip, SHEETS } from './template.js';
 import { applyOp, SETTINGS } from './ops.js';
 
 const KIT_VERSION = 2; // 2：有「設定」分頁（整趟旅行的主題）
-const MAX_DATA = 900 * 1024;
+const MAX_DATA = 1800 * 1000; // 位元組（UTF-8）：D1 一格最多 2 MB
+const MAX_BODY = 200 * 1024;
+const PW_FAILS_PER_IP = 20;    // 同一個 IP 10 分鐘內最多錯幾次密碼（所有旅行加起來）
+const PW_FAILS_PER_TRIP = 100; // 同一趟旅行 10 分鐘內最多錯幾次（擋分散的猜測；比較高，免得被人故意鎖住）
+const GEOCODE_PER_IP_PER_DAY = 600;
 const CREATE_PER_IP_PER_DAY = 20;
 const CREATE_PER_DAY = 1000;
 const KEEP_DAYS = 30; // 旅程結束後保留幾天
@@ -39,11 +43,18 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
     try {
+      // 防大量請求（wrangler.toml 的 RL）：IPv6 用前 64 位元算同一個來源
+      if (env.RL) {
+        let ip = req.headers.get('CF-Connecting-IP') || 'local';
+        if (ip.includes(':')) ip = ip.split(':').slice(0, 4).join(':');
+        const { success } = await env.RL.limit({ key: ip });
+        if (!success) return fail('請求太頻繁，請稍後再試', 429);
+      }
       if (url.pathname === '/api/trips' && req.method === 'POST') return await createTrip(req, env);
       const m = /^\/api\/t\/([A-Za-z0-9]{12})$/.exec(url.pathname);
       if (m && req.method === 'GET') {
         const bm = url.searchParams.get('b') || '';
-        if (url.searchParams.has('geocode')) return await geocodeRoute(env, m[1], url.searchParams.get('geocode'), bm);
+        if (url.searchParams.has('geocode')) return await geocodeRoute(req, env, m[1], url.searchParams.get('geocode'), bm);
         const res = await readTrip(env, m[1], bm);
         if (res.ok) ctx?.waitUntil(markSeen(env, m[1])); // 統計不拖慢回應
         return res;
@@ -52,8 +63,9 @@ export default {
       if (url.pathname === '/' || url.pathname === '/api') return json({ ok: true, name: 'JoTrip API', kit: KIT_VERSION });
       return fail('找不到', 404);
     } catch (e) {
+      if (e instanceof ClientError) return fail(e.message, e.status);
       console.error(e);
-      return fail('伺服器錯誤：' + (e.message || e), 500);
+      return fail('伺服器暫時有問題，請稍後再試', 500); // 不把內部錯誤訊息給外面看
     }
   },
 };
@@ -96,10 +108,24 @@ function sameString(a, b) {
   return x === 0;
 }
 
+/** 給使用者看的錯誤（格式不對、太大…），其他錯誤一律只回「伺服器暫時有問題」 */
+class ClientError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
+
 async function readBody(req) {
+  if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) throw new ClientError('請求太大', 413);
   const text = await req.text();
-  if (text.length > 200 * 1024) throw new Error('請求太大');
-  try { return JSON.parse(text); } catch { throw new Error('無法解析請求內容'); }
+  if (text.length > MAX_BODY) throw new ClientError('請求太大', 413);
+  let body;
+  try { body = JSON.parse(text); } catch { throw new ClientError('無法解析請求內容'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ClientError('無法解析請求內容');
+  return body;
+}
+
+/** 限制次數用的 IP 代號：不存原本的 IP（雜湊過）；IPv6 用前 64 位元（同一台機器很容易換後半段） */
+async function ipKey(req) {
+  let ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (ip.includes(':')) ip = ip.split(':').slice(0, 4).join(':');
+  return (await sha256('jotrip-ip|' + ip)).slice(0, 16);
 }
 
 function payload(row, sheets) {
@@ -133,6 +159,8 @@ async function cleanup(env) {
   }
   const cutoff = addDays(isoDay(Date.now()), -KEEP_DAYS); // end_date 早於這天 → 已經過了保留期
   const del = await env.DB.prepare("DELETE FROM trips WHERE end_date != '' AND end_date < ?").bind(cutoff).run();
+  // 次數限制的紀錄只留當天的（裡面是雜湊過的 IP 代號）
+  await env.DB.prepare("DELETE FROM limits WHERE k LIKE 'pw:%' OR (k != 'all' AND k != 'osm' AND day < ?)").bind(isoDay(Date.now())).run();
   // 順便清掉半年沒用到的地點快取
   await env.DB.prepare('DELETE FROM geo WHERE ts < ?').bind(Date.now() - 180 * 864e5).run();
   return { backfilled: missing.length, deleted: del.meta.changes, cutoff };
@@ -197,7 +225,7 @@ async function verifyTurnstile(env, token, ip) {
 
 async function createTrip(req, env) {
   const d = await readBody(req);
-  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const ip = req.headers.get('CF-Connecting-IP') || '';
   const title = String(d.title || '').trim().slice(0, 60);
   const start = String(d.start || '').trim();
   const days = parseInt(d.days, 10);
@@ -213,7 +241,7 @@ async function createTrip(req, env) {
   if (new Set(people).size !== people.length) return fail('成員名字不能重複');
   if (password.length < 4 || password.length > 40) return fail('編輯密碼要 4～40 個字');
   if (!(await verifyTurnstile(env, d.turnstile, ip))) return fail('人機驗證沒有通過，請重新整理再試一次', 403);
-  if (!(await bump(env, 'ip:' + ip, CREATE_PER_IP_PER_DAY)) || !(await bump(env, 'all', CREATE_PER_DAY))) {
+  if (!(await bump(env, 'ip:' + (await ipKey(req)), CREATE_PER_IP_PER_DAY)) || !(await bump(env, 'all', CREATE_PER_DAY))) {
     return fail('今天建立的旅行太多了，請明天再試', 429);
   }
 
@@ -243,28 +271,53 @@ async function readTrip(env, id, bm) {
 
 /* ---------- 修改 ---------- */
 
+/** 密碼檢查：先把這次算進「嘗試次數」（原子操作，同時送一堆請求也不會超過上限），對了再退回去。
+ * 同一個 IP 10 分鐘最多錯 PW_FAILS_PER_IP 次；同一趟旅行最多 PW_FAILS_PER_TRIP 次。 */
+async function checkPassword(req, env, id, token) {
+  const db = env.DB.withSession('first-primary');
+  const now = Date.now(), win = 10 * 60e3;
+  const ipK = 'pw:' + (await ipKey(req)), bucket = 'pw' + Math.floor(now / win);
+  const ipN = (await env.DB.prepare(
+    `INSERT INTO limits (k, day, n) VALUES (?1, ?2, 1)
+     ON CONFLICT(k) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
+     RETURNING n`).bind(ipK, bucket).first()).n;
+  const row = await db.prepare(
+    `UPDATE trips SET fails = CASE WHEN fail_ts > ?1 THEN fails + 1 ELSE 1 END, fail_ts = CASE WHEN fail_ts > ?1 THEN fail_ts ELSE ?2 END
+     WHERE id = ?3 RETURNING salt, pw, fails`).bind(now - win, now, id).first();
+  const refund = () => env.DB.batch([
+    env.DB.prepare('UPDATE limits SET n = MAX(n - 1, 0) WHERE k = ? AND day = ?').bind(ipK, bucket),
+    env.DB.prepare('UPDATE trips SET fails = MAX(fails - 1, 0) WHERE id = ?').bind(id),
+  ]);
+  if (!row) { await refund(); return fail('找不到這趟旅行', 404); }
+  if (ipN > PW_FAILS_PER_IP || row.fails > PW_FAILS_PER_TRIP) { await refund(); return fail('密碼錯太多次，請 10 分鐘後再試', 429, { auth: false }); }
+  if (!sameString(await hashPassword(row.salt, String(token || '')), row.pw)) return fail('編輯密碼錯誤', 403, { auth: false });
+  await refund();
+  return null;
+}
+
 async function editTrip(req, env, id) {
   const body = await readBody(req);
+  const denied = await checkPassword(req, env, id, body.token);
+  if (denied) return denied;
+  const ops = Array.isArray(body.ops) ? body.ops.slice(0, 200) : [];
+  const batch = typeof body.batch === 'string' && /^[\w-]{1,40}$/.test(body.batch) ? body.batch : '';
   for (let attempt = 0; attempt < 4; attempt++) {
     // 修改一律在主資料庫讀、寫；重試時開新的，才讀得到別人剛存的版本
     const db = env.DB.withSession('first-primary');
     const row = await db.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first();
     if (!row) return fail('找不到這趟旅行', 404);
-    // 密碼錯太多次：10 分鐘內最多 20 次
     const now = Date.now();
-    const recentFails = now - (row.fail_ts || 0) < 10 * 60e3 ? row.fails || 0 : 0;
-    if (recentFails >= 20) return fail('密碼錯太多次，請 10 分鐘後再試', 429, { auth: false });
-    if (!sameString(await hashPassword(row.salt, body.token || ''), row.pw)) {
-      await db.prepare('UPDATE trips SET fails = ?, fail_ts = ? WHERE id = ?').bind(recentFails + 1, now, id).run();
-      return fail('編輯密碼錯誤', 403, { auth: false });
-    }
     if (body.action === 'delete') {
       await db.prepare('DELETE FROM trips WHERE id = ?').bind(id).run();
       return json({ ok: true, deleted: true });
     }
+    // 同一批修改重送（上次網路斷掉、其實已經存到）：不再套用一次，免得記帳變兩筆
+    if (batch && row.last_batch === batch) {
+      return json({ ...payload(row, JSON.parse(row.data)), ok: true, results: [], conflicts: [], dup: true, bookmark: db.getBookmark() || '' });
+    }
     const sheets = JSON.parse(row.data);
     const results = [], conflicts = [];
-    (Array.isArray(body.ops) ? body.ops : []).slice(0, 200).forEach((op, i) => {
+    ops.forEach((op, i) => {
       // 「設定」分頁只能用 setting 改（只收認得的項目和值）
       if (op?.op === 'setting' ? op.sheet !== '設定' : !SHEETS.includes(op?.sheet)) { results.push({ i, ok: false, error: '不允許修改這個分頁' }); return; }
       let r;
@@ -273,13 +326,13 @@ async function editTrip(req, env, id) {
       results.push({ i, ...r });
     });
     const data = JSON.stringify(sheets);
-    if (data.length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
+    if (new TextEncoder().encode(data).length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
     // 樂觀鎖：別人剛好同時存檔的話重來一次
-    const upd = await db.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0, end_date = ? WHERE id = ? AND version = ?')
-      .bind(data, now, endDateOf(sheets, now), id, row.version).run();
+    const upd = await db.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, end_date = ?, last_batch = ? WHERE id = ? AND version = ?')
+      .bind(data, now, endDateOf(sheets, now), batch, id, row.version).run();
     if (!upd.meta.changes) continue;
     await stat(env, 'save');
-    await stat(env, 'expense', (body.ops || []).filter((op, i) => op?.sheet === '記帳' && (op.op === 'append' || op.op === 'insert') && results[i]?.ok).length);
+    await stat(env, 'expense', ops.filter((op, i) => op?.sheet === '記帳' && (op.op === 'append' || op.op === 'insert') && results[i]?.ok).length);
     return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts, bookmark: db.getBookmark() || '' });
   }
   return fail('太多人同時在存檔，請再試一次', 409);
@@ -293,9 +346,10 @@ const BIG_TO_SMALL = new Set(['JP', 'KR', 'CN', 'TW', 'HK', 'MO']);
 const GOOGLE_PER_REQUEST = 15;
 const PER_REQUEST = 4; // 每個地點最多試幾種寫法，Cloudflare 免費版每個請求最多 50 次對外連線
 
-async function geocodeRoute(env, id, raw, bm) {
+async function geocodeRoute(req, env, id, raw, bm) {
   const { row } = await readRow(env, bm, 'SELECT cc FROM trips WHERE id = ?', id);
   if (!row) return fail('找不到這趟旅行', 404);
+  if (!(await bump(env, 'geo:' + (await ipKey(req)), GEOCODE_PER_IP_PER_DAY))) return fail('今天查地點太多次了，請明天再試', 429);
   let qs;
   try { qs = JSON.parse(raw); } catch { return fail('geocode 格式不對'); }
   if (!Array.isArray(qs)) return fail('geocode 格式不對');
@@ -313,10 +367,15 @@ async function geocode(env, queries, tripCc) {
   let todo = [];
   const ck = (q) => `v3|${tripCc}|${lang}|${q}`; // v3：先用 Google 查
   const save = (q, res) => env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(ck(q), JSON.stringify(res), Date.now()).run();
-  for (let q of queries) {
-    q = String(q || '').trim().slice(0, 200);
-    if (!q || q in out || todo.includes(q)) continue;
-    const hit = await env.DB.prepare('SELECT json, ts FROM geo WHERE k = ?').bind(ck(q)).first();
+  const list = [...new Set(queries.map((q) => String(q || '').trim().slice(0, 200)).filter(Boolean))];
+  // 快取一次查完（一個請求能做的資料庫查詢有上限）
+  const hits = new Map();
+  if (list.length) {
+    const { results } = await env.DB.prepare(`SELECT k, json, ts FROM geo WHERE k IN (${list.map(() => '?').join(',')})`).bind(...list.map(ck)).all();
+    for (const r of results) hits.set(r.k, r);
+  }
+  for (const q of list) {
+    const hit = hits.get(ck(q));
     // 查不到的結果 7 天後再試
     if (hit && (hit.json !== 'null' || Date.now() - hit.ts < 7 * 864e5)) out[q] = JSON.parse(hit.json);
     else todo.push(q);

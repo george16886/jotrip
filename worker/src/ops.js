@@ -17,11 +17,12 @@ const MAX_TEXT = 5000;
 const cellV = (sh, r, c) => sh.rows[r - 1]?.[c - 1]?.v ?? '';
 const lastRow = (sh) => sh.rows.length;
 
-/** 數字照試算表的習慣存：去掉千分位、最多兩位小數 */
+/** 數字照試算表的習慣存：去掉千分位、最多兩位小數。
+ * 0 開頭（電話、郵遞區號）和超過 15 位數（訂位代號）不動，不然會變成別的數字 */
 function normalize(v) {
   v = v === undefined || v === null ? '' : String(v);
   if (v.length > MAX_TEXT) throw new Error('文字太長了');
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+(\.\d+)?$/.test(v.trim())) {
+  if (/^-?[1-9]\d{0,2}(,\d{3}){1,4}(\.\d+)?$|^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(v.trim())) {
     const n = Number(v.trim().replace(/,/g, ''));
     if (Number.isFinite(n)) return String(Math.round(n * 100) / 100);
   }
@@ -49,6 +50,7 @@ function write(sh, r, c, v, l) {
 
 function insertRowBefore(sh, r) {
   // r 從 1 開始；下面的列、合併範圍都往下移一列
+  if (sh.rows.length >= MAX_ROWS || r > MAX_ROWS) throw new Error('超出範圍');
   while (sh.rows.length < r - 1) sh.rows.push([]);
   sh.rows.splice(r - 1, 0, []);
   sh.merges = (sh.merges || []).map(([r0, c0, r1, c1]) => (r0 >= r - 1 ? [r0 + 1, c0, r1 + 1, c1] : r1 >= r - 1 ? [r0, c0, r1 + 1, c1] : [r0, c0, r1, c1]));
@@ -99,6 +101,13 @@ export function applyOp(sheets, op) {
   if (!sh) return { ok: false, error: '找不到分頁 ' + op.sheet };
   sh.merges = sh.merges || [];
   const row = Number(op.row), col = Number(op.col);
+  // 列、欄號碼一律要是範圍內的整數（不然一個操作就能塞出幾十萬列）
+  const bad = (x, max) => x !== undefined && x !== null && x !== '' && !(Number.isInteger(Number(x)) && Number(x) >= 1 && Number(x) <= max);
+  if (bad(op.row, MAX_ROWS) || bad(op.col, MAX_COLS) || bad(op.startRow, MAX_ROWS + 1) || bad(op.endRow, MAX_ROWS + 1) || bad(op.r1, MAX_ROWS) || bad(op.r2, MAX_ROWS)
+    || Object.keys(op.cols || {}).some((c) => bad(c, MAX_COLS)) || (Array.isArray(op.checkCols) ? op.checkCols : []).some((c) => bad(c, MAX_COLS))) {
+    return { ok: false, error: '超出範圍' };
+  }
+  if (op.endRow && Number(op.endRow) < (Number(op.startRow) || 1)) return { ok: false, error: '超出範圍' };
 
   if (op.op === 'set') {
     if (op.old !== undefined && op.old !== null) {
@@ -145,6 +154,7 @@ export function applyOp(sheets, op) {
     const t = findTargetRow(sh, Number(op.startRow) || 1, op.endRow ? Number(op.endRow) : 0, (op.checkCols || [col]).map(Number));
     if (t.inserted && t.row <= src) src++;
     const copy = JSON.parse(JSON.stringify(sh.rows[src - 1] || []));
+    if (t.row > MAX_ROWS) return { ok: false, error: '超出範圍' };
     while (sh.rows.length < t.row) sh.rows.push([]);
     sh.rows[t.row - 1] = copy;
     deleteRow(sh, src);
@@ -154,6 +164,7 @@ export function applyOp(sheets, op) {
     const r1 = Number(op.r1), r2 = Number(op.r2), n = Number(op.nights);
     if (!(r1 >= 1 && r2 >= r1 && r2 - r1 <= 10)) return { ok: false, error: '住宿列的範圍不對' };
     if (!(col >= 2 && n >= 1 && n <= 60)) return { ok: false, error: '住宿晚數要在 1～60 之間' };
+    if (col + n - 1 > MAX_COLS) return { ok: false, error: '超出範圍' };
     const c0 = col - 1, c1 = col - 1 + n - 1; // 從 0 開始的欄
     const inRows = (m) => m[0] >= r1 - 1 && m[0] <= r2 - 1;
     const anchorEmpty = (c) => { for (let r = r1; r <= r2; r++) if (cellV(sh, r, c + 1) !== '') return false; return true; };

@@ -57,7 +57,7 @@
         h('tbody', null, stays.map((s) => {
           const from = dayOf(s.s), to = dayOf(s.e);
           return h('tr', null,
-            h('td', null, from && to ? `${md(from.date)}–${md(new Date(+to.date + 864e5))}` : ''),
+            h('td', null, from && to ? `${md(from.date)}–${md(addDay(to.date, 1))}` : ''),
             h('td', null, `${s.e - s.s + 1} 晚`),
             h('td', null, txt(s.name), txt(s.hotel) && txt(s.hotel) !== txt(s.name) ? h('small', null, txt(s.hotel)) : null),
             h('td', null, txt(s.addr)));

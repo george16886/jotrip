@@ -1,4 +1,11 @@
 // JoTrip 共用設定（網站擁有者才需要改；一般使用者完全不用動）
+
+// iOS 15.0～15.3 沒有 Array.prototype.at（網頁用到 .at(-1)）
+if (!Array.prototype.at) {
+  Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true, value: function (i) {
+    i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i];
+  } });
+}
 window.TRIP_CONFIG = {
   // 範本試算表的「建立副本」連結：https://docs.google.com/spreadsheets/d/<範本 ID>/copy
   TEMPLATE_COPY_URL: 'https://docs.google.com/spreadsheets/d/10skWOV1EtpOV-quebhMIMwnrgTXvdBTGd9nTiXMSAdE/copy',

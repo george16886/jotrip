@@ -290,7 +290,7 @@
       else document.getElementById('copyBtn').hidden = true;
       // 場景用：城市座標存在網站的手機暫存裡（網站查過才有）
       var geo = {};
-      try { geo = JSON.parse(localStorage.getItem((C.NS || '') + 'geo') || '{}'); } catch (e) {}
+      try { geo = JSON.parse(localStorage.getItem((C.NS || '') + 'geo3') || '{}'); } catch (e) {}
       window.tripLatOf = function (region) {
         var parts = String(region || '').split(/->|→/), g = geo[parts[parts.length - 1].trim()];
         return g ? g.lat : null;

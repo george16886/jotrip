@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS trips (
   fails INTEGER NOT NULL DEFAULT 0,
   fail_ts INTEGER NOT NULL DEFAULT 0,
   end_date TEXT NOT NULL DEFAULT '',  -- 行程最後一天（yyyy-mm-dd），過後 30 天自動刪除
-  seen TEXT NOT NULL DEFAULT ''       -- 最後被打開的日期（台灣時間，統計每天打開幾趟用）
+  seen TEXT NOT NULL DEFAULT '',      -- 最後被打開的日期（台灣時間，統計每天打開幾趟用）
+  last_batch TEXT NOT NULL DEFAULT '' -- 最後一次存檔的批次代號（網路斷掉重送時不會重複套用）
 );
 CREATE INDEX IF NOT EXISTS trips_end ON trips (end_date);
 CREATE TABLE IF NOT EXISTS geo (
