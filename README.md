@@ -111,6 +111,7 @@ npx wrangler login
 npx wrangler d1 create tripkit            # 把印出來的 database_id 填進 wrangler.toml
 npx wrangler d1 execute tripkit --remote --file schema.sql
 npx wrangler d1 execute tripkit --remote --file migrations/0001_end_date.sql   # 舊資料庫才需要
+npx wrangler d1 execute tripkit --remote --file migrations/0002_stats.sql      # 舊資料庫才需要
 npx wrangler deploy                      # 把印出來的 https://tripkit-api.….workers.dev 填進 config.js 的 CF_API
 ```
 
@@ -166,6 +167,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 - `node tools/make_icons.js`：產生主圖示、四季分頁圖示和 PNG（PNG 需要 playwright）。
 - `node tools/theme_art.js`：產生繪本風、素描風、手繪風、梵谷風頁首的雲、山丘、漩渦星空這些圖，寫進 `ehon.css`、`sketch.css`、`hand.css`、`gogh.css`。
 - `python tools/pixel_sprites.py`：把像素風的咪幾、魚乾、天氣圖轉成 SVG 寫進 `pixel.css`。
+- `node tools/stats.js [天數]`：看 Cloudflare 版的使用統計（每天新建、打開、存檔、記帳幾筆、旅行總數），預設最近 14 天；`--local` 看本機資料庫。
 
 ## 安全與隱私
 
@@ -173,6 +175,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 - **Cloudflare 版**：資料存在網站擁有者的 Cloudflare D1。密碼只存雜湊。旅程最後一天過後 30 天自動刪除；之前可以在「更多」頁下載備份或刪除整趟旅行。
 - **Google 試算表版**：資料存在每個使用者自己的 Google 雲端硬碟，網頁應用程式以試算表擁有者身分執行，密碼存在指令碼屬性 `EDIT_TOKEN`。不會自動刪除；要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。
 - 分享圖和列印版不放金額；分享圖不放旅行網址。
+- **使用統計**：Worker 只在 D1 的 `stats` 表記每天的總數（新建、打開、存檔、記帳幾筆），不記 IP、不記是哪趟旅行。首頁、說明頁和範例旅行另外載入 Cloudflare Web Analytics（`config.js` 的 `CF_BEACON`，不用 cookie）看瀏覽人數；網址有旅行代號的頁面不載入，代號不會送出去。
 - 金鑰（Turnstile secret、地點查詢金鑰）只放 Worker secrets 和 Apps Script 的指令碼屬性，不寫進程式碼；`tools/test.js` 會檢查。
 
 ## 贊助

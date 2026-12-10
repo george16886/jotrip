@@ -12,6 +12,10 @@ window.TRIP_CONFIG = {
   // 首頁「先看範例旅行」：false 就不顯示（範例旅行完全在瀏覽器裡跑，網址是 ?demo，不需要後端）
   DEMO: true,
 
+  // Cloudflare Web Analytics 的 token（看首頁、說明頁有多少人來），留空就不載入。
+  // 只在網址沒有旅行代號的頁面載入（首頁、說明頁、範例旅行），旅行代號不會送出去
+  CF_BEACON: 'a33c2ca0280246a8b47e3b6a3cb4d854',
+
   // 網頁最下方的贊助連結（Buy Me a Coffee、Ko-fi、Portaly…），留空就不顯示
   SPONSOR_URL: 'https://portaly.cc/george16886/support',
   SPONSOR_TEXT: '☕ 喜歡 JoTrip 嗎？請作者喝杯咖啡',
@@ -72,4 +76,15 @@ window.TRIP_CONFIG = {
     var i = href.indexOf('#'), base = i < 0 ? href : href.slice(0, i), hash = i < 0 ? '' : href.slice(i);
     return base + (base.indexOf('?') < 0 ? '?' : '&') + (demo ? 'demo' : 'trip=' + encodeURIComponent(C.TRIP_PARAM)) + hash;
   };
+})(window.TRIP_CONFIG);
+
+/* 流量統計：只在沒有旅行代號的頁面、而且是正式網站才載入。
+ * 打開旅行一定是整頁換網址（./?trip=…），所以載入過的頁面之後也不會出現旅行代號 */
+(function (C) {
+  if (!C.CF_BEACON || C.TRIP_PARAM || !/\.github\.io$/.test(location.hostname)) return;
+  var s = document.createElement('script');
+  s.defer = true;
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  s.setAttribute('data-cf-beacon', JSON.stringify({ token: C.CF_BEACON, spa: false }));
+  document.head.appendChild(s);
 })(window.TRIP_CONFIG);

@@ -1,0 +1,8 @@
+-- 已經上線的資料庫：加使用統計（每天的總數）
+ALTER TABLE trips ADD COLUMN seen TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS stats (
+  day TEXT NOT NULL,
+  k TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, k)
+);

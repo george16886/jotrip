@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS trips (
   updated INTEGER NOT NULL,
   fails INTEGER NOT NULL DEFAULT 0,
   fail_ts INTEGER NOT NULL DEFAULT 0,
-  end_date TEXT NOT NULL DEFAULT ''   -- 行程最後一天（yyyy-mm-dd），過後 30 天自動刪除
+  end_date TEXT NOT NULL DEFAULT '',  -- 行程最後一天（yyyy-mm-dd），過後 30 天自動刪除
+  seen TEXT NOT NULL DEFAULT ''       -- 最後被打開的日期（台灣時間，統計每天打開幾趟用）
 );
 CREATE INDEX IF NOT EXISTS trips_end ON trips (end_date);
 CREATE TABLE IF NOT EXISTS geo (
@@ -23,4 +24,10 @@ CREATE TABLE IF NOT EXISTS limits (
   k TEXT PRIMARY KEY,           -- ip:… 或 all
   day TEXT NOT NULL,
   n INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stats (
+  day TEXT NOT NULL,            -- 台灣日期 yyyy-mm-dd
+  k TEXT NOT NULL,              -- create / active / save / expense / trips / deleted
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, k)
 );

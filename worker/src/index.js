@@ -31,9 +31,11 @@ const fail = (error, status = 400, extra = {}) => json({ ok: false, error, ...ex
 
 export default {
   async scheduled(event, env) {
-    console.log('cleanup', JSON.stringify(await cleanup(env)));
+    const r = await cleanup(env);
+    console.log('cleanup', JSON.stringify(r));
+    await snapshot(env, r.deleted);
   },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
     try {
@@ -42,7 +44,9 @@ export default {
       if (m && req.method === 'GET') {
         const bm = url.searchParams.get('b') || '';
         if (url.searchParams.has('geocode')) return await geocodeRoute(env, m[1], url.searchParams.get('geocode'), bm);
-        return await readTrip(env, m[1], bm);
+        const res = await readTrip(env, m[1], bm);
+        if (res.ok) ctx?.waitUntil(markSeen(env, m[1])); // 統計不拖慢回應
+        return res;
       }
       if (m && req.method === 'POST') return await editTrip(req, env, m[1]);
       if (url.pathname === '/' || url.pathname === '/api') return json({ ok: true, name: 'JoTrip API', kit: KIT_VERSION });
@@ -134,6 +138,41 @@ async function cleanup(env) {
   return { backfilled: missing.length, deleted: del.meta.changes, cutoff };
 }
 
+/* ---------- 使用統計（只記每天的總數，不記是誰、哪趟旅行） ----------
+ * stats 表一天一列一個項目：create 新建旅行、active 當天被打開的不同旅行數、save 存檔次數、
+ * expense 新增的記帳筆數、trips 當天結束時還在的旅行總數、deleted 過期自動刪掉的。
+ * 看統計：node tools/stats.js */
+
+const twDay = (t = Date.now()) => new Date(t + 8 * 3600e3).toISOString().slice(0, 10); // 台灣的日期
+
+async function stat(env, k, n = 1) {
+  if (!n) return;
+  try {
+    await env.DB.prepare('INSERT INTO stats (day, k, n) VALUES (?1, ?2, ?3) ON CONFLICT(day, k) DO UPDATE SET n = n + ?3')
+      .bind(twDay(), k, n).run();
+  } catch (e) { console.error('stat', e.message); } // 統計壞了不影響正常使用
+}
+
+/** 一趟旅行一天只算一次「有人打開」：trips.seen 記最後打開的日期，同一天再打開不會寫入 */
+async function markSeen(env, id) {
+  try {
+    const r = await env.DB.prepare('UPDATE trips SET seen = ?1 WHERE id = ?2 AND seen != ?1').bind(twDay(), id).run();
+    if (r.meta.changes) await stat(env, 'active');
+  } catch (e) { console.error('seen', e.message); }
+}
+
+/** 每天清理完記一次總數（排程在台灣凌晨 3 點跑，算前一天的） */
+async function snapshot(env, deleted) {
+  try {
+    const day = twDay(Date.now() - 864e5);
+    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM trips').first();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO stats (day, k, n) VALUES (?1, ?2, ?3) ON CONFLICT(day, k) DO UPDATE SET n = ?3').bind(day, 'trips', n),
+      env.DB.prepare('INSERT INTO stats (day, k, n) VALUES (?1, ?2, ?3) ON CONFLICT(day, k) DO UPDATE SET n = ?3').bind(day, 'deleted', deleted || 0),
+    ]);
+  } catch (e) { console.error('snapshot', e.message); }
+}
+
 /* ---------- 建立 ---------- */
 
 async function bump(env, key, limit) {
@@ -190,6 +229,7 @@ async function createTrip(req, env) {
   await db.prepare(
     'INSERT INTO trips (id, title, data, salt, pw, cc, version, created, updated, end_date) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
   ).bind(id, title, JSON.stringify(sheets), salt, await hashPassword(salt, password), cc, now, now, endDateOf(sheets, now)).run();
+  await stat(env, 'create');
   return json({ ok: true, id, bookmark: db.getBookmark() || '' });
 }
 
@@ -238,6 +278,8 @@ async function editTrip(req, env, id) {
     const upd = await db.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, fails = 0, end_date = ? WHERE id = ? AND version = ?')
       .bind(data, now, endDateOf(sheets, now), id, row.version).run();
     if (!upd.meta.changes) continue;
+    await stat(env, 'save');
+    await stat(env, 'expense', (body.ops || []).filter((op, i) => op?.sheet === '記帳' && (op.op === 'append' || op.op === 'insert') && results[i]?.ok).length);
     return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts, bookmark: db.getBookmark() || '' });
   }
   return fail('太多人同時在存檔，請再試一次', 409);
