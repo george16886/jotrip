@@ -1,8 +1,9 @@
 """廣告片的配樂和音效（原創，程式合成，沒有版權問題）：python music.py timeline.json out.wav
 
-輕爵士：搖擺八分音符、walking bass、Rhodes 電鋼琴、ride 鈸和鼓刷、鐵琴主旋律。
-和弦 Cmaj9–Am9–Dm9–G13（I–vi–ii–V），一小節一個；節拍和每一段的時間都讀 timeline.json（目前 90 BPM）。
-- 開場聊天：只有電鋼琴和輕輕的鼓刷，每則訊息一聲「叮」；兩行字出現時各一個鐵琴和弦
+輕快爵士：雙倍速的搖擺（畫面 90 BPM，樂團用 180 的感覺在跑，剪接點還是落在拍子上）、
+walking bass、短促的 Rhodes 和弦、ride 鈸、彈指，鐵琴主旋律。
+和弦 Cmaj9–Am9–Dm9–G13（I–vi–ii–V），半個畫面小節一個；節拍和每一段的時間都讀 timeline.json（目前 90 BPM）。
+- 開場聊天：電鋼琴短和弦、彈指和鼓刷，貝斯只走兩拍；每則訊息一聲「叮」；兩行字出現時各一個鐵琴和弦
 - 品牌亮相：貝斯、鼓進來，主旋律從「建立旅行」那段開始
 - 換功能：鼓刷輕掃一下
 - 「免費…」清單：每一行一個鐵琴音
@@ -21,6 +22,10 @@ DUR = TL['duration']
 BEAT = 60 / TL['bpm']
 BAR = 4 * BEAT
 SWING = 2 / 3  # 反拍落在一拍的 2/3（三連音搖擺）
+# 樂團的「一拍」是畫面的半拍（雙倍速），快的時候搖擺比較淺
+FB = BEAT / 2
+FBAR = 4 * FB
+FSW = .6
 N = int((DUR + 2) * SR)
 L = np.zeros(N)
 R = np.zeros(N)
@@ -71,6 +76,11 @@ def release(sig, length, rel=0.08):
 def eighth(k):
     """一小節裡第 k 個八分音符（0–7）的時間，反拍搖擺"""
     return (k // 2 + (SWING if k % 2 else 0)) * BEAT
+
+
+def f8(k):
+    """樂團小節（雙倍速）裡第 k 個八分音符的時間"""
+    return (k // 2 + (FSW if k % 2 else 0)) * FB
 
 
 # ---------- 音色 ----------
@@ -124,6 +134,13 @@ def brush(length=.35, tau=.12):
     return y * env(len(y), tau, .03)
 
 
+def snap():
+    """彈指：很短、很亮的一聲"""
+    t = tt(.06)
+    n = np.diff(rng.standard_normal(len(t)), prepend=0)
+    return (n * .7 + np.sin(2 * np.pi * 2300 * t) * .5) * env(len(t), .012, .001)
+
+
 def kick():
     t = tt(.25)
     f = 48 + 50 * np.exp(-t / .03)
@@ -169,52 +186,62 @@ def walk(root, nxt):
     return [root, third, root + 7, approach if abs(approach - root) < 12 else nxt - 1]
 
 
-def comp(s, notes, vol=.095):
-    """電鋼琴 Charleston 節奏：第 1 拍、第 2 拍的反拍"""
-    for k, ln in ((0, 1.2), (3, 1.6)):
+def comp(s, notes, k_pat, vol=.085):
+    """電鋼琴短促的和弦（staccato），k_pat：這一小節（雙倍速）在第幾個八分音符彈"""
+    for k, ln in k_pat:
         for j, m in enumerate(notes):
-            add(s + eighth(k) + j * .006, rhodes(m, ln * BEAT), vol, -.25)
+            add(s + f8(k) + j * .005, rhodes(m, ln * FB), vol, -.25)
+
+
+# 每兩小節換一種彈法，聽起來比較活
+COMP = [((0, .5), (3, .6)), ((1, .5), (5, 1.4)), ((0, .45), (2, .45), (7, .9)), ((3, .5), (6, .5))]
 
 
 def band(t0, t1, melody_from=None):
-    """全部樂器，從 t0 到 t1（最後一小節不完整就截掉）"""
+    """全部樂器，從 t0 到 t1；一個樂團小節是畫面的半小節"""
     b = 0
-    while t0 + b * BAR < t1 - 1e-6:
-        s = t0 + b * BAR
+    while t0 + b * FBAR < t1 - 1e-6:
+        s = t0 + b * FBAR
         root, notes = CHORDS[b % 4]
         nxt = CHORDS[(b + 1) % 4][0]
-        comp(s, notes)
+        comp(s, notes, COMP[(b // 2 + b) % 4])
         for k, m in enumerate(walk(root, nxt)):
-            if s + k * BEAT < t1:
-                add(s + k * BEAT, upright(m, BEAT * .92), .2)
+            if s + k * FB < t1:
+                add(s + k * FB, upright(m, FB * .85), .19)
         # ride：1、2、2 的反拍、3、4、4 的反拍（spang-a-lang）
         for k, acc in ((0, 1), (2, .8), (3, .55), (4, .9), (6, .8), (7, .55)):
-            if s + eighth(k) < t1:
-                add(s + eighth(k), ride(acc), .06, .35)
-        for k in (1, 3):
-            add(s + k * BEAT, chick(), .5, .2)
-            add(s + k * BEAT, brush(), .05, -.15)
-        for k in (0, 2):
-            add(s + k * BEAT, kick(), .07)
+            if s + f8(k) < t1:
+                add(s + f8(k), ride(acc), .045, .35)
+        for k in (1, 3):  # 2、4 拍：hi-hat、彈指、鼓刷
+            add(s + k * FB, chick(), .45, .2)
+            add(s + k * FB, snap(), .14, -.4)
+            add(s + k * FB, brush(.18, .05), .05, -.15)
+        add(s, kick(), .07)
+        if b % 2:
+            add(s + f8(5), kick(), .035)
         if melody_from is not None and s >= melody_from - 1e-6:
-            mi = int(round((s - melody_from) / BAR)) % 8
+            mi = int(round((s - melody_from) / FBAR)) % 8
             for k, m, ln in MEL[mi]:
-                if s + eighth(k) < t1:
-                    add(s + eighth(k), vibes(m, ln * BEAT / 2), .14, .2)
+                if s + f8(k) < t1:
+                    add(s + f8(k), vibes(m, ln * FB / 2), .12, .2)
         b += 1
 
 
 # ---------- 開場：只有電鋼琴和鼓刷 ----------
 H = TL['hook']
 b = 0
-while b * BAR < REV - 1e-6:
-    root, notes = CHORDS[(b + 1) % 4]  # 從 Am9 開始，比較安靜
-    for j, m in enumerate(notes):
-        add(b * BAR + j * .02, rhodes(m - 12 if j == 0 else m, BAR * .95), .06, -.2)
-    add(b * BAR, upright(root, BAR * .9), .14)
+while b * FBAR < REV - 1e-6:
+    s0 = b * FBAR
+    root, notes = CHORDS[(b + 1) % 4]  # 從 Am9 開始
+    comp(s0, notes, ((0, .5), (3, .6)) if b % 2 == 0 else ((1, .5), (5, .9)), .06)
+    for k in (0, 2):
+        if s0 + k * FB < REV:
+            add(s0 + k * FB, upright(root + (7 if k else 0), FB * 1.7), .13)
+    for k in (1, 3):
+        if s0 + k * FB < REV:
+            add(s0 + k * FB, snap(), .12, -.4)
+            add(s0 + k * FB, brush(.18, .05), .035, .1)
     b += 1
-for k in range(int(REV / BEAT)):
-    add(k * BEAT, brush(.3, .1), .04, .1)
 for i, (_, _, t) in enumerate(H['msgs']):
     add(t, ding(88 + (i % 3) * 3), .12, -.3 if i % 2 else .3)
 for t, ms in ((H['slam1'], [69, 72, 76, 79]), (H['slam2'], [71, 74, 77, 81])):
@@ -223,13 +250,14 @@ for t, ms in ((H['slam1'], [69, 72, 76, 79]), (H['slam2'], [71, 74, 77, 81])):
 add(REV - 1.2, swell(1.2), .1, .3)
 
 # ---------- 主段落 ----------
-band(REV, CTA, melody_from=SC['create']['start'])
+# 主旋律從第一個功能開始（品牌亮相之後那段）
+band(REV, CTA, melody_from=SC['reveal']['end'])
 add(REV, ride(1.2), .07)
 # 換功能：鼓刷輕掃
 for s in TL['scenes']:
     if s['kind'] in ('phone', 'themes') and s['start'] > REV:
         add(s['start'] - .2, brush(.5, .2), .1, .3)
-# 三種外觀：鐵琴往上刷
+# 六種外觀：鐵琴往上刷
 th = SC['themes']['start']
 for k, m in enumerate([72, 76, 79, 83, 86, 88]):
     add(th + k * .06, vibes(m, .5), .05)

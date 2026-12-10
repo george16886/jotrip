@@ -34,8 +34,8 @@
   .me .bub { background: #8ee08a; border-radius: 50px 50px 12px 50px; }
   .nm { font-size: 34px; opacity: .6; margin: 0 0 8px 8px; font-weight: 500; }
   #hookDim { position: absolute; inset: 0; background: #0b1420; }
-  #slam { position: absolute; left: 0; right: 0; top: 640px; text-align: center; }
-  #slam div { font-size: 110px; font-weight: 900; line-height: 1.35; letter-spacing: 2px; text-shadow: 0 8px 0 rgba(0,0,0,.3); }
+  #slam { position: absolute; left: 0; right: 0; top: 700px; text-align: center; }
+  #slam div { font-size: 118px; font-weight: 900; line-height: 1.35; letter-spacing: 2px; text-shadow: 0 8px 0 rgba(0,0,0,.3); }
   #slam2 { color: #ffd36e; }
 
   /* ---------- 品牌亮相 ---------- */
@@ -54,20 +54,20 @@
   .phone::before { content: ''; position: absolute; right: -10px; top: 260px; width: 10px; height: 150px; background: #2a3448; border-radius: 0 6px 6px 0; }
   .screen { position: relative; width: 700px; height: 1244px; border-radius: 66px; overflow: hidden; background: #fff; }
   .screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-  #head { position: absolute; left: 50px; right: 50px; top: 120px; text-align: center; }
+  #head { position: absolute; left: 50px; right: 50px; top: 120px; text-align: center; display: flex; flex-direction: column; align-items: center; }
   #hEmo { font-size: 150px; line-height: 1; display: inline-block; }
   #h1 { display: inline-block; font-size: 96px; font-weight: 900; line-height: 1.15; margin-top: 20px; letter-spacing: 2px; text-shadow: 0 8px 0 rgba(0,0,0,.18); white-space: nowrap; }
   #h1 span { display: inline-block; }
   #h2 { display: inline-block; margin-top: 26px; background: #fff; color: #22344a; font-size: 46px; font-weight: 800; padding: 12px 36px; border-radius: 999px; box-shadow: 0 8px 0 rgba(0,0,0,.15); }
 
-  /* ---------- 三種外觀 ---------- */
+  /* ---------- 六種外觀 ---------- */
   #themes { perspective: 1800px; }
-  #thHead { position: absolute; left: 0; right: 0; top: 170px; text-align: center; font-size: 120px; font-weight: 900; line-height: 1.2; text-shadow: 0 10px 0 rgba(0,0,0,.25); }
+  #thHead { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-size: 120px; font-weight: 900; line-height: 1.2; text-shadow: 0 10px 0 rgba(0,0,0,.25); }
   #thHead span { display: inline-block; }
-  .tp { position: absolute; top: 660px; width: 336px; height: 590px; background: #1a2333; border-radius: 48px; padding: 12px; box-shadow: 0 34px 60px rgba(0,0,0,.45), inset 0 0 0 3px #3a465c; }
-  .tp .screen { width: 312px; height: 566px; border-radius: 38px; }
-  .tl { position: absolute; top: 1300px; width: 336px; text-align: center; font-size: 54px; font-weight: 900; }
-  .tl b { display: inline-block; background: #fff; color: #22344a; padding: 8px 30px; border-radius: 999px; }
+  .tp { position: absolute; width: 300px; height: 524px; background: #1a2333; border-radius: 42px; padding: 10px; box-shadow: 0 28px 50px rgba(0,0,0,.45), inset 0 0 0 3px #3a465c; }
+  .tp .screen { width: 280px; height: 504px; border-radius: 33px; }
+  .tl { position: absolute; width: 300px; text-align: center; font-size: 46px; font-weight: 900; }
+  .tl b { display: inline-block; background: #fff; color: #22344a; padding: 6px 26px; border-radius: 999px; }
 
   /* ---------- 三個「免」 ---------- */
   #stampList { position: absolute; left: 250px; top: 560px; display: flex; flex-direction: column; gap: 56px; color: #22344a; }
@@ -119,15 +119,10 @@
     <div class="phone" id="phone"><div class="screen"><img id="scrOld"><img id="scrNew"></div></div>
   </div>
 
-  <!-- 三種外觀 -->
+  <!-- 六種外觀 -->
   <div id="themes" class="layer">
     <div id="thHead"></div>
-    <div class="tp" id="tp0"><div class="screen"><img id="ti0"></div></div>
-    <div class="tp" id="tp1"><div class="screen"><img id="ti1"></div></div>
-    <div class="tp" id="tp2"><div class="screen"><img id="ti2"></div></div>
-    <div class="tl" id="tl0"><b>經典</b></div>
-    <div class="tl" id="tl1"><b>繪本風</b></div>
-    <div class="tl" id="tl2"><b>像素風</b></div>
+
   </div>
 
   <!-- 免費、免註冊… -->
@@ -141,8 +136,8 @@
     <img class="icon" id="ctaIcon" src="../../icon.svg">
     <div id="ctaTitle"></div>
     <div id="ctaTag">行程、記帳、行李，同一個網址</div>
-    <div id="ctaCard"><div class="k">手機打開就能用・加到主畫面像 App</div><div class="u">george16886.github.io/tripkit</div></div>
-    <div id="ctaDemo"><div class="k">👀 先看範例旅行・隨便玩都不會存</div><div class="u">george16886.github.io/tripkit/?demo</div></div>
+    <div id="ctaCard"><div class="k">手機打開就能用・加到主畫面像 App</div><div class="u">george16886.github.io/jotrip/</div></div>
+    <div id="ctaDemo"><div class="k">👀 先看範例旅行・隨便玩都不會存</div><div class="u">george16886.github.io/jotrip/?demo</div></div>
   </div>
 
   <div id="flash"></div>
@@ -162,6 +157,8 @@ const outElastic = (k) => (k === 0 || k === 1 ? k : Math.pow(2, -10 * k) * Math.
 
 const SKY = 'linear-gradient(180deg,#2f6fb0 0%,#5d9fda 55%,#8cc6f0 100%)';
 const AVA = { '明': '#ffd36e', '華': '#7fd6c8', '美': '#ff8fa3', '強': '#b5d3f0' };
+// 外觀段落的鏡頭和名稱（shoot.js 的 THEMES 一樣的順序）
+const THEMES = [['theme-classic', '經典'], ['theme-ehon', '繪本風'], ['theme-pixel', '像素風'], ['theme-sketch', '素描風'], ['theme-hand', '手繪風'], ['theme-gogh', '梵谷風']];
 const LAYERS = ['hook', 'reveal', 'phoneScene', 'themes', 'stamps', 'cta'];
 
 // ---------- 鏡頭的幀 ----------
@@ -179,7 +176,11 @@ function setImg(img, src) {
   img.setAttribute('src', src);
   pending.push(img.decode().catch(() => {}));
 }
-function shotSrc(sc, local) { return frameAt(sc.shot, sc.off + local * sc.speed); }
+function shotSrc(sc, local) {
+  const c = sc.cut;
+  if (c && local >= c.at) return frameAt(c.shot, c.off + (local - c.at) * c.speed);
+  return frameAt(sc.shot, sc.off + local * sc.speed);
+}
 
 // ---------- 逐字動畫 ----------
 function spans(el, text, key) {
@@ -245,7 +246,9 @@ function drawHook(t) {
 
   $('slam1').textContent = H.line1;
   $('slam2').textContent = H.line2;
-  $('hookDim').style.opacity = seg(t, H.slam1 - .2, H.slam1 + .3) * .72;
+  const dk = seg(t, H.slam1 - .3, H.slam1 + .4);
+  $('hookDim').style.opacity = dk * .9;
+  $('chatWrap').style.filter = `blur(${dk * 14}px)`;
   const s1 = seg(t, H.slam1, H.slam1 + .45), s2 = seg(t, H.slam2, H.slam2 + .45);
   $('slam1').style.opacity = s1;
   $('slam1').style.transform = `translateY(${(1 - outCubic(s1)) * 40}px)`;
@@ -332,28 +335,39 @@ const THEME_BG = 'linear-gradient(180deg,#2b2360 0%,#22344a 100%)';
 function drawThemes(t, local, dur, sc, prev) {
   bg(prev.bg, THEME_BG, seg(local, 0, .45), 540, 960);
   deco(t, '🎨', .12);
-  const ch = spans($('thHead'), '三種風格，隨你換', 'themes');
+  const ch = spans($('thHead'), '六種風格，隨你換', 'themes');
   popChars(ch, local, .05, .04, .34, 80);
-  const names = ['theme-classic', 'theme-ehon', 'theme-pixel'];
-  const xs = [30, 372, 714];
+  const names = THEMES.map((x) => x[0]);
+  const n = names.length;
+  if (!$('tp0')) {
+    const L = $('themes');
+    THEMES.forEach(([, label], i) => {
+      L.insertAdjacentHTML('beforeend', `<div class="tp" id="tp${i}"><div class="screen"><img id="ti${i}"></div></div><div class="tl" id="tl${i}"><b>${label}</b></div>`);
+    });
+  }
+  // 兩排、一排三支
+  const xs = [45, 390, 735], ys = [420, 1110];
   const out = seg(local, dur - .3, dur);
-  for (let i = 0; i < 3; i++) {
-    const k = seg(local, .3 + i * .25, .85 + i * .25);
+  for (let i = 0; i < n; i++) {
+    const col = i % 3, row = Math.floor(i / 3);
+    const k = seg(local, .3 + i * .14, .85 + i * .14);
     // 輪到誰就往前浮起來（照節拍輪流）
-    const B = 60 / TL.bpm, f0 = 1.9;
+    const B = 60 / TL.bpm, f0 = 1.6;
     const beat = Math.floor((local - f0) / B);
-    const focus = local > f0 && beat % 3 === i ? Math.sin(seg((local - f0) % B, 0, B) * Math.PI) : 0;
-    const ry = (i - 1) * -14 * (1 - focus);
+    const focus = local > f0 && beat % n === i ? Math.sin(seg((local - f0) % B, 0, B) * Math.PI) : 0;
+    const ry = (col - 1) * -14 * (1 - focus);
     const tp = $('tp' + i);
-    tp.style.left = xs[i] + 'px';
+    tp.style.left = xs[col] + 'px';
+    tp.style.top = ys[row] + 'px';
     tp.style.opacity = k ? 1 - out : 0;
     tp.style.transform = `translateY(${(1 - outBack(k, 1.6)) * 1200 + Math.sin(t * 2 + i) * 8 - focus * 50 + out * 300}px) rotateY(${ry}deg) scale(${1 + focus * .1})`;
     tp.style.zIndex = focus > 0 ? 5 : 1;
-    // 先停在頁首（三種外觀差最多的地方），最後一秒再往下捲
+    // 先停在頁首（幾種外觀差最多的地方），最後一秒再往下捲
     setImg($('ti' + i), frameAt(names[i], .3 + Math.max(0, local - (dur - 1.6)) * .8));
-    const lk = seg(local, .7 + i * .25, 1.0 + i * .25);
+    const lk = seg(local, .7 + i * .14, 1.0 + i * .14);
     const tl = $('tl' + i);
-    tl.style.left = xs[i] + 'px';
+    tl.style.left = xs[col] + 'px';
+    tl.style.top = ys[row] + 548 + 'px';
     tl.style.opacity = lk * (1 - out);
     tl.style.transform = `scale(${outBack(lk, 2.5) * (1 + focus * .12)})`;
   }
