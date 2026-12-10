@@ -3141,7 +3141,9 @@ function createTripForm() {
   showDays();
   const ts = form.querySelector?.('.ts-box');
   if (ts) {
-    window.tkTurnstileReady = () => window.turnstile.render(ts, { sitekey: CFG.TURNSTILE_SITEKEY, theme: 'light', language: 'zh-tw', callback: (t) => (form.dataset.ts = t) });
+    window.tkTurnstileReady = () => window.turnstile.render(ts, { sitekey: CFG.TURNSTILE_SITEKEY, theme: 'light', language: 'zh-tw', callback: (t) => (form.dataset.ts = t),
+      // 驗證過期（放著超過 5 分鐘）或出錯：清掉舊的，送出時會提醒重新驗證
+      'expired-callback': () => delete form.dataset.ts, 'error-callback': () => delete form.dataset.ts });
     document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=tkTurnstileReady', async: true }));
   }
   form.addEventListener('submit', async (e) => {

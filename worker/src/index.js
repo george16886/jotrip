@@ -31,7 +31,11 @@ const CORS = {
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS },
 });
-const fail = (error, status = 400, extra = {}) => json({ ok: false, error, ...extra }, status);
+const fail = (error, status = 400, extra = {}) => {
+  // 記一行原因到 Workers Logs（後台看得到每個 4xx 是為什麼）；不記 IP、密碼
+  if (status < 500) console.log(JSON.stringify({ rejected: status, error }));
+  return json({ ok: false, error, ...extra }, status);
+};
 
 export default {
   async scheduled(event, env) {
