@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 // 用 Playwright 自己下載的 Chromium；要用別的瀏覽器就設環境變數 CHROME=<chrome.exe 路徑>
 const EXE = process.env.CHROME || undefined;
-const SITE = 'https://george16886.github.io/tripkit/';
+const SITE = 'https://george16886.github.io/jotrip/';
 const DAY = 864e5;
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

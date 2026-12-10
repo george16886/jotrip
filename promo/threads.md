@@ -90,9 +90,9 @@ P 人做：
 
 ## 7/7 連結
 
-🚀 建立旅行：https://george16886.github.io/tripkit/?new
-👀 範例旅行：https://george16886.github.io/tripkit/?demo
-📖 使用說明：https://george16886.github.io/tripkit/help.html
+🚀 建立旅行：https://george16886.github.io/jotrip/?new
+👀 範例旅行：https://george16886.github.io/jotrip/?demo
+📖 使用說明：https://george16886.github.io/jotrip/help.html
 
 如果剛好有要出國，歡迎拿去用用看。
 有覺得不好用的地方，或想要的功能，都可以留言跟我說，謝謝 🙏

@@ -85,5 +85,5 @@
 - 沒網路時只能看上次的資料，記帳要有網路才存得進去。
 - 地點想要準，最好貼 Google 地圖的分享連結。
 
-🚀 開始使用：https://george16886.github.io/tripkit/?new
-👀 先看範例：https://george16886.github.io/tripkit/?demo
+🚀 開始使用：https://george16886.github.io/jotrip/?new
+👀 先看範例：https://george16886.github.io/jotrip/?demo

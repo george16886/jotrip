@@ -1,7 +1,7 @@
 # 🧳 JoTrip 旅遊規劃
 
-[![開始使用](https://img.shields.io/badge/🌐_開始使用-e2574c?style=for-the-badge)](https://george16886.github.io/tripkit/?new)
-[![使用說明](https://img.shields.io/badge/📖_使用說明-2f80c9?style=for-the-badge)](https://george16886.github.io/tripkit/help.html)
+[![開始使用](https://img.shields.io/badge/🌐_開始使用-e2574c?style=for-the-badge)](https://george16886.github.io/jotrip/?new)
+[![使用說明](https://img.shields.io/badge/📖_使用說明-2f80c9?style=for-the-badge)](https://george16886.github.io/jotrip/help.html)
 [![贊助](https://img.shields.io/badge/☕_請作者喝杯咖啡-f6c453?style=for-the-badge)](https://portaly.cc/george16886/support)
 
 全團共用的旅行 App：一個網址分享給大家，手機打開就能一起看、一起改。
@@ -17,7 +17,7 @@
 - **手機手勢**：行程卡片右滑完成、左滑刪除（可以復原）、長按編輯、長按拖曳排序。
 - **加到主畫面**：像 App 一樣打開，沒網路時看上次的資料。
 
-不想先建立旅行的話，可以 [先看範例旅行](https://george16886.github.io/tripkit/?demo)。
+不想先建立旅行的話，可以 [先看範例旅行](https://george16886.github.io/jotrip/?demo)。
 
 ## 兩種存資料的方式
 

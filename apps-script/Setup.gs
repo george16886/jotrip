@@ -11,7 +11,7 @@
  */
 
 // JoTrip 網站的網址（大家共用的那個網站）
-var TK_SITE = 'https://george16886.github.io/tripkit/';
+var TK_SITE = 'https://george16886.github.io/jotrip/';
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('🧳 旅行網頁')
