@@ -10,7 +10,7 @@
   const SCENE_MASCOT = { winter: 'snowman', spring: 'sakura', summer: 'kakigori', autumn: 'momiji' };
 
   /** 目前主題的配色（頁首依季節換色，同 scene.css / ehon.css / pixel.css / hand.css / gogh.css）
-   *  手繪風、梵谷風用經典的畫法（漸層頁首、圓角卡片），換顏色、字型、卡片框線（stroke）和山丘顏色（hill） */
+   *  素描風、手繪風、梵谷風用經典的畫法（漸層頁首、圓角卡片），換顏色、字型、卡片框線（stroke）和山丘顏色（hill） */
   function palette() {
     const scene = document.documentElement.dataset.scene || 'winter';
     const b = document.body.classList;
@@ -20,6 +20,11 @@
       const ground = { winter: '#55ffff', spring: '#ffaaaa', summer: '#ffff55', autumn: '#ffaa00' }[scene];
       return { kind: 'pixel', bg: '#000033', card: '#001a4d', text: '#e8f4ff', muted: '#8fb3d9', accent: '#55ffff', warm: '#ffff55',
         line: '#0055aa', headText: '#ffffff', bands, ground, font: `"Cubic 11", ${SANS}`, bold: '400', r: 0 };
+    }
+    if (b.contains('theme-sketch')) {
+      return { kind: 'classic', bg: '#f6f4ee', card: '#fbfaf6', text: '#2b2b30', muted: '#77767c', accent: '#3a64a8', warm: '#c0463f',
+        line: '#dcd9d0', headText: '#34343a', grad: ['#f1efe8', '#ebe8df', '#e2dfd5'], hill: 'rgba(52,52,58,0.10)', stroke: '#34343a', strokeW: 4,
+        font: `"Iansui", ${SANS}`, bold: '700', r: 30 };
     }
     if (b.contains('theme-hand')) {
       const grad = { winter: ['#7fb0d6', '#b5d3e8', '#e9f1f7'], spring: ['#6db7e4', '#a8d6ef', '#f3dbe4'],

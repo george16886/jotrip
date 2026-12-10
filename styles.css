@@ -369,7 +369,9 @@ body.editing .fl-time .in { font-size: 1rem; font-weight: 400; }
 
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + var(--safe-b)); z-index: 30;
-  background: rgba(22, 50, 79, 0.95); color: #fff; padding: 10px 18px; border-radius: 999px; max-width: 90vw;
+  background: rgba(22, 50, 79, 0.95); color: #fff; padding: 10px 18px; border-radius: 999px;
+  /* left: 50% 再往回移半個寬度：不寫 width 的話瀏覽器只給半個螢幕寬，字一多就換行 */
+  width: max-content; max-width: 90vw; text-align: center;
   font-size: 0.9rem; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
 @media print {
@@ -738,7 +740,7 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .share-row { display: flex; justify-content: flex-end; margin-top: 12px; }
 .overview > .share-row { justify-content: flex-start; margin: 0 0 14px; }
 /* 經典外觀：按鈕在頁面底色上，加白底和外框（繪本風、像素風本來就有框） */
-body:not(.theme-ehon):not(.theme-pixel):not(.theme-hand):not(.theme-gogh) .overview > .share-row .btn { background: var(--card); border: 1px solid var(--ice-2); box-shadow: 0 1px 3px rgba(20, 50, 90, 0.08); }
+body:not(.theme-ehon):not(.theme-pixel):not(.theme-sketch):not(.theme-hand):not(.theme-gogh) .overview > .share-row .btn { background: var(--card); border: 1px solid var(--ice-2); box-shadow: 0 1px 3px rgba(20, 50, 90, 0.08); }
 .share-sheet { display: flex; flex-direction: column; gap: 10px; }
 .share-sheet .seg { align-self: center; }
 .share-box { position: relative; display: grid; place-items: center; background: var(--ice); border-radius: 12px; padding: 10px; min-height: 200px; }
@@ -800,9 +802,9 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 .theme-pixel .demo-card { border-radius: 0; background: #ffff55; color: #000033; }
 .theme-pixel .demo-card a { color: #000033; }
 
-/* ---------- 「更多」頁的外觀卡片：五種外觀排成三欄，「跟著旅行」獨佔一排 ---------- */
+/* ---------- 「更多」頁的外觀卡片：六種外觀排成三欄，「跟著旅行」獨佔一排 ---------- */
 .theme-card .theme-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
 .theme-card .theme-row > b { min-width: 7em; }
 .theme-card .theme-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; max-width: 420px; border-radius: 16px; }
 .theme-card .theme-seg button { border-radius: 12px; padding: 7px 4px; }
-.theme-card .theme-seg button:first-child:nth-last-child(6) { grid-column: 1 / -1; }
+.theme-card .theme-seg button:first-child:nth-last-child(7) { grid-column: 1 / -1; }

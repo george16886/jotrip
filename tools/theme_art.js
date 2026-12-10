@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 產生手繪風（hand.css）、梵谷風（gogh.css）頁首和背景用的圖，寫進兩個檔案的 art:start / art:end 區塊
+/* 產生繪本風（ehon.css）山丘、素描風（sketch.css）、手繪風（hand.css）、梵谷風（gogh.css）頁首和背景用的圖，寫進兩個檔案的 art:start / art:end 區塊
  *   node tools/theme_art.js
  * 圖都是 SVG data URI，放在 CSS 變數裡；改顏色、形狀改這裡，不要直接改 CSS 裡的那一大串
  */
@@ -24,6 +24,10 @@ function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2
 
 /* ======================= 手繪風：水彩藍天、積雲、山丘上的小房子 ======================= */
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'];
+// 遠方山脈：上面的顏色、下面融進天空的顏色（有霧氣的感覺）
+const HAND_RANGE = {
+  winter: ['#f4f8fb', '#a9c3d8'], spring: ['#8fa9cf', '#c9dbeb'], summer: ['#4f7fa8', '#9cc4de'], autumn: ['#8a7fa8', '#d8c9b8'],
+};
 const HAND = {
   //        遠山     近山     描線       樹       屋頂      點綴（花、雪…）
   winter: ['#c9dceb', '#f2f7fb', '#5f7590', '#4f7a68', '#c95a4a', '#ffffff'],
@@ -51,7 +55,15 @@ function handHills(season) {
   const treeTop = season === 'winter'
     ? `<circle cx="0" cy="-15" r="10" fill="${tree}"/><path d="M-9 -19a10 8 0 0 1 18 0a10 4 0 0 1-18 0z" fill="#fff"/>`
     : `<circle cx="0" cy="-15" r="10" fill="${tree}"/><circle cx="-3" cy="-18" r="4" fill="#fff" opacity="0.18"/>`;
-  return svg(600, 72, `<g transform="translate(0 12)">
+  const [top, haze] = HAND_RANGE[season];
+  // 山脈的稜線：幾座山峰，頭尾同高，左右接得起來
+  const peaks = [[0, 30], [46, 14], [80, 22], [128, 4], [176, 24], [214, 16], [250, 26], [304, 8], [352, 24], [392, 14], [436, 28], [486, 6], [532, 22], [568, 16], [600, 30]];
+  let ridge = `M0 ${peaks[0][1]}`;
+  for (let i = 1; i < peaks.length; i++) { const [x0, y0] = peaks[i - 1], [x, y] = peaks[i]; ridge += `Q${r1((x0 + x) / 2 + (y < y0 ? -6 : 6))} ${r1(Math.min(y0, y) - 1)} ${x} ${y}`; }
+  const range = `<defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${haze}"/></linearGradient></defs>
+    <path d="${ridge}V60H0Z" fill="url(#m)" opacity="0.9"/>
+    <path d="${ridge}" fill="none" stroke="${line}" stroke-width="1" stroke-opacity="0.3"/>`;
+  return svg(600, 96, `${range}<g transform="translate(0 36)">
     <path d="M0 28C60 14 120 12 190 22S320 34 400 20 520 12 600 28V60H0Z" fill="${far}"/>
     <path d="M0 28C60 14 120 12 190 22S320 34 400 20 520 12 600 28" fill="none" stroke="${line}" stroke-width="1.2" stroke-opacity="0.45"/>
     <path d="M0 40C80 30 150 30 230 38S380 50 460 40 560 32 600 40V60H0Z" fill="${near}"/>
@@ -68,6 +80,102 @@ function handHills(season) {
     <g transform="translate(470 40)"><rect x="-1.5" y="-5" width="3" height="7" fill="#7a5a3a"/><circle cx="0" cy="-11" r="7" fill="${tree}"/></g></g>`,
   ' preserveAspectRatio="none"');
 }
+/* ======================= 繪本風：圓滾滾的山丘、田埂條紋、棒棒糖小樹 ======================= */
+const EHON = {
+  //        山丘 A     山丘 B     條紋 A     條紋 B     地面       樹
+  winter: ['#ffffff', '#e1edf6', '#d5e4ef', '#c6d9e8', '#f4f8fb', '#7fb59b'],
+  spring: ['#cfe8b0', '#f8cfd8', '#b9da95', '#f2b3c2', '#b9daa5', '#f2a7b8'],
+  summer: ['#b5dc94', '#8fcfa0', '#9ccb78', '#74ba86', '#8cc77a', '#4f9a5a'],
+  autumn: ['#f6d27a', '#f4ab8c', '#eab955', '#e8906c', '#e9b86a', '#d9653f'],
+};
+function ehonHills(season) {
+  const [a, b, sa, sb, ground, tree] = EHON[season];
+  const INK = '#3e3a39', W = 360, H = 80;
+  // 山丘：圓心在畫面下方的大圓；跨過左右邊界的再畫一次，接得起來
+  const humps = [[52, 92, 74, a, sa], [182, 104, 90, b, sb], [306, 96, 72, a, sa]];
+  let s = '';
+  for (const [cx, cy, r, fill, stripe] of humps) for (const dx of [-W, 0, W]) {
+    const x = cx + dx;
+    if (x + r < 0 || x - r > W) continue;
+    let rows = '';
+    for (let k = 1; k <= 4; k++) rows += `<circle cx="${x}" cy="${cy}" r="${r - k * 11}" fill="none" stroke="${stripe}" stroke-width="3"/>`;
+    s += `<circle cx="${x}" cy="${cy}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="2.5"/>${rows}`;
+  }
+  // 棒棒糖小樹（站在山頂附近）
+  const lolly = (x, y, r) => `<path d="M${x} ${y}v${r + 6}" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tree}" stroke="${INK}" stroke-width="2.5"/>`
+    + (season === 'winter' ? `<path d="M${x - r + 1} ${y - 2}a${r - 1} ${r - 2} 0 0 1 ${2 * r - 2} 0z" fill="#fff" stroke="${INK}" stroke-width="1.5"/>` : '');
+  s += lolly(36, 16, 8) + lolly(170, 12, 9) + lolly(194, 20, 6) + lolly(314, 20, 7);
+  // 前面的地面：波浪形，上緣一條墨線
+  const front = 'M0 68C40 62 80 62 120 67S200 74 240 68 320 62 360 68';
+  s += `<path d="${front}V${H}H0Z" fill="${ground}"/><path d="${front}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  return svg(W, H, s);
+}
+
+/* ======================= 素描風：鉛筆線條、斜線陰影、蜿蜒小路和路標 ======================= */
+const GRAPHITE = '#34343a';
+// 鉛筆線有一點抖：用雜訊推一下線條（SVG 只畫一次，不影響效能）
+const WOBBLE = '<filter id="w" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter>';
+const hatch = (id, deg, gap, w, op) => `<pattern id="${id}" width="${gap}" height="${gap}" patternUnits="userSpaceOnUse" patternTransform="rotate(${deg})"><path d="M0 0V${gap}" stroke="${GRAPHITE}" stroke-width="${w}" stroke-opacity="${op}"/></pattern>`;
+function sketchHills(season) {
+  const W = 600, H = 100;
+  const peaks = [[0, 40], [50, 22], [92, 34], [150, 8], [206, 32], [246, 20], [290, 36], [350, 12], [410, 34], [452, 24], [500, 38], [548, 14], [600, 40]];
+  let ridge = `M0 ${peaks[0][1]}`;
+  for (let i = 1; i < peaks.length; i++) ridge += `L${peaks[i][0]} ${peaks[i][1]}`;
+  // 山的右半邊（背光面）多一層交叉斜線
+  let shade = '';
+  for (let i = 1; i < peaks.length - 1; i++) {
+    const [x, y] = peaks[i], [nx, ny] = peaks[i + 1];
+    if (y < peaks[i - 1][1] && y < ny) shade += `M${x} ${y}L${nx} ${ny}L${x + (nx - x) * 0.3} 62Z`;
+  }
+  const front = 'M0 66C60 56 130 54 200 62S330 74 410 64 540 54 600 66';
+  let deco = '';
+  const P = `stroke="${GRAPHITE}" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+  if (season === 'winter') {
+    // 山頂留白（雪），天空幾片雪花
+    for (const [x, y] of peaks.slice(1, -1)) if (y < 26) deco += `<path d="M${x - 9} ${y + 8}L${x} ${y}L${x + 9} ${y + 8}l-4 -2-3 3-3 -3-3 3z" fill="#f6f4ee" stroke="none"/>`;
+    for (const [x, y] of [[30, 12], [120, 50], [330, 46], [470, 8], [575, 52]]) deco += `<path d="M${x - 3} ${y}h6M${x} ${y - 3}v6M${x - 2} ${y - 2}l4 4M${x + 2} ${y - 2}l-4 4" ${P} stroke-width="0.9"/>`;
+  }
+  // 小路從前景蜿蜒到山腳，旁邊一支路標
+  const road = `<path d="M250 100C262 88 240 80 262 72S300 66 296 62" ${P} stroke-width="1.4"/><path d="M296 100C302 88 284 80 298 72S306 66 300 62" ${P} stroke-width="1.4"/>`;
+  const sign = `<g transform="translate(322 84)" ${P} stroke-width="1.5"><path d="M0 0V-22"/><path d="M-2 -22h16l5 4-5 4h-16z" fill="#f6f4ee"/><path d="M-2 -12h-12l-5 3.5 5 3.5h12z" fill="#f6f4ee"/></g>`;
+  // 樹：冬天、秋天是針葉樹，春天開花的圓樹，夏天一叢叢草
+  const pine = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" ${P} stroke-width="1.3"><path d="M0 0V-6M-9 -6L0 -30L9 -6Z" fill="url(#h2)"/><path d="M-6 -16L6 -16M-4 -22L4 -22"/></g>`;
+  const round = (x, y, s, flowers) => `<g transform="translate(${x} ${y}) scale(${s})" ${P} stroke-width="1.3"><path d="M0 0V-12"/><path d="M-12 -18c-4-8 4-16 12-14 6-6 16 0 13 8 6 4 2 14-6 12-4 4-14 4-16-2-6 0-8-4-3-4z" fill="url(#h1)"/>${flowers ? '<circle cx="-5" cy="-22" r="2"/><circle cx="4" cy="-26" r="2"/><circle cx="8" cy="-17" r="2"/><circle cx="-2" cy="-15" r="2"/>' : ''}</g>`;
+  const tuft = (x, y) => `<path d="M${x - 5} ${y}q2-6 3-9M${x} ${y}q0-7 1-11M${x + 5} ${y}q-1-6-3-9" ${P} stroke-width="1.1"/>`;
+  if (season === 'spring') deco += round(110, 78, 1, true) + round(470, 74, 0.9, true) + round(520, 80, 0.7, true);
+  else if (season === 'summer') deco += round(110, 78, 1.05, false) + tuft(160, 84) + tuft(420, 80) + tuft(520, 86) + tuft(40, 90);
+  else deco += pine(100, 80, 1) + pine(124, 84, 0.8) + pine(480, 76, 0.9) + pine(540, 82, 1);
+  if (season === 'autumn') for (const [x, y, a] of [[60, 50, 20], [180, 46, -30], [380, 52, 60], [560, 48, -10]]) deco += `<path d="M${x} ${y}q4-5 8 0q-4 5-8 0z" transform="rotate(${a} ${x} ${y})" ${P} stroke-width="1"/>`;
+  return svg(W, H, `<defs>${WOBBLE}${hatch('h1', 40, 5, 0.9, 0.55)}${hatch('h2', -40, 4, 0.9, 0.6)}</defs><g filter="url(#w)">
+    <path d="${ridge}V${H}H0Z" fill="url(#h1)" fill-opacity="${season === 'winter' ? 0.55 : 0.9}"/>
+    <path d="${shade}" fill="url(#h2)"/>
+    <path d="${ridge}" ${P} stroke-width="1.6"/>
+    <path d="${front}V${H}H0Z" fill="#f6f4ee"/>
+    <path d="${front}" ${P} stroke-width="1.8"/><path d="${front}" transform="translate(1.5 1.2)" ${P} stroke-width="0.8" stroke-opacity="0.6"/>
+    ${road}${sign}${deco}</g>`, ' preserveAspectRatio="none"');
+}
+// 天空：塗鴉太陽（冬天換成月亮）、一朵捲捲的雲和兩隻鳥
+function sketchSky(season) {
+  // P 只有線條設定；要不要填色各自寫（同一個屬性寫兩次 SVG 會整張壞掉）
+  const P = `stroke="${GRAPHITE}" stroke-linecap="round" stroke-linejoin="round"`;
+  let orb;
+  if (season === 'winter') orb = `<path d="M34 10a16 16 0 1 0 10 28a13 13 0 1 1-10-28z" fill="url(#h1)" ${P} stroke-width="1.6"/>`;
+  else {
+    let rays = '';
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; rays += `M${r1(30 + Math.cos(a) * 19)} ${r1(26 + Math.sin(a) * 19)}L${r1(30 + Math.cos(a) * (i % 2 ? 25 : 28))} ${r1(26 + Math.sin(a) * (i % 2 ? 25 : 28))}`; }
+    orb = `<path d="${rays}" fill="none" ${P} stroke-width="1.4"/><circle cx="30" cy="26" r="14" fill="url(#h1)" ${P} stroke-width="1.6"/><path d="M19 22a12 12 0 0 1 21-4" fill="none" ${P} stroke-width="1"/>`;
+  }
+  const cloud = `<path d="M70 44c-8 0-9-10-1-11 0-8 11-11 15-5 4-7 16-6 17 2 8-1 11 9 4 12-1 4-6 4-8 2H70z" ${P} stroke-width="1.5" fill="#f6f4ee"/><path d="M76 40c6 1 12 0 16-3" fill="none" ${P} stroke-width="0.9"/>`;
+  const birds = `<path d="M120 16q4-4 7 0q3-4 7 0M138 26q3-3 5 0q2-3 5 0" fill="none" ${P} stroke-width="1.3"/>`;
+  return svg(160, 60, `<defs>${WOBBLE}${hatch('h1', 40, 4, 0.8, 0.5)}</defs><g filter="url(#w)">${orb}${cloud}${birds}</g>`);
+}
+function sketchPaper() {
+  const R = rng(31);
+  const list = [];
+  for (let i = 0; i < 50; i++) list.push([R() * 200, R() * 200, 2 + R() * 6, R() * 180, '#8a8a90']);
+  return svg(200, 200, `<g stroke-opacity="0.18" stroke-width="0.7" stroke-linecap="round" fill="none">${strokes(list)}</g>`);
+}
+
 // 畫紙的紋理：很淡的纖維
 function paper() {
   const R = rng(3);
@@ -79,7 +187,7 @@ function paper() {
 /* ======================= 梵谷風：漩渦星空、麥田筆觸、絲柏 ======================= */
 // 每季：天空漩渦的兩種筆觸顏色、地面底色、三種筆觸顏色、絲柏顏色
 const GOGH = {
-  winter: { swirl: ['#5b8bd9', '#a9c8f0'], ground: '#1d3550', strokes: ['#2f5d6e', '#3e6f8a', '#f2c230'], cypress: '#0f2a22' },
+  winter: { swirl: ['#5b8bd9', '#a9c8f0'], ground: '#1d3550', strokes: ['#2a4d66', '#33597a', '#4a6f94'], cypress: '#0f2a22' },
   spring: { swirl: ['#d6f0ef', '#8fcfd2'], ground: '#6f9f4a', strokes: ['#9ccb62', '#4f7d34', '#f4f0d8'], cypress: '#24503a' },
   summer: { swirl: ['#ffffff', '#a8c4f2'], ground: '#d9a22a', strokes: ['#f3d04f', '#b97a1c', '#f7e08a'], cypress: '#1f4d33' },
   autumn: { swirl: ['#f6d27a', '#b5541e'], ground: '#b8551f', strokes: ['#e8a33d', '#8f3d1a', '#f2c230'], cypress: '#2a3b22' },
@@ -104,10 +212,10 @@ function goghSky(season) {
   const { swirl: [a, b] } = GOGH[season];
   const R = rng(11), W = 360;
   let s = '';
-  s += wave(36, 6, b, 3, 0, W) + wave(52, 7, a, 3.5, 1.4, W) + wave(70, 6, b, 3, 2.6, W) + wave(112, 5, a, 3, 0.7, W);
-  s += spiral(120, 60, 34, 2.2, a, 4, R) + spiral(120, 60, 24, 1.6, b, 3, R);
-  s += spiral(280, 92, 26, 1.8, a, 3.5, R) + spiral(280, 92, 16, 1.3, b, 2.5, R);
-  return svg(W, 160, `<g opacity="0.9">${s}</g>`);
+  // 只留兩道波浪和一個漩渦，筆觸細一點、淡一點，標題附近不要太花
+  s += wave(30, 5, b, 2.5, 0, W) + wave(118, 5, a, 2.5, 1.4, W);
+  s += spiral(250, 70, 32, 2, a, 3, R) + spiral(250, 70, 20, 1.4, b, 2.2, R);
+  return svg(W, 160, `<g opacity="0.55">${s}</g>`);
 }
 // 冬天：有光暈的星星和月亮
 function goghStars() {
@@ -144,7 +252,7 @@ function goghGround(season) {
   const { ground, strokes: cols } = GOGH[season];
   const R = rng(17), W = 320, H = 50;
   const list = [];
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 70; i++) {
     const c = cols[i % 3 === 2 && R() < 0.5 ? 2 : (R() < 0.5 ? 0 : 1)];
     list.push([R() * W, 14 + R() * 34, 5 + R() * 7, -50 + R() * 30, c]);
   }
@@ -177,6 +285,16 @@ function writeArt(file, lines) {
   fs.writeFileSync(f, s.slice(0, a) + head + lines.join('\n') + '\n' + s.slice(b));
   console.log('寫入', file);
 }
+writeArt('ehon.css', SEASONS.map((s) => `${s === 'winter' ? '' : `html[data-scene="${s}"] `}body.theme-ehon .scene-hills { background-image: ${enc(ehonHills(s))}; }`));
+writeArt('sketch.css', [
+  'body.theme-sketch {',
+  `  --sk-paper: ${enc(sketchPaper())};`,
+  '}',
+  ...SEASONS.map((s) => {
+    const sel = (x) => `${s === 'winter' ? '' : `html[data-scene="${s}"] `}body.theme-sketch ${x}`;
+    return `${sel('.scene-bg')} { --sk-sky: ${enc(sketchSky(s))}; }\n${sel('.scene-hills')} { background-image: ${enc(sketchHills(s))}; }`;
+  }),
+]);
 writeArt('hand.css', [
   'body.theme-hand {',
   `  --hd-paper: ${enc(paper())};`,
