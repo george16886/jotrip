@@ -51,6 +51,17 @@
       line: '#dce8f3', headText: '#ffffff', grad, font: SANS, bold: '700', r: 36 };
   }
 
+  /** 可愛裝飾的配色：行程編號的彩色圓點（dots / dotText）、紙膠帶（tape）、頁首小星星和航線（spark）、背景波卡點（bgDot） */
+  function deco() {
+    const b = document.body.classList;
+    if (b.contains('theme-pixel')) return { dots: ['#55ffff', '#ffff55', '#55ff55', '#ffaaaa'], dotText: '#000033', tape: '', spark: '', bgDot: 'rgba(85,170,255,0.14)' };
+    if (b.contains('theme-ehon')) return { dots: ['#f2a497', '#a8d3e6', '#b9daa5', '#f6d27a'], dotText: '#3e3a39', tape: 'rgba(242,164,151,0.9)', spark: '#f6d27a', bgDot: '#efe3cd' };
+    if (b.contains('theme-sketch')) return { dots: ['#34343a', '#6b6b72'], dotText: '#ffffff', tape: 'rgba(52,52,58,0.14)', spark: '#34343a', bgDot: 'rgba(52,52,58,0.08)' };
+    if (b.contains('theme-hand')) return { dots: ['#d9664f', '#3d84b8', '#5a9a3f', '#d9a13a'], dotText: '#ffffff', tape: 'rgba(95,176,224,0.6)', spark: '#ffffff', bgDot: 'rgba(95,176,224,0.13)' };
+    if (b.contains('theme-gogh')) return { dots: ['#1f3c88', '#c8553d', '#22543d', '#d99a2b'], dotText: '#ffffff', tape: 'rgba(242,194,48,0.85)', spark: '#f2c230', bgDot: 'rgba(31,60,136,0.08)' };
+    return { dots: ['#e2574c', '#2f80c9', '#1f9d6b', '#f0a020'], dotText: '#ffffff', tape: 'rgba(255,190,90,0.8)', spark: '#ffffff', bgDot: 'rgba(47,128,201,0.10)' };
+  }
+
   const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
   function svgImg(svg) {
     if (!svg) return Promise.resolve(null);
@@ -102,6 +113,32 @@
     if (P.stroke) { roundRect(ctx, x, y, w, h, P.r); ctx.lineWidth = P.strokeW; ctx.strokeStyle = P.stroke; ctx.stroke(); }
   }
 
+  /** 紙膠帶：斜斜貼在卡片上緣，有淡淡的條紋 */
+  function tape(ctx, P, cx, cy) {
+    if (!P.tape) return;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.05);
+    ctx.fillStyle = P.tape; ctx.fillRect(-120, -24, 240, 48);
+    ctx.beginPath(); ctx.rect(-120, -24, 240, 48); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 8;
+    for (let x = -150; x < 150; x += 26) { ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x + 40, -30); ctx.stroke(); }
+    ctx.restore();
+  }
+  /** 四角的閃亮小星星 */
+  function sparkle(ctx, P, x, y, r) {
+    ctx.save(); ctx.translate(x, y); ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.quadraticCurveTo(0, 0, 0, r); ctx.quadraticCurveTo(0, 0, -r, 0); ctx.quadraticCurveTo(0, 0, 0, -r);
+    ctx.fillStyle = P.spark; ctx.globalAlpha = 0.9; ctx.fill(); ctx.globalAlpha = 1;
+    if (P.kind === 'ehon' || P.spark === '#34343a') { ctx.lineWidth = 3; ctx.strokeStyle = P.kind === 'ehon' ? P.ink : P.spark; ctx.stroke(); }
+    ctx.restore();
+  }
+  /** 背景的波卡點（像素風是方塊） */
+  function polka(ctx, P, H) {
+    ctx.fillStyle = P.bgDot;
+    for (let y = 24, r = 0; y < H; y += 60, r++) for (let x = r % 2 ? 54 : 24; x < W; x += 60) {
+      if (P.kind === 'pixel') ctx.fillRect(x - 4, y - 4, 8, 8); else { ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+
   /** 頁首：天空、地面、吉祥物；先排好文字，頁首高度跟著文字長短；回傳頁首高度 */
   async function header(ctx, P, H, lines) {
     // 文字排版：小標一行、大標最多兩行（整個寬度）、副標一行（右下角留給吉祥物）
@@ -150,6 +187,14 @@
       ctx.beginPath(); ctx.ellipse(860, hh + 50, 380, 110, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+    if (P.spark) {
+      // 虛線航線：從副標右邊彎彎地飛到吉祥物上方，尾端一架小飛機
+      ctx.save(); ctx.strokeStyle = P.spark; ctx.globalAlpha = 0.75; ctx.lineWidth = 4; ctx.setLineDash([12, 12]); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(W - 330, hh - 70); ctx.quadraticCurveTo(W - 330, hh - 230, W - 150, hh - 232); ctx.stroke();
+      ctx.restore();
+      ctx.font = `44px ${SANS}`; ctx.fillText('✈️', W - 140, hh - 216);
+      [[W - 70, 70, 20], [W - 210, 46, 13], [W - 400, 150, 11], [W - 40, hh - 250, 12]].forEach(([x, y, r]) => sparkle(ctx, P, x, y, r));
+    }
     if (P.kind !== 'pixel') {
       const img = await svgImg((window.ICONS || {})[SCENE_MASCOT[document.documentElement.dataset.scene] || 'snowman']);
       if (img) ctx.drawImage(img, W - 64 - 160, hh - (P.kind === 'ehon' ? 200 : 190), 160, 160);
@@ -165,10 +210,29 @@
     return hh;
   }
 
-  function footer(ctx, P, H) {
-    const brand = (location.host + location.pathname).replace(/index\.html$/, '').replace(/\/$/, '');
-    setFont(ctx, P, 30, false); ctx.fillStyle = P.muted; ctx.textAlign = 'center';
-    ctx.fillText('🧳 ' + brand, W / 2, H - 50); ctx.textAlign = 'left';
+  /** 底部的 JoTrip 小徽章：App 圖示（跟著季節換）、名字和一句標語 */
+  async function footer(ctx, P, H) {
+    const icon = await loadImg(document.querySelector('link[rel="icon"]')?.href || 'icon.svg');
+    const name = 'JoTrip', tag = 'J 人揪，全團一起 Trip';
+    setFont(ctx, P, 50, true); const nw = ctx.measureText(name).width;
+    setFont(ctx, P, 30, false); const tw = ctx.measureText(tag).width;
+    const ih = 76, bh = 104, bw = 26 + ih + 20 + Math.max(nw, tw) + 40, bx = (W - bw) / 2, by = H - 26 - bh;
+    ctx.save();
+    if (P.kind === 'pixel') { ctx.fillStyle = P.card; ctx.fillRect(bx, by, bw, bh); ctx.fillStyle = P.line; ctx.fillRect(bx, by - 6, bw, 6); ctx.fillRect(bx, by + bh, bw, 6); ctx.fillRect(bx - 6, by, 6, bh); ctx.fillRect(bx + bw, by, 6, bh); }
+    else {
+      roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fillStyle = P.card;
+      if (P.kind === 'classic' && !P.stroke) { ctx.shadowColor = 'rgba(22,50,79,0.12)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 4; }
+      ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.lineWidth = P.kind === 'ehon' ? 5 : (P.strokeW || 2) * 0.6; ctx.strokeStyle = P.kind === 'ehon' ? P.ink : (P.stroke || P.line); ctx.stroke();
+    }
+    if (icon) {
+      ctx.save(); roundRect(ctx, bx + 26, by + (bh - ih) / 2, ih, ih, P.kind === 'pixel' ? 0 : 20); ctx.clip();
+      ctx.drawImage(icon, bx + 26, by + (bh - ih) / 2, ih, ih); ctx.restore();
+    }
+    const tx = bx + 26 + ih + 20;
+    setFont(ctx, P, 50, true); ctx.fillStyle = P.kind === 'pixel' ? P.accent : P.text; ctx.fillText(name, tx, by + 54);
+    setFont(ctx, P, 30, false); ctx.fillStyle = P.muted; ctx.fillText(tag, tx, by + 88);
+    ctx.restore();
   }
   function sectionTitle(ctx, P, text, x, y) {
     setFont(ctx, P, 44, true); ctx.fillStyle = P.kind === 'pixel' ? P.accent : P.text; ctx.fillText(text, x, y);
@@ -194,7 +258,7 @@
     const infoY = y;
     if (ih) y += ih + 44;
     // 今日計畫：先排好放得下幾項，卡片高度跟著內容
-    const bottom = H - 120;
+    const bottom = H - 156; // 底下留給 JoTrip 徽章
     const tx = x + 130, tw = w - 170, lh = 52;
     const items = d.items.map((it) => ({ t: stripDone(it.v), done: isDone(it.v) }));
     setFont(ctx, P, 42, false);
@@ -216,6 +280,7 @@
     }
     y += off; end += off;
     card(ctx, P, x, y, w, Math.min(bottom, end + 24) - y);
+    tape(ctx, P, x + w - 170, y);
     sectionTitle(ctx, P, '📍 今日計畫', x + 40, y + 78);
     let ly = y + 146;
     if (!items.length) { setFont(ctx, P, 40, false); ctx.fillStyle = P.muted; ctx.fillText('這天還沒有排行程', x + 40, ly + 10); }
@@ -223,10 +288,10 @@
       const { lines, need } = items[i];
       // 編號
       const cy = ly - 14;
-      ctx.fillStyle = items[i].done ? P.muted : P.accent;
+      ctx.fillStyle = items[i].done ? P.muted : P.dots[i % P.dots.length];
       if (P.kind === 'pixel') ctx.fillRect(x + 44, cy - 28, 56, 56); else { ctx.beginPath(); ctx.arc(x + 72, cy, 28, 0, Math.PI * 2); ctx.fill(); }
       if (P.kind === 'ehon') { ctx.lineWidth = 4; ctx.strokeStyle = P.ink; ctx.stroke(); }
-      setFont(ctx, P, 32, true); ctx.fillStyle = P.kind === 'pixel' ? P.bg : '#fff'; ctx.textAlign = 'center';
+      setFont(ctx, P, 32, true); ctx.fillStyle = items[i].done ? '#fff' : P.dotText; ctx.textAlign = 'center';
       ctx.fillText(items[i].done ? '✓' : String(i + 1), x + 72, cy + 11); ctx.textAlign = 'left';
       setFont(ctx, P, 42, false); ctx.fillStyle = items[i].done ? P.muted : P.text;
       lines.forEach((l, j) => ctx.fillText(l, tx, ly + j * lh));
@@ -243,7 +308,7 @@
       small: `${first.getFullYear()}/${md(first)} – ${md(last)}`, big: state.data.title || '我的旅行', bigSize: 84,
       sub: `${days.length} 天・${cities(days).join('・') || ' '}`,
     });
-    const x = 64, w = W - 128, y = hh + 60, bottom = H - 120;
+    const x = 64, w = W - 128, y = hh + 60, bottom = H - 156;
     const top = y + 120, avail = bottom - 30 - top;
     // 一天一列：放得下就兩行（主題・區域 / 景點），太多天就只留一行，再放不下就省略後面的天數
     let rowH = Math.min(150, avail / days.length), two = rowH >= 108;
@@ -251,12 +316,13 @@
     const fit = Math.floor(avail / rowH);
     const shown = days.length > fit ? days.slice(0, fit - 1) : days;
     card(ctx, P, x, y, w, Math.min(bottom, top + (shown.length + (shown.length < days.length ? 1 : 0)) * rowH + 40) - y);
+    tape(ctx, P, x + w - 170, y);
     sectionTitle(ctx, P, '🗓️ 每日行程', x + 40, y + 78);
     shown.forEach((d, i) => {
       const ry = top + i * rowH;
       if (i) { ctx.fillStyle = P.line; ctx.fillRect(x + 40, ry, w - 80, P.kind === 'ehon' ? 3 : 2); }
       const by = ry + (two ? 58 : rowH / 2 + 14);
-      setFont(ctx, P, 40, true); ctx.fillStyle = P.kind === 'pixel' ? P.warm : P.accent;
+      setFont(ctx, P, 40, true); ctx.fillStyle = P.kind === 'pixel' ? P.warm : (P.kind === 'ehon' ? P.accent : P.dots[i % P.dots.length]);
       ctx.fillText(md(d.date), x + 40, by);
       if (two) { setFont(ctx, P, 28, false); ctx.fillStyle = P.muted; ctx.fillText(`D${days.indexOf(d) + 1}・${WEEK[d.date.getDay()]}`, x + 40, by + 44); }
       const tx = x + 230, tw = w - 270;
@@ -283,15 +349,16 @@
 
   async function draw(kind, d, fmt) {
     const H = SIZES[fmt][0];
-    const P = palette();
+    const P = Object.assign(palette(), deco());
     try { await document.fonts.load(`40px ${P.font}`, '旅行日一二三四五六 0123456789'); } catch {}
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
     ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
+    polka(ctx, P, H);
     if (kind === 'day') await drawDay(ctx, P, H, d, parsePlan().days.findIndex((x) => x.c === d.c));
     else await drawOverview(ctx, P, H);
-    footer(ctx, P, H);
+    await footer(ctx, P, H);
     return new Promise((ok) => cv.toBlob(ok, 'image/png'));
   }
 
