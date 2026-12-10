@@ -259,13 +259,15 @@ async function geocodeRoute(env, id, raw, bm) {
   if (!Array.isArray(qs)) return fail('geocode 格式不對');
   const geo = await geocode(env, qs.slice(0, 25), row.cc);
   const more = qs.slice(0, 25).some((q) => String(q || '').trim() && !(String(q).trim() in geo));
-  return json({ geo, more });
+  return json({ geo, more, busy: !!geo.busy });
 }
 
 /** 回傳 {q: {lat, lng, addr, cc} | null}；沒查到的（超過每次上限）不會出現在結果裡，網頁下次再問 */
 async function geocode(env, queries, tripCc) {
   const lang = LANG[tripCc] || (tripCc ? 'en' : 'zh-TW');
   const out = {};
+  const gate = osmGate(env);
+  let busy = false;
   let todo = [];
   const ck = (q) => `v3|${tripCc}|${lang}|${q}`; // v3：先用 Google 查
   const save = (q, res) => env.DB.prepare('INSERT OR REPLACE INTO geo (k, json, ts) VALUES (?, ?, ?)').bind(ck(q), JSON.stringify(res), Date.now()).run();
@@ -289,9 +291,9 @@ async function geocode(env, queries, tripCc) {
           let g = j.geo?.[q];
           if (!g) continue;
           // Google 只給到城市／鄉鎮（店名常這樣）：在附近幾公里內用 OpenStreetMap 找這家店，找到就用它
-          if (!precise(g) && !/^https?:\/\//i.test(q) && refined < 3) {
-            if (refined++) await new Promise((r) => setTimeout(r, 1100));
-            const near = await nominatimSearch(q, lang, tripCc, g).catch(() => null);
+          if (!precise(g) && !/^https?:\/\//i.test(q) && refined < 3 && !busy) {
+            refined++;
+            const near = await nominatimSearch(gate, q, lang, tripCc, g).catch((e) => { if (e instanceof OsmBusy) busy = true; return null; });
             if (near && precise(near)) g = near;
           }
           out[q] = g; await save(q, g);
@@ -301,26 +303,49 @@ async function geocode(env, queries, tripCc) {
     todo = todo.filter((q) => !(q in out));
   }
   // 2. Google 查不到（或額度用完）的，改用 OpenStreetMap
-  for (const [i, q] of todo.slice(0, PER_REQUEST).entries()) {
-    if (i) await new Promise((r) => setTimeout(r, 1100));
+  for (const q of todo.slice(0, PER_REQUEST)) {
+    if (busy) break;
     let res = null;
-    try { res = /^https?:\/\//i.test(q) ? await geocodeLink(q, lang, tripCc) : await searchLoose(q, lang, tripCc); } catch {}
+    try { res = /^https?:\/\//i.test(q) ? await geocodeLink(gate, q, lang, tripCc) : await searchLoose(gate, q, lang, tripCc); }
+    catch (e) { if (e instanceof OsmBusy) { busy = true; break; } } // 排不到隊：不存「查不到」，網頁等一下再問
     out[q] = res;
     await save(q, res);
   }
+  if (busy) Object.defineProperty(out, 'busy', { value: true }); // 不會出現在 JSON 裡
   return out;
 }
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
+/* OpenStreetMap 的公用查詢規定整個網站每秒最多 1 次。Worker 同時有很多個在跑，彼此不知道對方，
+ * 所以在 D1 的 limits 表放一列 osm：n 是「最後一個排到的時間」。每次要查先用一個原子的 upsert 排一個位子
+ * （上一個位子 + 1.1 秒，或現在），再等到那個時間才送出。隊伍已經排超過 6 秒就不排了（不佔位子），
+ * 回傳 busy，網頁等一下再問。 */
+const OSM_GAP = 1100, OSM_MAX_WAIT = 6000, OSM_BUDGET = 20000;
+class OsmBusy extends Error {}
+function osmGate(env) {
+  const deadline = Date.now() + OSM_BUDGET; // 一個請求最多排 20 秒，剩下的讓網頁下次再問
+  return async () => {
+    const now = Date.now();
+    if (now > deadline) throw new OsmBusy();
+    const r = await env.DB.prepare(
+      `INSERT INTO limits (k, day, n) VALUES ('osm', '', ?1)
+       ON CONFLICT(k) DO UPDATE SET n = MAX(n + ?2, ?1) WHERE n + ?2 <= ?1 + ?3
+       RETURNING n`).bind(now, OSM_GAP, Math.min(OSM_MAX_WAIT, deadline - now)).first();
+    if (!r) throw new OsmBusy();
+    const wait = r.n - Date.now();
+    if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+  };
+}
 const UA = { 'User-Agent': 'JoTrip/1.0 (travel planner)' };
 
 /** 地址有沒有到路名、門牌這一級（沒有的話大概只到城市、鄉鎮） */
 const precise = (g) => /[路街道號号巷弄段丁目番町通]|\d{2,}/.test(String(g?.addr || '').replace(/^\d{3,6}/, '').replace(/^〒?\d{3}-\d{4}/, ''));
 
-async function nominatimSearch(q, lang, onlyCc = '', near = null) {
+async function nominatimSearch(gate, q, lang, onlyCc = '', near = null) {
   let only = onlyCc ? `&countrycodes=${onlyCc.toLowerCase()}` : ''; // 限定在旅行的國家，免得跑到別的國家去
   // near：只在這個點附近（約 ±8 公里）找
   if (near) only += `&bounded=1&viewbox=${near.lng - 0.08},${near.lat + 0.08},${near.lng + 0.08},${near.lat - 0.08}`;
+  await gate();
   const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=1&addressdetails=1&accept-language=${encodeURIComponent(lang)}${only}&q=${encodeURIComponent(q)}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) return null;
   const [g] = await r.json();
@@ -329,7 +354,8 @@ async function nominatimSearch(q, lang, onlyCc = '', near = null) {
   return { lat: Number(g.lat), lng: Number(g.lon), addr: formatAddr(g, cc), cc };
 }
 
-async function nominatimReverse(lat, lng, lang) {
+async function nominatimReverse(gate, lat, lng, lang) {
+  await gate();
   const r = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=${encodeURIComponent(lang)}&lat=${lat}&lon=${lng}`, { headers: { ...UA, 'Accept-Language': lang }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) return null;
   const g = await r.json();
@@ -342,7 +368,7 @@ async function nominatimReverse(lat, lng, lang) {
  * Google 地圖連結 → 座標。短網址（maps.app.goo.gl）先跟著轉址拿到完整網址；
  * 網址裡有座標就用座標（!3d…!4d… 是地點本身，@… 是地圖中心），沒有就用網址裡的地名去查。
  */
-async function geocodeLink(url, lang, cc = '') {
+async function geocodeLink(gate, url, lang, cc = '') {
   let u = url;
   for (let hop = 0; hop < 6; hop++) {
     let host = '';
@@ -365,10 +391,10 @@ async function geocodeLink(url, lang, cc = '') {
   if (m) {
     const lat = Number(m[1]), lng = Number(m[2]);
     if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-    const rev = await nominatimReverse(lat, lng, lang).catch(() => null);
+    const rev = await nominatimReverse(gate, lat, lng, lang).catch((e) => { if (e instanceof OsmBusy) throw e; return null; });
     return { lat, lng, addr: rev?.addr || place || '', cc: rev?.cc || '' };
   }
-  if (place && !/^https?:/i.test(place)) return searchLoose(place, lang, cc);
+  if (place && !/^https?:/i.test(place)) return searchLoose(gate, place, lang, cc);
   return null;
 }
 
@@ -398,10 +424,9 @@ function looseCandidates(q) {
   return [...new Set(out.map((x) => x.trim()).filter((x) => x.length >= 2))].slice(0, 6);
 }
 
-async function searchLoose(q, lang, cc = '') {
-  for (const [i, t] of looseCandidates(q).entries()) {
-    if (i) await new Promise((r) => setTimeout(r, 1100));
-    const res = await nominatimSearch(t, lang, cc);
+async function searchLoose(gate, q, lang, cc = '') {
+  for (const t of looseCandidates(q)) {
+    const res = await nominatimSearch(gate, t, lang, cc);
     if (res) return res;
   }
   return null;

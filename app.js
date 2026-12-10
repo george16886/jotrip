@@ -1182,20 +1182,27 @@ function geocodeAll(queries) {
   if (!geoInflight.has(key)) geoInflight.set(key, geocodeFetch(queries).finally(() => geoInflight.delete(key)));
   return geoInflight.get(key);
 }
-async function geocodeFetch(queries) {
+async function geocodeFetch(queries, tries = 0) {
   // 沒查過的要查；查不到的隔一天再試
   const need = [...new Set(queries)].filter((q) => q && (geoCache[q] === undefined || (geoCache[q] === null && Date.now() - (geoCache['miss:' + q] || 0) > 864e5)));
   if (!need.length || !CFG.APPS_SCRIPT_URL) return;
   const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(need))));
   const j = await res.json();
   if (!j.geo) { state.geoOutdated = true; return; }
+  let got = 0;
   for (const q of need) {
     if (!(q in j.geo)) continue; // 這次沒查（後端每次有上限），下面再問
+    got++;
     geoCache[q] = j.geo[q] || null;
     if (!j.geo[q]) geoCache['miss:' + q] = Date.now();
   }
   try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch {}
-  if (j.more) { await geocodeFetch(need.filter((q) => geoCache[q] === undefined)); safeRender(); }
+  if (j.more) {
+    // 後端在排隊（大家共用 OpenStreetMap 每秒 1 次）而且這次一個都沒查到：等一下再問，越等越久，最多再問 5 次
+    if (j.busy && !got) { if (tries >= 5) return; await new Promise((ok) => setTimeout(ok, 4000 * (tries + 1))); }
+    await geocodeFetch(need.filter((q) => geoCache[q] === undefined), got ? 0 : tries + 1);
+    safeRender();
+  }
 }
 
 let leafletP = null;
