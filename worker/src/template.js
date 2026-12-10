@@ -108,16 +108,46 @@ export function buildTrip(T) {
     g.setRow(1, p0, P);
     g.set(1, total, 'TOTAL');
     g.set(5, 1, '日期'); g.set(5, 2, 'item'); g.set(5, split, '分攤'); g.set(5, total, '備註');
+    // 東京範例（網站的範例旅行 ?demo）：一整趟的帳，有人代墊、只分給部分人、外幣換算
+    // [分類, 第幾天, 項目, 誰付（成員序號）, 金額（日圓；null = 台幣）, 台幣, 分給誰（成員序號；空 = 大家平分）, 備註]
+    const rich = T.sample && tokyo && n >= 4 && [
+      ['住', null, '淺草飯店 2 晚（出發前刷卡）', 0, null, 12000, [], '分攤空白就是大家平分'],
+      ['住', null, '新宿飯店 2 晚', 2, null, 15000, [], ''],
+      ['行', 0, '成田特快 N\'EX ×4', 2, 12280, 2579, [], ''],
+      ['行', 0, 'Suica 儲值 ×4', 1, 8000, 1680, [], ''],
+      ['行', 3, '計程車回飯店', 3, 3400, 714, [0, 3], '只有小明、阿強搭 → 分攤寫他們的名字'],
+      ['吃', 0, '一蘭拉麵', 1, 4560, 958, [], ''],
+      ['吃', 1, '築地海鮮丼', 0, 9800, 2058, [], ''],
+      ['吃', 1, '浪花家鯛魚燒', 2, 1200, 252, [1, 2], ''],
+      ['吃', 2, '新宿居酒屋', 3, 18600, 3906, [], '阿強請客刷卡，之後大家平分'],
+      ['吃', 3, '便利商店早餐', 1, 2100, 441, [], ''],
+      ['玩', 1, '晴空塔展望台 ×4', 0, 12400, 2604, [], ''],
+      ['玩', 2, '澀谷 SKY ×3', 2, 7500, 1575, [0, 1, 2], '阿強沒去'],
+      ['買', 3, '唐吉訶德：幫阿美代買藥妝', 1, 6800, 1428, [2], '代買 → 分攤只寫阿美'],
+      ['買', 4, '機場伴手禮', 3, 5000, 1050, [0, 3], ''],
+    ];
     let r = 7;
     for (const s of ['住', '行', '吃', '玩', '買']) {
       g.set(r++, 1, s);
-      if (T.sample && s === '住') {
-        g.set(r, 2, '（範例）飯店訂金'); g.set(r, p0, 12000); g.set(r, total, '分攤空白就是大家平分'); r++;
-      }
-      if (T.sample && s === '吃') {
-        g.set(r, 1, iso(day(0))); g.set(r, 2, '（範例）拉麵'); g.set(r, Math.min(p0 + 1, pN), 800);
-        if (n >= 2) g.set(r, split, P.slice(0, 2).join(','));
-        g.set(r, total, '只有前兩個人吃 → 分攤寫他們的名字'); r++;
+      if (rich) {
+        for (const [sec, d, item, who, jpy, twd, parts, memo] of rich) {
+          if (sec !== s) continue;
+          if (d != null) g.set(r, 1, iso(day(Math.min(d, T.days - 1))));
+          g.set(r, 2, item); g.set(r, p0 + who, twd);
+          if (parts.length) g.set(r, split, parts.map((i) => P[i]).join(','));
+          const note = [jpy ? '¥' + jpy.toLocaleString('en-US') + '（匯率 0.21）' : '', memo].filter(Boolean).join('・');
+          if (note) g.set(r, total, note);
+          r++;
+        }
+      } else {
+        if (T.sample && s === '住') {
+          g.set(r, 2, '（範例）飯店訂金'); g.set(r, p0, 12000); g.set(r, total, '分攤空白就是大家平分'); r++;
+        }
+        if (T.sample && s === '吃') {
+          g.set(r, 1, iso(day(0))); g.set(r, 2, '（範例）拉麵'); g.set(r, Math.min(p0 + 1, pN), 800);
+          if (n >= 2) g.set(r, split, P.slice(0, 2).join(','));
+          g.set(r, total, '只有前兩個人吃 → 分攤寫他們的名字'); r++;
+        }
       }
       r++;
     }
@@ -132,10 +162,18 @@ export function buildTrip(T) {
     if (T.sample && tokyo) {
       eat.set(3, 1, '拉麵'); eat.set(4, 1, city);
       eat.set(4, 2, '一蘭 新宿中央東口店', mapLink('一蘭 新宿中央東口店')); eat.setRow(4, 3, ['一蘭 新宿中央東口店', '東京都新宿区新宿3丁目34-11']);
-      eat.set(5, 1, '甜點'); eat.set(6, 1, city);
-      eat.set(6, 2, '淺草 浪花家', mapLink('浪花家総本店')); eat.set(6, 3, '浪花家総本店');
+      eat.set(5, 1, '海鮮'); eat.set(6, 1, city);
+      eat.set(6, 2, '築地場外市場', mapLink('築地場外市場')); eat.setRow(6, 3, ['築地場外市場', '東京都中央区築地4丁目16-2']);
+      eat.set(7, 1, '甜點'); eat.set(8, 1, city);
+      eat.set(8, 2, '麻布十番 浪花家', mapLink('浪花家総本店')); eat.set(8, 3, '浪花家総本店');
+      eat.set(9, 1, '居酒屋'); eat.set(10, 1, city);
+      eat.set(10, 2, '新宿 思い出横丁', mapLink('思い出横丁')); eat.setRow(10, 3, ['思い出横丁', '東京都新宿区西新宿1丁目2']);
       spot.set(3, 1, '必去'); spot.set(4, 1, city);
       spot.set(4, 2, '東京鐵塔', mapLink('東京タワー')); spot.set(4, 3, '東京タワー'); spot.set(4, 6, '東京都港区芝公園4丁目2-8');
+      spot.set(5, 1, '拜拜'); spot.set(6, 1, city);
+      spot.set(6, 2, '淺草寺', mapLink('浅草寺')); spot.set(6, 3, '浅草寺'); spot.set(6, 6, '東京都台東区浅草2丁目3-1');
+      spot.set(7, 1, '夜景'); spot.set(8, 1, city);
+      spot.set(8, 2, '澀谷 SKY', mapLink('SHIBUYA SKY')); spot.set(8, 3, 'SHIBUYA SKY'); spot.set(8, 6, '東京都渋谷区渋谷2丁目24-12');
     } else if (T.sample) {
       eat.set(3, 1, '想吃的'); eat.set(4, 1, city);
       eat.set(4, 2, '（範例）改成店名，可以貼 Google 地圖連結', mapLink(city + ' 餐廳')); eat.set(4, 3, '（當地語言的店名，給司機看用）');

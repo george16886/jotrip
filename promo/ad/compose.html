@@ -78,12 +78,11 @@
   #cta .icon { width: 380px; height: 380px; left: 350px; top: 230px; border-radius: 84px; }
   #ctaTitle { position: absolute; left: 0; right: 0; top: 650px; text-align: center; font-size: 190px; font-weight: 900; text-shadow: 0 12px 0 rgba(20,50,100,.3); }
   #ctaTag { position: absolute; left: 0; right: 0; top: 910px; text-align: center; font-size: 64px; font-weight: 900; }
-  #ctaCard { position: absolute; left: 90px; right: 90px; top: 1090px; background: #fff; color: #22344a; border-radius: 48px; padding: 44px 40px; text-align: center; box-shadow: 0 16px 0 rgba(20,50,100,.25); }
-  #ctaCard .k { font-size: 38px; font-weight: 700; opacity: .65; }
-  #ctaCard .u { font-size: 54px; font-weight: 900; margin-top: 10px; color: #2f6fb0; letter-spacing: .5px; }
-  #ctaBtn { position: absolute; left: 0; right: 0; top: 1420px; text-align: center; }
-  #ctaBtn b { display: inline-block; background: #e2574c; color: #fff; font-size: 56px; font-weight: 900; padding: 26px 64px; border-radius: 999px; box-shadow: 0 12px 0 #a83a31; }
-  #ctaFoot { position: absolute; left: 0; right: 0; top: 1610px; text-align: center; font-size: 44px; font-weight: 700; color: #22344a; }
+  #ctaCard, #ctaDemo { position: absolute; left: 90px; right: 90px; top: 1060px; background: #fff; color: #22344a; border-radius: 48px; padding: 44px 40px; text-align: center; box-shadow: 0 16px 0 rgba(20,50,100,.25); }
+  #ctaDemo { top: 1330px; }
+  #ctaCard .k, #ctaDemo .k { font-size: 38px; font-weight: 700; opacity: .65; }
+  #ctaCard .u, #ctaDemo .u { font-size: 50px; font-weight: 900; margin-top: 10px; color: #2f6fb0; letter-spacing: .5px; white-space: nowrap; }
+  #ctaDemo .u { color: #e2574c; font-size: 42px; letter-spacing: 0; }
 
   #flash { position: absolute; inset: 0; background: #fff; pointer-events: none; }
 </style>
@@ -143,8 +142,7 @@
     <div id="ctaTitle"></div>
     <div id="ctaTag">行程、記帳、行李，同一個網址</div>
     <div id="ctaCard"><div class="k">手機打開就能用・加到主畫面像 App</div><div class="u">george16886.github.io/tripkit</div></div>
-    <div id="ctaBtn"><b>👀 先看範例旅行</b></div>
-    <div id="ctaFoot">網址後面加 ?demo，隨便玩都不會存</div>
+    <div id="ctaDemo"><div class="k">👀 先看範例旅行・隨便玩都不會存</div><div class="u">george16886.github.io/tripkit/?demo</div></div>
   </div>
 
   <div id="flash"></div>
@@ -381,11 +379,10 @@ function drawCta(t, local, dur, sc, prev) {
   const ik = seg(local, .05, .65);
   $('ctaIcon').style.transform = `translateY(${Math.sin(t * 2.4) * 10}px) scale(${outBack(ik, 2.6)}) rotate(${(1 - outCubic(ik)) * 25}deg)`;
   popChars(spans($('ctaTitle'), 'JoTrip', 'cta'), local, .3, .05, .38, 140);
-  const a = seg(local, .75, 1.05), b = seg(local, 1.15, 1.5), c = seg(local, 1.6, 1.9), d = seg(local, 1.9, 2.2);
+  const a = seg(local, .75, 1.05), b = seg(local, 1.15, 1.5), c = seg(local, 1.55, 1.9);
   $('ctaTag').style.opacity = a; $('ctaTag').style.transform = `translateY(${(1 - outCubic(a)) * 40}px)`;
   $('ctaCard').style.opacity = b; $('ctaCard').style.transform = `translateY(${(1 - outBack(b, 2)) * 120}px)`;
-  $('ctaBtn').style.opacity = c; $('ctaBtn').style.transform = `translateY(${(1 - outCubic(c)) * 40}px)`;
-  $('ctaFoot').style.opacity = d;
+  $('ctaDemo').style.opacity = c; $('ctaDemo').style.transform = `translateY(${(1 - outBack(c, 2)) * 120}px)`;
   $('earth2').style.transform = `translateY(${(1 - outCubic(seg(local, 0, .8))) * 400}px) rotate(${t * 4}deg)`;
 }
 

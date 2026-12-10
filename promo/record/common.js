@@ -59,6 +59,8 @@ async function setup() {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => { if (!/Turnstile/.test(e.message)) console.log('PAGEERR', e.message); });
   await p.clock.setFixedTime(now);
+  // 重新載入範例前調回「今天」，範例的出發日才會跟第一次一樣（今天＋14 天）
+  p.toToday = () => p.clock.setFixedTime(now);
   // 載入後把時間調到旅行第 2 天早上（今天卡片、下一站）
   p.toTripDay2 = () => p.clock.setFixedTime(new Date(iso(new Date(start.getTime() + DAY)) + 'T10:00:00+08:00').getTime());
 

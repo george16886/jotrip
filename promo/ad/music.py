@@ -1,11 +1,12 @@
 """廣告片的配樂和音效（原創，程式合成，沒有版權問題）：python music.py timeline.json out.wav
 
-跟 timeline.json 對齊，timeline.json 的 BPM（目前 100：一拍 0.6 秒、一小節 2.4 秒）：
-- 開場聊天：低音鋪底、輕輕的滴答聲，每則訊息一聲「叮咚」；兩行字出現時各一個鐘聲和弦，接小小的上升音效
-- 4 秒品牌亮相：樂器進來（C–G–Am–F），主旋律從 7 秒開始
-- 每換一個功能：「咻」一聲
-- 「免費…」清單：每一行一聲輕的鐘聲
-- 結尾：再兩小節，最後一個和弦延長、淡出
+輕爵士：搖擺八分音符、walking bass、Rhodes 電鋼琴、ride 鈸和鼓刷、鐵琴主旋律。
+和弦 Cmaj9–Am9–Dm9–G13（I–vi–ii–V），一小節一個；節拍和每一段的時間都讀 timeline.json（目前 90 BPM）。
+- 開場聊天：只有電鋼琴和輕輕的鼓刷，每則訊息一聲「叮」；兩行字出現時各一個鐵琴和弦
+- 品牌亮相：貝斯、鼓進來，主旋律從「建立旅行」那段開始
+- 換功能：鼓刷輕掃一下
+- 「免費…」清單：每一行一個鐵琴音
+- 結尾：一小節之後停在 Cmaj9，延長、淡出
 """
 import json
 import sys
@@ -19,11 +20,14 @@ out = sys.argv[2] if len(sys.argv) > 2 else 'music.wav'
 DUR = TL['duration']
 BEAT = 60 / TL['bpm']
 BAR = 4 * BEAT
-N = int((DUR + 1) * SR)
+SWING = 2 / 3  # 反拍落在一拍的 2/3（三連音搖擺）
+N = int((DUR + 2) * SR)
 L = np.zeros(N)
 R = np.zeros(N)
-rng = np.random.default_rng(11)
+rng = np.random.default_rng(5)
 SC = {s['id']: s for s in TL['scenes']}
+REV = SC['reveal']['start']
+CTA = SC['cta']['start']
 
 
 def hz(m):
@@ -41,6 +45,10 @@ def add(t, sig, vol, pan=0.0):
     R[i:i + len(sig)] += sig * vol * (1 + min(0, pan))
 
 
+def tt(length):
+    return np.arange(int(length * SR)) / SR
+
+
 def env(n, tau, attack=0.004):
     e = np.exp(-np.arange(n) / SR / tau)
     a = int(attack * SR)
@@ -49,217 +57,208 @@ def env(n, tau, attack=0.004):
     return e
 
 
-def tt(length):
-    return np.arange(int(length * SR)) / SR
+def release(sig, length, rel=0.08):
+    """length 秒之後在 rel 秒內收掉"""
+    n, k = int(length * SR), int(rel * SR)
+    if n >= len(sig):
+        return sig
+    sig = sig.copy()
+    sig[n:n + k] *= np.linspace(1, 0, len(sig[n:n + k]))
+    sig[n + k:] = 0
+    return sig
 
 
-def lowpass(x, a):
-    y = np.empty_like(x)
-    acc = 0.0
-    for i in range(len(x)):  # 一階低通（樣本不多，直接跑）
-        acc += a * (x[i] - acc)
-        y[i] = acc
-    return y
+def eighth(k):
+    """一小節裡第 k 個八分音符（0–7）的時間，反拍搖擺"""
+    return (k // 2 + (SWING if k % 2 else 0)) * BEAT
 
 
 # ---------- 音色 ----------
-def bell(m, length=1.2):
-    t = tt(length + .8)
+def rhodes(m, length):
+    t = tt(length + 1.2)
     f = hz(m)
-    s = np.sin(2 * np.pi * f * t) + .4 * np.sin(2 * np.pi * 2 * f * t) + .15 * np.sin(2 * np.pi * 3.01 * f * t) + .08 * np.sin(2 * np.pi * 4.2 * f * t)
-    return s * env(len(t), .5)
+    idx = 1.6 * np.exp(-t / .25)  # 起音時亮、之後變圓
+    s = np.sin(2 * np.pi * f * t + idx * np.sin(2 * np.pi * f * t))
+    s += .12 * np.sin(2 * np.pi * 14 * f * t) * np.exp(-t / .03)  # 敲擊的「叮」
+    s *= 1 + .18 * np.sin(2 * np.pi * 4.5 * t)  # 顫音
+    return release(s * env(len(t), 1.4, .003), length, .25)
 
 
-def pluck(m, length=.5):
-    t = tt(length)
+def vibes(m, length=1.0):
+    t = tt(length + 1.5)
     f = hz(m)
-    s = 2 / np.pi * np.arcsin(np.sin(2 * np.pi * f * t)) + .3 * np.sin(2 * np.pi * 2 * f * t)
-    return s * env(len(t), .14)
+    s = np.sin(2 * np.pi * f * t) + .25 * np.sin(2 * np.pi * 4 * f * t) * np.exp(-t / .15) + .1 * np.sin(2 * np.pi * 10 * f * t) * np.exp(-t / .04)
+    s *= 1 + .3 * np.sin(2 * np.pi * 5.5 * t)  # 鐵琴的馬達顫音
+    return release(s * env(len(t), 1.3, .002), length + .3, .4)
 
 
-def saw_pad(ms, length):
-    t = tt(length)
+def upright(m, length):
+    t = tt(length + .1)
+    f = hz(m)
+    s = np.sin(2 * np.pi * f * t) + .45 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t / .12) + .15 * np.sin(2 * np.pi * 3 * f * t) * np.exp(-t / .05)
+    return release(s * env(len(t), .55, .008), length, .05)
+
+
+def ride(accent=1.0):
+    t = tt(1.2)
     s = np.zeros(len(t))
-    for m in ms:
-        for d in (-.08, .08):
-            f = hz(m + d)
-            s += 2 * ((t * f) % 1) - 1
-    s = lowpass(s / len(ms), .06)
-    a = np.minimum(1, t / .25) * np.minimum(1, (length - t) / .3)
-    return s * a
+    for f in (3520, 4170, 5310, 6280, 7470):  # 不成倍數的金屬泛音
+        s += np.sign(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)))
+    s = s / 5 * .5 + np.diff(rng.standard_normal(len(t)), prepend=0) * .5
+    ping = np.sin(2 * np.pi * 2650 * t) * np.exp(-t / .06) * .6
+    return (s * env(len(t), .45, .001) + ping) * accent
 
 
-def bass(m, length):
-    t = tt(length)
-    f = hz(m)
-    s = np.sin(2 * np.pi * f * t) + .35 * np.sin(2 * np.pi * 2 * f * t) + .1 * np.sign(np.sin(2 * np.pi * f * t))
-    return s * np.minimum(1, (length - t) / .02) * env(len(t), .5, .005)
+def chick():
+    t = tt(.08)
+    return np.diff(rng.standard_normal(len(t)), n=2, prepend=[0, 0]) * env(len(t), .015, .002) * .3
 
 
-def kick(big=False):
-    t = tt(.35 if big else .22)
-    f = 45 + (140 if big else 110) * np.exp(-t / .035)
-    return np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(t), .12 if big else .07, .001)
-
-
-def noise(length, tau, hp=1):
-    s = rng.standard_normal(int(length * SR))
-    for _ in range(hp):
-        s = np.diff(s, prepend=0)
-    return s * env(len(s), tau, .001)
-
-
-def clap():
-    s = np.zeros(int(.25 * SR))
-    for k, d in enumerate((0, .011, .022)):
-        n = noise(.2, .02 if k < 2 else .07)
-        i = int(d * SR)
-        s[i:i + len(n)] += n[: len(s) - i]
-    return s
-
-
-def crash(length=2.0):
-    return noise(length, .7, 2) * .6
-
-
-def whoosh(length=.45, up=True):
+def brush(length=.35, tau=.12):
     n = rng.standard_normal(int(length * SR))
-    t = np.linspace(0, 1, len(n))
-    a = (t if up else 1 - t) ** 2 * np.sin(np.pi * t) ** .5
-    k = .02 + .25 * (t if up else 1 - t)
     y = np.empty_like(n)
     acc = 0.0
-    for i in range(len(n)):
-        acc += k[i] * (n[i] - acc)
+    for i in range(len(n)):  # 一階低通，聲音比較柔
+        acc += .35 * (n[i] - acc)
         y[i] = acc
-    return y * a * 3
+    return y * env(len(y), tau, .03)
 
 
-def riser(length):
-    t = tt(length)
-    f = 200 * 2 ** (t / length * 3)
-    tone = np.sin(2 * np.pi * np.cumsum(f) / SR)
-    nz = whoosh(length, True) / 3
-    return (tone * .25 + nz) * (t / length) ** 2
+def kick():
+    t = tt(.25)
+    f = 48 + 50 * np.exp(-t / .03)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(t), .09, .002)
 
 
-def blip(m1, m2):
-    s = np.zeros(int(.3 * SR))
-    for k, m in enumerate((m1, m2)):
-        t = tt(.18)
-        x = np.sin(2 * np.pi * hz(m) * t) * env(len(t), .06, .002)
-        i = int(k * .075 * SR)
-        s[i:i + len(x)] += x
-    return s
+def swell(length):
+    """鈸聲慢慢變大（反過來的鈸）"""
+    r = ride(1)[: int(length * SR)]
+    return r[::-1] * np.linspace(0, 1, len(r)) ** 2
 
 
-def boom():
-    t = tt(1.2)
-    f = 30 + 60 * np.exp(-t / .08)
-    return np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(t), .4, .001)
+def ding(m):
+    t = tt(.4)
+    return np.sin(2 * np.pi * hz(m) * t) * env(len(t), .12, .002) + .3 * np.sin(2 * np.pi * 2 * hz(m) * t) * env(len(t), .05, .002)
 
 
 # ---------- 和弦 ----------
-CHORDS = [(48, [60, 64, 67]), (43, [59, 62, 67]), (45, [57, 60, 64]), (41, [57, 60, 65])]  # C G Am F
-MEL = [  # 每小節 8 個八分音符，None 是休止
-    [76, None, 79, 81, 79, None, 76, 74], [74, None, 79, None, 81, 79, 74, None],
-    [72, None, 76, 81, 79, None, 76, None], [77, 76, 77, 79, 81, None, 79, None],
-    [84, None, 83, 81, 79, None, 76, 79], [83, None, 81, 79, 74, None, 79, None],
-    [81, None, 79, 76, 72, None, 76, 79], [77, None, 79, 81, 84, None, None, None],
+# (貝斯根音, 電鋼琴的無根音型)
+CHORDS = [
+    (36, [64, 67, 71, 74]),  # Cmaj9
+    (33, [60, 64, 67, 71]),  # Am9
+    (38, [65, 69, 72, 76]),  # Dm9
+    (31, [65, 71, 76, 81]),  # G13
+]
+# 鐵琴主旋律：每小節 (第幾個八分音符, 音, 長度幾個八分音符)
+MEL = [
+    [(1, 76, 1), (2, 79, 1), (3, 81, 2), (6, 79, 1), (7, 76, 1)],
+    [(0, 72, 3), (4, 76, 1), (5, 74, 1), (6, 72, 2)],
+    [(1, 77, 1), (2, 81, 1), (3, 84, 2), (6, 83, 1), (7, 81, 1)],
+    [(0, 79, 4), (5, 77, 1), (6, 76, 1), (7, 74, 1)],
+    [(0, 76, 1), (1, 79, 1), (2, 84, 2), (4, 83, 1), (5, 81, 1), (6, 79, 2)],
+    [(1, 81, 1), (2, 79, 1), (3, 76, 1), (4, 72, 4)],
+    [(0, 77, 1), (1, 76, 1), (2, 74, 1), (3, 72, 1), (4, 74, 2), (6, 77, 2)],
+    [(0, 76, 6)],
 ]
 
-# ---------- 開場（0–4 秒） ----------
-H = TL['hook']
-REV = SC['reveal']['start']  # 品牌亮相、樂器進來的時間
-add(0, saw_pad([45, 52, 57, 60], REV - .1), .3)
-add(0, bass(33, REV - .1), .3)
-for k in range(32):  # 十六分音符的滴答，越來越大聲
-    t = k * BEAT / 4
-    if t >= H['slam1']:
-        break
-    add(t, noise(.03, .008, 2), .03 + .03 * t / H['slam1'], .3 if k % 2 else -.3)
-for i, (_, _, t) in enumerate(H['msgs']):
-    add(t, blip(84 + (i % 3) * 2, 91 + (i % 2) * 2), .3, -.25 if i % 2 else .25)
-for t, ms in ((H['slam1'], [69, 72, 76]), (H['slam2'], [71, 74, 79])):
-    for k, m in enumerate(ms):
-        add(t + k * .03, bell(m, 1.2), .22)
-add(H['slam2'] + .2, riser(REV - H['slam2'] - .2), .18)
+
+def walk(root, nxt):
+    """walking bass：根音、三音、五音，最後一拍半音接到下一個和弦"""
+    third = root + (3 if root in (33, 38) else 4)
+    approach = nxt - 1 if nxt % 12 == 0 else nxt + 1
+    return [root, third, root + 7, approach if abs(approach - root) < 12 else nxt - 1]
 
 
-# ---------- 主段落（4 秒到三個「免」之前，結尾再一次） ----------
-def groove(t0, t1, melody_from=None):
-    bars = int(np.ceil((t1 - t0) / BAR - 1e-9))
+def comp(s, notes, vol=.095):
+    """電鋼琴 Charleston 節奏：第 1 拍、第 2 拍的反拍"""
+    for k, ln in ((0, 1.2), (3, 1.6)):
+        for j, m in enumerate(notes):
+            add(s + eighth(k) + j * .006, rhodes(m, ln * BEAT), vol, -.25)
 
-    def add_(t, *x):  # 最後一小節不完整時，超過 t1 的音不放
-        if t < t1 - 1e-6:
-            add(t, *x)
 
-    for b in range(bars):
+def band(t0, t1, melody_from=None):
+    """全部樂器，從 t0 到 t1（最後一小節不完整就截掉）"""
+    b = 0
+    while t0 + b * BAR < t1 - 1e-6:
         s = t0 + b * BAR
         root, notes = CHORDS[b % 4]
-        add_(s, saw_pad([n - 12 for n in notes] + [notes[0]], BAR), .07)
-        arp = [notes[0], notes[1], notes[2], notes[1] + 12, notes[2] + 12, notes[1] + 12, notes[2], notes[1]]
-        for k in range(8):
-            add_(s + k * BEAT / 2, pluck(arp[k]), .075, .35 if k % 2 else -.35)
-        for k in range(8):  # 貝斯：八分音符，反拍高八度
-            add_(s + k * BEAT / 2, bass(root + (12 if k % 2 else 0), BEAT / 2 * .9), .22)
-        for k in range(4):
-            add_(s + k * BEAT, kick(), .55)
-            add_(s + k * BEAT + BEAT / 2, noise(.06, .02, 2), .05, .2)  # 反拍 hi-hat
-            if k % 2:
-                add_(s + k * BEAT, clap(), .16)
-        for k in range(16):
-            add_(s + k * BEAT / 4, noise(.025, .006, 2), .018 if k % 2 else .028, -.2)
-        if melody_from is not None and s >= melody_from:
-            mel = MEL[int(round((s - melody_from) / BAR)) % 8]
-            for k, m in enumerate(mel):
-                if m is not None:
-                    add_(s + k * BEAT / 2, bell(m), .13, .1)
+        nxt = CHORDS[(b + 1) % 4][0]
+        comp(s, notes)
+        for k, m in enumerate(walk(root, nxt)):
+            if s + k * BEAT < t1:
+                add(s + k * BEAT, upright(m, BEAT * .92), .2)
+        # ride：1、2、2 的反拍、3、4、4 的反拍（spang-a-lang）
+        for k, acc in ((0, 1), (2, .8), (3, .55), (4, .9), (6, .8), (7, .55)):
+            if s + eighth(k) < t1:
+                add(s + eighth(k), ride(acc), .06, .35)
+        for k in (1, 3):
+            add(s + k * BEAT, chick(), .5, .2)
+            add(s + k * BEAT, brush(), .05, -.15)
+        for k in (0, 2):
+            add(s + k * BEAT, kick(), .07)
+        if melody_from is not None and s >= melody_from - 1e-6:
+            mi = int(round((s - melody_from) / BAR)) % 8
+            for k, m, ln in MEL[mi]:
+                if s + eighth(k) < t1:
+                    add(s + eighth(k), vibes(m, ln * BEAT / 2), .14, .2)
+        b += 1
 
 
-stamps = SC['stamps']
-groove(REV, SC['cta']['start'], melody_from=SC['create']['start'])
-add(REV, crash(2.5), .1)
-add(REV, bell(84, 2), .18)
-add(REV + .05, bell(88, 2), .12)
+# ---------- 開場：只有電鋼琴和鼓刷 ----------
+H = TL['hook']
+b = 0
+while b * BAR < REV - 1e-6:
+    root, notes = CHORDS[(b + 1) % 4]  # 從 Am9 開始，比較安靜
+    for j, m in enumerate(notes):
+        add(b * BAR + j * .02, rhodes(m - 12 if j == 0 else m, BAR * .95), .06, -.2)
+    add(b * BAR, upright(root, BAR * .9), .14)
+    b += 1
+for k in range(int(REV / BEAT)):
+    add(k * BEAT, brush(.3, .1), .04, .1)
+for i, (_, _, t) in enumerate(H['msgs']):
+    add(t, ding(88 + (i % 3) * 3), .12, -.3 if i % 2 else .3)
+for t, ms in ((H['slam1'], [69, 72, 76, 79]), (H['slam2'], [71, 74, 77, 81])):
+    for k, m in enumerate(ms):
+        add(t + k * .05, vibes(m, 1.2), .1)
+add(REV - 1.2, swell(1.2), .1, .3)
 
-# 每次換鏡頭「咻」一聲（剛好在剪接點達到最大聲）
+# ---------- 主段落 ----------
+band(REV, CTA, melody_from=SC['create']['start'])
+add(REV, ride(1.2), .07)
+# 換功能：鼓刷輕掃
 for s in TL['scenes']:
     if s['kind'] in ('phone', 'themes') and s['start'] > REV:
-        add(s['start'] - .3, whoosh(.45), .22, .3)
-# 三種外觀：閃亮刷弦
+        add(s['start'] - .2, brush(.5, .2), .1, .3)
+# 三種外觀：鐵琴往上刷
 th = SC['themes']['start']
-for k, m in enumerate([72, 76, 79, 84, 88, 91, 96]):
-    add(th + k * .04, bell(m, .6), .06)
+for k, m in enumerate([72, 76, 79, 83, 86, 88]):
+    add(th + k * .06, vibes(m, .5), .05)
+# 「免費…」清單：每一行一個鐵琴音
+stamps = SC['stamps']
+for i, m in enumerate([79, 81, 84, 88]):
+    add(stamps['start'] + .1 + i * stamps['gap'], vibes(m, .5), .09)
 
-# ---------- 「免費…」清單：每一行出現時一聲輕的鐘聲 ----------
-for i, _ in enumerate(stamps['words']):
-    add(stamps['start'] + .1 + i * stamps['gap'], bell([79, 81, 84, 88][i], .5), .1)
-
-
-# ---------- 結尾 ----------
-cta = SC['cta']
-add(cta['start'], crash(3), .08)
-groove(cta['start'], cta['start'] + 2 * BAR, melody_from=cta['start'])
-end_t = cta['start'] + 2 * BAR
-add(end_t, saw_pad([48, 55, 60, 64, 67], DUR - end_t + .5), .14)
-add(end_t, bass(36, DUR - end_t), .25)
-for k, m in enumerate([72, 76, 79, 84]):
-    add(end_t + k * .08, bell(m, 2), .12)
-add(end_t, kick(True), .5)
+# ---------- 結尾：一小節之後停在 Cmaj9 ----------
+band(CTA, CTA + BAR)
+end_t = CTA + BAR
+for j, m in enumerate([48, 55, 64, 67, 71, 74]):
+    add(end_t + j * .03, rhodes(m, DUR - end_t + .5), .07)
+add(end_t, upright(36, 1.5), .2)
+add(end_t, ride(1), .06)
+for k, m in enumerate([76, 79, 83, 86]):
+    add(end_t + .1 + k * .12, vibes(m, 1.5), .07, .2)
 
 # ---------- 混音 ----------
 mix = np.stack([L, R], axis=1)[: int(DUR * SR)]
-# 簡單的殘響：幾個不同延遲的回音
-wet = np.zeros_like(mix)
-for d, g in ((.031, .22), (.047, .18), (.071, .14), (.113, .1), (.173, .07)):
+wet = np.zeros_like(mix)  # 小房間的殘響
+for d, g in ((.023, .2), (.041, .17), (.067, .14), (.103, .11), (.149, .08), (.211, .05)):
     k = int(d * SR)
     wet[k:, 0] += mix[:-k, 1] * g
     wet[k:, 1] += mix[:-k, 0] * g
 mix = mix + wet
-fo = int(1.5 * SR)
+fo = int(2.0 * SR)
 mix[-fo:] *= np.linspace(1, 0, fo)[:, None] ** 1.5
-mix = np.tanh(mix * 1.3)
+mix = np.tanh(mix * 1.1)
 mix *= .89 / max(1e-9, np.abs(mix).max())
 pcm = (mix * 32767).astype('<i2')
 with wave.open(out, 'wb') as w:

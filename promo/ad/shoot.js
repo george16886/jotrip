@@ -31,6 +31,7 @@ const OUT = path.join(__dirname, 'shots');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
   const demo = async () => {
+    await p.toToday();
     await p.goto(SITE + '?demo', { waitUntil: 'networkidle' });
     await hideDemo();
     await p.toTripDay2();
@@ -129,6 +130,24 @@ const OUT = path.join(__dirname, 'shots');
   await shot('map', async () => {
     await wait(2600);
   });
+
+  // ---------- 大卡片：按住標題拖曳換位置（「今晚住宿」拖到「今日計畫」上面） ----------
+  await scrollToText('h2', '今日計畫', 40, 700, false);
+  await shot('cards', async () => {
+    await wait(500);
+    const from = await p.locator('h2', { hasText: '今晚住宿' }).first().boundingBox();
+    const to = await p.locator('h2', { hasText: '今日計畫' }).first().boundingBox();
+    const x = from.x + 90, y0 = from.y + from.height / 2, y1 = to.y - 30;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+    await wait(750); // 按住 0.5 秒卡片浮起來
+    const n = 30;
+    for (let i = 1; i <= n; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + ((y1 - y0) * i) / n }] }); await wait(35); }
+    await wait(350);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await wait(1400);
+  });
+  // 拖曳放開後接下來的點擊會被吃掉，重新打開範例（卡片順序也會恢復）
+  await demo();
 
   // ---------- 美食景點 ----------
   await tab('places');
