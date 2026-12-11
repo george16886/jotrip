@@ -1,6 +1,7 @@
 # JoTrip YouTube 標題和說明
 
 影片：ad.mp4（直式 65 秒，上傳後會當成 Shorts；Shorts 不顯示章節，所以說明裡沒有時間軸）
+已上傳：https://www.youtube.com/shorts/VoMs-XYoRiw
 
 ---
 
