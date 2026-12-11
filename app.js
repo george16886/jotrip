@@ -530,6 +530,8 @@ async function flush() {
     setSaveState('✓ 已儲存');
     saveBookmark(j);
     delete j.ok; delete j.results; delete j.conflicts; delete j.dup;
+    // 舊版 WebApi.gs 的存檔回應沒有 kit：沿用讀取時的，不然存一次就以為試算表沒更新（外觀、記帳貨幣不能設定）
+    if (j.kit == null && state.data?.kit != null) j.kit = state.data.kit;
     state.syncedAt = Date.now();
     if (queuePending()) {
       // 送出後又改了東西（畫面上已經有）：先留著畫面上的版本，下一次存檔會拿到全部

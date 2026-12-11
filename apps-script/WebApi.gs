@@ -102,7 +102,7 @@ function doPost(e) {
     var batchKey = typeof body.batch === 'string' && body.batch.length <= 40 ? 'batch:' + body.batch : '';
     if (batchKey && cache.get(batchKey)) {
       var same = readAll_();
-      same.ok = true; same.results = []; same.conflicts = []; same.dup = true;
+      same.ok = true; same.results = []; same.conflicts = []; same.dup = true; same.kit = KIT_VERSION;
       return json_(same);
     }
     var results = [];
@@ -120,6 +120,7 @@ function doPost(e) {
     if (batchKey) cache.put(batchKey, '1', 21600);
     var data = readAll_();
     data.ok = true;
+    data.kit = KIT_VERSION; // 跟讀取一樣附上版本，網頁才知道這份試算表支援哪些功能
     data.results = results;
     data.conflicts = conflicts;
     return json_(data);
