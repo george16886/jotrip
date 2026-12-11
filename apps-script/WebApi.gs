@@ -14,7 +14,10 @@ var SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', 
 // 有的話也一起讀：「設定」分頁（整趟旅行的設定，例如網頁主題）。沒有這個分頁時，網頁第一次存設定會自動建立
 var EXTRA_SHEETS = ['設定'];
 // 「設定」分頁能改的項目和可以填的值
-var SETTINGS = { '主題': ['', '經典', '繪本風', '像素風', '素描風', '手繪風', '梵谷風'] };
+var SETTINGS = { '主題': ['', '經典', '繪本風', '像素風', '素描風', '手繪風', '梵谷風'],
+  // 記帳貨幣：總花費、結算用的貨幣（空白 = 台幣）
+  '記帳貨幣': ['', 'TWD', 'HKD', 'MOP', 'CNY', 'SGD', 'MYR', 'JPY', 'KRW', 'THB', 'PHP', 'IDR', 'VND', 'INR', 'AUD', 'NZD', 'USD', 'CAD',
+  'GBP', 'EUR', 'CHF', 'SEK', 'NOK', 'DKK', 'ISK', 'CZK', 'HUF', 'PLN', 'TRY', 'AED', 'MXN'] };
 
 function doGet(e) {
   var p = (e && e.parameter) || {};

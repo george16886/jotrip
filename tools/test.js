@@ -45,6 +45,21 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(mods.ops.applyOp(s, { op: 'setting', sheet: '設定', key: '主題', v: '亂填' }).ok === false, '設定只收認得的值');
   }
 
+  // 記帳貨幣：網頁的選單（app.js HOME_CODES）、Worker（ops.js）、Apps Script（WebApi.gs）三邊要一樣
+  if (mods.ops) {
+    const app = read('app.js');
+    const m = /const HOME_CODES = \[([^\]]*)\]/.exec(app);
+    const appCodes = m ? [...m[1].matchAll(/'([A-Z]{3})'/g)].map((x) => x[1]) : [];
+    const workerCodes = mods.ops.SETTINGS.記帳貨幣.filter(Boolean);
+    const g = /'記帳貨幣': \[([^\]]*)\]/.exec(api);
+    const gasCodes = g ? [...g[1].matchAll(/'([A-Z]{3})'/g)].map((x) => x[1]) : [];
+    check(appCodes.length > 0 && JSON.stringify(appCodes) === JSON.stringify(workerCodes) && JSON.stringify(appCodes) === JSON.stringify(gasCodes),
+      '記帳貨幣的選項三邊一樣（app.js HOME_CODES、ops.js、WebApi.gs）');
+    const t = mods.template.buildTrip({ title: '測試', start: '2027-01-20', days: 3, people: ['甲'], region: '雪梨', cc: 'AU' });
+    check(mods.ops.applyOp(t, { op: 'setting', sheet: '設定', key: '記帳貨幣', v: 'AUD' }).ok, '可以設定記帳貨幣');
+    check(mods.ops.applyOp(t, { op: 'setting', sheet: '設定', key: '記帳貨幣', v: 'XXX' }).ok === false, '記帳貨幣只收認得的');
+  }
+
   // 日常用語：Apps Script 版（WebApi.gs 的 TPL_PHRASES，tools/sync_phrases.js 產生）要跟 phrases.js 一樣
   if (mods.phrases) {
     const ctx = {};

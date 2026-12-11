@@ -66,7 +66,14 @@ const isMapLink = (l) => /^https?:\/\/[^/?#]*(maps\.app\.goo\.gl|google\.[a-z.]+
 /** 查座標時優先用 Google 地圖連結（後端看得懂連結才用：Cloudflare 版，或更新過 WebApi.gs 的 Google 版） */
 const linkGeo = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 2;
 const mapQ = (...links) => (linkGeo() && links.find(isMapLink)) || null;
-const fmtMoney = (n) => (Math.round(n) || 0).toLocaleString('zh-TW');
+/** 金額：台幣、日圓、韓元這類不用小數；澳幣、美元、歐元這類到分（code 不給就是這趟旅行的記帳貨幣） */
+const fmtMoney = (n, code) => {
+  const dec = centsOf(code || homeCur().code);
+  const v = Math.round((+n || 0) * 10 ** dec) / 10 ** dec;
+  return v.toLocaleString('zh-TW', { minimumFractionDigits: Number.isInteger(v) ? 0 : dec, maximumFractionDigits: dec });
+};
+/** 記帳貨幣的金額：「A$ 12.50」 */
+const money = (n) => homeCur().sym + ' ' + fmtMoney(n);
 const num = (s) => {
   const n = parseFloat(String(s || '').replace(/[^\d.-]/g, ''));
   return isNaN(n) ? 0 : n;
@@ -318,15 +325,16 @@ const splitText = (parts, names) => (parts.length === names.length ? '' : parts.
 
 function settle(names, balances) {
   const cred = [], debt = [];
-  balances.forEach((b, i) => { if (b > 0.5) cred.push([i, b]); else if (b < -0.5) debt.push([i, -b]); });
+  const eps = centsOf(homeCur().code) ? 0.005 : 0.5;
+  balances.forEach((b, i) => { if (b > eps) cred.push([i, b]); else if (b < -eps) debt.push([i, -b]); });
   const out = [];
   let i = 0, j = 0;
   while (i < debt.length && j < cred.length) {
     const x = Math.min(debt[i][1], cred[j][1]);
     out.push({ from: names[debt[i][0]], to: names[cred[j][0]], amount: x });
     debt[i][1] -= x; cred[j][1] -= x;
-    if (debt[i][1] < 0.5) i++;
-    if (cred[j][1] < 0.5) j++;
+    if (debt[i][1] < eps) i++;
+    if (cred[j][1] < eps) j++;
   }
   return out;
 }
@@ -1080,6 +1088,37 @@ function themeCard() {
     h('small', { class: 'muted' }, '整趟旅行的預設要輸入編輯密碼，大家打開都會是這個樣子；每個人也可以在自己的手機另外選，只記在那支手機上。'));
 }
 
+/** 更多頁「記帳貨幣」：整趟旅行一起用，改要編輯密碼；已經記的帳不會換算 */
+function currencyCard() {
+  const H = homeCur();
+  const sel = h('select', { class: 'in', 'aria-label': '記帳貨幣', disabled: !canTripTheme() },
+    HOME_CODES.map((c) => h('option', { value: c }, `${CUR_BY_CODE[c].sym} ${CUR_BY_CODE[c].name}（${c}）`)));
+  sel.value = H.code;
+  sel.addEventListener('change', () => setHomeCur(sel.value).then((ok) => { if (!ok) sel.value = homeCur().code; }));
+  const L = localCur();
+  return h('section', { class: 'card currency-card' }, h('h2', null, ico('coin'), '記帳貨幣'),
+    sel,
+    h('small', { class: 'muted' }, canTripTheme()
+      ? `總花費、每人應付、結算都用${H.name}。` + (L ? `記一筆時也可以選${L.name}，會用匯率換成${H.name}。` : '') + '改這個要輸入編輯密碼，大家看到的都會換。'
+      : '要先更新試算表的 WebApi.gs 才能換記帳貨幣（見使用說明），現在用台幣。'));
+}
+async function setHomeCur(code) {
+  if (code === homeCur().code || !CUR_BY_CODE[code]) return true;
+  if (!ensureToken(() => setHomeCur(code))) return false;
+  const M = parseMoney();
+  if (M.total && !(await askOk(`記帳貨幣改成${CUR_BY_CODE[code].name}？`, {
+    text: `已經記的 ${M.items.length} 筆帳不會換算：原本的 ${fmtMoney(M.total)} 會直接當成 ${CUR_BY_CODE[code].sym} ${fmtMoney(M.total, code)}。通常是剛建立旅行、還沒記帳時才改。`, ok: '還是要改' }))) return false;
+  queueOps([{ op: 'setting', sheet: '設定', key: '記帳貨幣', v: code }], { now: true, reload: true });
+  const S = (state.data.sheets['設定'] ||= { rows: [[{ v: '項目' }, { v: '設定' }]], merges: [] });
+  let r = S.rows.findIndex((x, i) => i > 0 && String(x?.[0]?.v || '').trim() === '記帳貨幣');
+  if (r < 0) { r = S.rows.length; S.rows.push([{ v: '記帳貨幣' }]); }
+  S.rows[r][1] = { v: code };
+  toast(`記帳貨幣改成${CUR_BY_CODE[code].name}`);
+  loadFx();
+  render();
+  return true;
+}
+
 const narrow = matchMedia('(max-width: 899px)');
 narrow.addEventListener?.('change', () => { if (state.data) render(); });
 
@@ -1137,8 +1176,10 @@ function emptyHint(text) { return h('p', { class: 'empty' }, text); }
 
 /* ---------- 匯率（open.er-api.com，免金鑰） ---------- */
 
-/* 當地貨幣：看行程第一個查得到的城市在哪個國家；記帳一律存台幣 */
+/* 記帳貨幣：每趟旅行「設定」分頁的「記帳貨幣」（沒設定就是台幣）；總花費、應付、結算都用它。
+ * 當地貨幣：看行程第一個查得到的城市在哪個國家；跟記帳貨幣不一樣時，記一筆可以選當地貨幣，用匯率換成記帳貨幣存 */
 const CURRENCIES = {
+  TW: ['TWD', 'NT$', '台幣'],
   JP: ['JPY', '¥', '日圓'], KR: ['KRW', '₩', '韓元'], TH: ['THB', '฿', '泰銖'], VN: ['VND', '₫', '越南盾'],
   CN: ['CNY', '¥', '人民幣'], HK: ['HKD', 'HK$', '港幣'], MO: ['MOP', 'MOP$', '澳門幣'], SG: ['SGD', 'S$', '新幣'],
   MY: ['MYR', 'RM', '令吉'], ID: ['IDR', 'Rp', '印尼盾'], PH: ['PHP', '₱', '披索'], IN: ['INR', '₹', '盧比'],
@@ -1152,26 +1193,42 @@ function tripCountry() {
   for (const d of parsePlan().days) { const g = geoCache[cityOf(d.region?.v)]; if (g?.cc) return g.cc; }
   return '';
 }
-/** { code, sym, name }；在台灣或認不出國家時是 null（只用台幣記帳） */
+const CUR_BY_CODE = {};
+for (const [code, sym, name] of Object.values(CURRENCIES)) CUR_BY_CODE[code] ||= { code, sym, name };
+// 記帳貨幣可以選的（選單順序；要跟 worker/src/ops.js 的 SETTINGS.記帳貨幣 一樣，tools/test.js 會檢查）
+const HOME_CODES = ['TWD', 'HKD', 'MOP', 'CNY', 'SGD', 'MYR', 'JPY', 'KRW', 'THB', 'PHP', 'IDR', 'VND', 'INR', 'AUD', 'NZD', 'USD', 'CAD',
+  'GBP', 'EUR', 'CHF', 'SEK', 'NOK', 'DKK', 'ISK', 'CZK', 'HUF', 'PLN', 'TRY', 'AED', 'MXN'];
+// 平常不用小數的貨幣
+const NO_CENTS = new Set(['TWD', 'JPY', 'KRW', 'VND', 'IDR', 'ISK', 'HUF']);
+const centsOf = (code) => (NO_CENTS.has(code) ? 0 : 2);
+const settingOf = (key) => {
+  const r = sheet('設定').rows.find((x, i) => i > 0 && String(x?.[0]?.v || '').trim() === key);
+  return String(r?.[1]?.v || '').trim();
+};
+/** 這趟旅行的記帳貨幣 { code, sym, name } */
+function homeCur() {
+  return (state.data && CUR_BY_CODE[settingOf('記帳貨幣')]) || CUR_BY_CODE.TWD;
+}
+/** 當地貨幣 { code, sym, name }；跟記帳貨幣一樣（國內旅行）或認不出國家時是 null（只用記帳貨幣） */
 function localCur() {
   const c = CURRENCIES[tripCountry()];
-  return c ? { code: c[0], sym: c[1], name: c[2] } : null;
+  return c && c[0] !== homeCur().code ? { code: c[0], sym: c[1], name: c[2] } : null;
 }
 
 const FX_KEY = NS + 'fx';
-const fx = { rate: 0, ts: 0, custom: false, cur: 'LOCAL', base: '' };
+const fx = { rate: 0, ts: 0, custom: false, cur: 'LOCAL', base: '', home: 'TWD' };
 try { Object.assign(fx, JSON.parse(localStorage.getItem(FX_KEY) || '{}')); } catch {}
 const saveFx = () => localStorage.setItem(FX_KEY, JSON.stringify(fx));
 
 async function loadFx(force) {
-  const L = localCur();
+  const L = localCur(), H = homeCur();
   if (!L) return;
-  if (fx.base !== L.code) Object.assign(fx, { base: L.code, rate: 0, ts: 0, custom: false }); // 換了國家，舊匯率作廢
+  if (fx.base !== L.code || (fx.home || 'TWD') !== H.code) Object.assign(fx, { base: L.code, home: H.code, rate: 0, ts: 0, custom: false }); // 換了國家或記帳貨幣，舊匯率作廢
   if (fx.custom && !force) return;
   if (!force && fx.rate && Date.now() - fx.ts < 6 * 3600e3) return;
   try {
     const j = await (await fetch('https://open.er-api.com/v6/latest/' + L.code)).json();
-    const r = j?.rates?.TWD;
+    const r = j?.rates?.[H.code];
     if (!r) throw new Error('no rate');
     Object.assign(fx, { rate: r, ts: Date.now(), custom: false });
     saveFx();
@@ -1187,14 +1244,14 @@ function rateLine() {
   const when = fx.ts ? new Date(fx.ts) : null;
   const L = localCur() || { sym: '', name: '當地貨幣' };
   return h('div', { class: 'rate-line muted' },
-    `1 ${L.sym} = ${fmtRate(fx.rate)} NT$`,
+    `1 ${L.sym} = ${fmtRate(fx.rate)} ${homeCur().sym}`,
     h('small', null, fx.custom ? '（自訂匯率）' : when ? `（即時匯率・${md(when)} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}）` : '（讀取中…）'),
     h('button', { class: 'link', onclick: () => {
-      askText(`1 ${L.name} = 多少台幣？`, { text: '例如信用卡帳單上的匯率；留空改回即時匯率', value: fx.rate ? fmtRate(fx.rate) : '', type: 'text', placeholder: '例如 0.21' }).then((v) => {
+      askText(`1 ${L.name} = 多少${homeCur().name}？`, { text: '例如信用卡帳單上的匯率；留空改回即時匯率', value: fx.rate ? fmtRate(fx.rate) : '', type: 'text', placeholder: '例如 0.21' }).then((v) => {
       if (v === null) return;
       if (!v.trim()) { fx.custom = false; saveFx(); loadFx(true); return; }
       const r = num(v);
-      if (!(r > 0 && r < 1000)) return toast('匯率格式不對');
+      if (!(r > 0 && r < 1e6)) return toast('匯率格式不對');
       Object.assign(fx, { rate: r, custom: true }); saveFx(); render(); });
     } }, '改匯率'),
     fx.custom ? h('button', { class: 'link', onclick: () => { fx.custom = false; saveFx(); loadFx(true); } }, '用即時匯率') : null);
@@ -1204,8 +1261,8 @@ function converterCard() {
   const L = localCur();
   if (!L) return null;
   const jpy = h('input', { class: 'in big', placeholder: `${L.sym} ${L.name}`, inputmode: 'decimal' });
-  const out = h('b', { class: 'conv-out' }, 'NT$ 0');
-  const upd = () => { out.textContent = 'NT$ ' + fmtMoney(num(jpy.value) * fx.rate); };
+  const out = h('b', { class: 'conv-out' }, money(0));
+  const upd = () => { out.textContent = money(num(jpy.value) * fx.rate); };
   jpy.addEventListener('input', upd);
   return h('section', { class: 'card converter' }, h('h2', null, ico('coin'), `${L.name}換算`),
     h('div', { class: 'conv-row' }, jpy, h('span', { class: 'muted' }, '≈'), out), rateLine());
@@ -1548,12 +1605,12 @@ async function shareSettlement(M, bal, plan) {
   const title = (state.data?.title || '旅行') + ' 記帳結算';
   const lines = [
     title,
-    `總花費 NT$${fmtMoney(M.total)}（${M.names.length} 人）`,
+    `總花費 ${money(M.total)}（${M.names.length} 人）`,
     '',
     ...M.people.map((p, i) => `${p.name}：已付 ${fmtMoney(M.paid[i])}／應付 ${fmtMoney(M.owed[i])}／${bal[i] >= 0 ? '+' : ''}${fmtMoney(bal[i])}`),
     '',
     plan.length ? '💸 轉帳' : '✅ 不用轉帳，大家剛好打平',
-    ...plan.map((x) => `${x.from} → ${x.to}  NT$${fmtMoney(x.amount)}`),
+    ...plan.map((x) => `${x.from} → ${x.to}  ${money(x.amount)}`),
   ];
   const secs = M.sections.map((s) => [s.name, M.items.filter((it) => it.secR === s.r).reduce((a, it) => a + it.total, 0)]).filter((x) => x[1]);
   if (secs.length) lines.push('', '📊 ' + secs.map(([n, v]) => `${n} ${fmtMoney(v)}`).join('、'));
@@ -1779,7 +1836,7 @@ function renderOverview(P) {
       const nights = s.e - s.s + 1;
       return h('div', { class: 'stay-row' },
         h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(addDay(to.date, 1))) : '', h('small', null, `${nights} 晚`)),
-        h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, `NT$ ${fmtMoney(num(s.price.v))}`) : null),
+        h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, money(num(s.price.v))) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
     }))));
   cards.push(sortCard('overview', 'days', h('section', { class: 'card' },
@@ -1854,7 +1911,7 @@ function renderDay(d, idx, P) {
         s.hotel ? [h('dt', null, '簡稱'), h('dd', null, field(s.hotel, { placeholder: '例如：2 Chome-9-9 Ironai', empty: '—' }))] : null,
         s.addr ? [h('dt', null, '地址'), h('dd', null, field(s.addr, { placeholder: '地址', empty: '—' }), h('span', { class: 'kv-btns' }, state.edit ? null : driverBtn(stayTarget(s)), mapBtn(s.addr.v, s.hotel?.l)))] : null,
         s.people ? [h('dt', null, '人數'), h('dd', null, field(s.people, { numeric: true, noLink: true, empty: '—' }))] : null,
-        s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => 'NT$ ' + fmtMoney(num(v)), empty: '—' }))] : null,
+        s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => money(num(v)), empty: '—' }))] : null,
         s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `🚆 從上一站約 ${s.travel.v.replace('hour', '小時').replace('hours', '小時').replace(/mins?/, '分')}`)] : null),
       stayNightsEditor(s, P),
     ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'),
@@ -1864,7 +1921,7 @@ function renderDay(d, idx, P) {
   const ground = groundFilled || state.edit ? h('section', { class: 'card' },
     h('h2', null, ico('train'), '交通'),
     h('ul', { class: 'plain' }, d.ground.map((g) => (g.v || state.edit) ? h('li', null, field(g, { placeholder: '例如：JR 快速 エアポート 新千歲→小樽' })) : null)),
-    (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, '交通費 NT$ ', field(d.groundPrice, { numeric: true, noLink: true })) : null) : null;
+    (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(d.groundPrice, { numeric: true, noLink: true })) : null) : null;
 
   const placesByName = new Map(parsePlaces().list.map((p) => [p.name.v, p]));
   const doneCount = d.items.filter((x) => isDone(x.v)).length;
@@ -2220,21 +2277,21 @@ function renderMoney() {
   const plan = settle(names, bal);
   const me = names.indexOf(getMe());
   const myLine = me >= 0 ? h('div', { class: 'my-balance ' + (bal[me] >= 0 ? 'pos' : 'neg') },
-    `${names[me]}：已付 NT$${fmtMoney(M.paid[me])}・應付 NT$${fmtMoney(M.owed[me])}・`,
-    h('b', null, Math.abs(bal[me]) < 1 ? '剛好打平' : bal[me] > 0 ? `要收 NT$${fmtMoney(bal[me])}` : `要付 NT$${fmtMoney(-bal[me])}`)) : null;
+    `${names[me]}：已付 ${money(M.paid[me])}・應付 ${money(M.owed[me])}・`,
+    h('b', null, Math.abs(bal[me]) < (centsOf(homeCur().code) ? 0.01 : 1) ? '剛好打平' : bal[me] > 0 ? `要收 ${money(bal[me])}` : `要付 ${money(-bal[me])}`)) : null;
   const summary = h('section', { class: 'card money-summary' },
     h('div', { class: 'summary-top' }, meSelect(names),
       h('button', { class: 'btn', onclick: () => shareSettlement(M, bal, plan) }, '📤 分享結算')),
     myLine,
     h('div', { class: 'stat-row' },
-      h('div', { class: 'stat' }, h('small', null, '總花費'), h('b', null, 'NT$ ' + fmtMoney(M.total))),
-      h('div', { class: 'stat' }, h('small', null, `平均每人（${names.length} 人）`), h('b', null, 'NT$ ' + fmtMoney(M.total / names.length)))),
+      h('div', { class: 'stat' }, h('small', null, '總花費'), h('b', null, money(M.total))),
+      h('div', { class: 'stat' }, h('small', null, `平均每人（${names.length} 人）`), h('b', null, money(M.total / names.length)))),
     h('div', { class: 'table-scroll' }, h('table', { class: 'people' },
       h('thead', null, h('tr', null, h('th', null, ''), h('th', null, '已付'), h('th', null, '應付'), h('th', null, '差額'))),
       h('tbody', null, M.people.map((p, i) => h('tr', { class: i === me ? 'me' : null }, h('td', null, p.name), h('td', null, fmtMoney(M.paid[i])), h('td', null, fmtMoney(M.owed[i])),
         h('td', { class: bal[i] >= 0 ? 'pos' : 'neg' }, (bal[i] >= 0 ? '+' : '') + fmtMoney(bal[i]))))))),
     plan.length ? h('div', { class: 'settle' }, h('small', { class: 'muted' }, '結算建議'),
-      plan.map((x) => h('div', { class: me >= 0 && (x.from === names[me] || x.to === names[me]) ? 'me' : null }, `${x.from} → ${x.to}  NT$ ${fmtMoney(x.amount)}`))) : null);
+      plan.map((x) => h('div', { class: me >= 0 && (x.from === names[me] || x.to === names[me]) ? 'me' : null }, `${x.from} → ${x.to}  ${money(x.amount)}`))) : null);
 
   // 細項：預設依消費日期排列（沒填日期的放最前面，通常是行前就付的機票住宿）
   const mode = state.moneyView || 'date';
@@ -2256,7 +2313,7 @@ function renderMoney() {
   const addSecBtn = mode === 'cat' ? h('button', { class: 'add-sec', onclick: () => addSectionPrompt(M.sections) }, '＋ 新增分類') : null;
   const lists = groups.map((g) => h('section', { class: 'card' },
     h('h2', { class: 'group-title' }, state.edit && g.sec ? sectionNameInput(g.sec, M) : g.title,
-      h('small', { class: 'muted' }, `  NT$ ${fmtMoney(g.items.reduce((s, it) => s + it.total, 0))}`)),
+      h('small', { class: 'muted' }, `  ${money(g.items.reduce((s, it) => s + it.total, 0))}`)),
     g.items.length ? h('ul', { class: 'expenses' }, g.items.map((it) => expenseRow(it, M, mode))) : h('p', { class: 'muted' }, '還沒有支出')));
   if (addSecBtn) lists.push(addSecBtn);
 
@@ -2359,8 +2416,9 @@ function addExpenseForm(M, secs) {
   const meIdx = names.indexOf(getMe());
   payer.value = D.payer || String(meIdx >= 0 ? meIdx : 0);
   const L = localCur();
-  const cur = h('select', { class: 'cur' }, L ? h('option', { value: 'LOCAL' }, `${L.sym} ${L.name}`) : null, h('option', { value: 'TWD' }, 'NT$ 台幣'));
-  cur.value = L && fx.cur !== 'TWD' ? 'LOCAL' : 'TWD';
+  const H = homeCur();
+  const cur = h('select', { class: 'cur' }, L ? h('option', { value: 'LOCAL' }, `${L.sym} ${L.name}`) : null, h('option', { value: 'HOME' }, `${H.sym} ${H.name}`));
+  cur.value = L && fx.cur !== 'TWD' && fx.cur !== 'HOME' ? 'LOCAL' : 'HOME'; // 舊版存的 'TWD' 就是記帳貨幣
   const isLocal = () => cur.value === 'LOCAL';
   const amt = h('input', { class: 'in', inputmode: 'decimal' });
   amt.value = D.amt || '';
@@ -2370,12 +2428,14 @@ function addExpenseForm(M, secs) {
   [[date, 'date'], [item, 'item'], [payer, 'payer'], [amt, 'amt'], [note, 'note']].forEach(([el, k]) =>
     el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => (D[k] = el.value)));
   let parts = D.parts || names.map((_, i) => i);
-  const twd = () => (isLocal() ? Math.round(num(amt.value) * fx.rate) : num(amt.value));
+  // 換成記帳貨幣的金額（台幣、日圓到元；澳幣、美元到分）
+  const dec = centsOf(H.code);
+  const twd = () => Math.round((isLocal() ? num(amt.value) * fx.rate : num(amt.value)) * 10 ** dec) / 10 ** dec;
   const upd = () => {
-    amt.placeholder = isLocal() ? `金額 ${L.sym}` : '金額 NT$';
+    amt.placeholder = isLocal() ? `金額 ${L.sym}` : `金額 ${H.sym}`;
     const each = parts.length ? twd() / parts.length : 0;
     preview.replaceChildren(
-      num(amt.value) ? h('b', null, (isLocal() ? `≈ NT$ ${fmtMoney(twd())}・` : '') + `${parts.length} 人分，每人 NT$ ${fmtMoney(each)}`) : '',
+      num(amt.value) ? h('b', null, (isLocal() ? `≈ ${money(twd())}・` : '') + `${parts.length} 人分，每人 ${money(each)}`) : '',
       isLocal() ? rateLine() : '');
   };
   amt.addEventListener('input', upd);
@@ -2390,12 +2450,12 @@ function addExpenseForm(M, secs) {
     const cols = { 2: { v: item.value.trim() } };
     if (date.value) cols[1] = { v: date.value };
     cols[M.people[+payer.value].c + 1] = { v: String(twd()) };
-    const memo = [isLocal() ? `${L.sym}${fmtMoney(num(amt.value))}（匯率 ${fmtRate(fx.rate)}）` : '', note.value.trim()].filter(Boolean).join('・');
+    const memo = [isLocal() ? `${L.sym}${fmtMoney(num(amt.value), L.code)}（匯率 ${fmtRate(fx.rate)}）` : '', note.value.trim()].filter(Boolean).join('・');
     if (memo) cols[M.noteCol + 1] = { v: memo };
     const st = splitText(parts, names);
     if (st) cols[M.splitCol + 1] = { v: st };
     queueOps([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2] }], { now: true, reload: true });
-    toast(`新增中…（NT$ ${fmtMoney(twd())}）`);
+    toast(`新增中…（${money(twd())}）`);
     state.expenseOpen = false; document.body.classList.remove('sheet-open');
     state.expenseDraft = { sec: D.sec, payer: D.payer, date: D.date }; // 下一筆沿用分類、付款人、日期
   };
@@ -2717,7 +2777,7 @@ function renderNotes() {
       ['TW', 'CN'].includes(tripCountry()) ? null
         : !ph.length ? h('button', { class: 'add-sec phrase-add', onclick: suggestPhrases }, '＋ 依目的地帶入常用語', h('small', null, '打招呼、點餐、結帳、廁所、給司機看的地址…'))
           : state.edit ? h('button', { class: 'link phrase-more', onclick: suggestPhrases }, '✨ 補上常用語／拼音') : null,
-      state.edit ? addPhraseForm() : null)), sortCard('notes', 'theme', themeCard())]),
+      state.edit ? addPhraseForm() : null)), sortCard('notes', 'theme', themeCard()), sortCard('notes', 'currency', currencyCard())]),
     h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
     h('div', { class: 'switch-trip' },
       h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
@@ -3037,6 +3097,25 @@ function autoTitle(region, startIso) {
 }
 
 /** 首頁的「建立旅行」表單（Cloudflare 版） */
+/** 建立旅行的記帳貨幣預設：看手機的時區（人在哪裡；瀏覽器語言不準，很多台灣人用英文介面），認不出來就是台幣 */
+const TZ_CUR = [
+  [/^Asia\/(Taipei)$/, 'TWD'], [/^Asia\/Hong_Kong$/, 'HKD'], [/^Asia\/Macau$/, 'MOP'], [/^Asia\/(Shanghai|Chongqing|Harbin|Urumqi)$/, 'CNY'],
+  [/^Asia\/Singapore$/, 'SGD'], [/^Asia\/(Kuala_Lumpur|Kuching)$/, 'MYR'], [/^Asia\/Tokyo$/, 'JPY'], [/^Asia\/Seoul$/, 'KRW'],
+  [/^Asia\/Bangkok$/, 'THB'], [/^Asia\/Manila$/, 'PHP'], [/^Asia\/(Jakarta|Makassar|Jayapura|Pontianak)$/, 'IDR'], [/^Asia\/(Ho_Chi_Minh|Saigon)$/, 'VND'],
+  [/^Asia\/(Kolkata|Calcutta)$/, 'INR'], [/^Australia\//, 'AUD'], [/^Pacific\/(Auckland|Chatham)$/, 'NZD'],
+  [/^America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Montreal)$/, 'CAD'], [/^America\/(Mexico_City|Cancun|Tijuana|Monterrey)$/, 'MXN'],
+  [/^(America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana\/.*|Kentucky\/.*)|Pacific\/Honolulu)$/, 'USD'],
+  [/^Europe\/(London|Belfast)$/, 'GBP'], [/^Europe\/(Zurich)$/, 'CHF'], [/^Europe\/Stockholm$/, 'SEK'], [/^Europe\/Oslo$/, 'NOK'],
+  [/^Europe\/Copenhagen$/, 'DKK'], [/^Atlantic\/Reykjavik$/, 'ISK'], [/^Europe\/Prague$/, 'CZK'], [/^Europe\/Budapest$/, 'HUF'],
+  [/^Europe\/Warsaw$/, 'PLN'], [/^Europe\/Istanbul$/, 'TRY'], [/^Asia\/Dubai$/, 'AED'],
+  [/^Europe\/(Paris|Berlin|Madrid|Rome|Amsterdam|Brussels|Vienna|Dublin|Lisbon|Athens|Helsinki|Luxembourg|Bratislava|Ljubljana|Tallinn|Riga|Vilnius|Valletta|Zagreb)$/, 'EUR'],
+];
+function guessHomeCode() {
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
+  return TZ_CUR.find(([re]) => re.test(tz))?.[1] || 'TWD';
+}
+
 function createTripForm() {
   const start = new Date(); start.setDate(start.getDate() + 30);
   const f = (name, label, attrs = {}, hint) => h('label', { class: 'cf-field' }, h('span', null, label, hint ? h('small', null, hint) : null),
@@ -3059,6 +3138,8 @@ function createTripForm() {
     h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「更多」頁可以改，每個人也能自己選')),
       h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'), h('option', { value: '像素風' }, '像素風（深藍夜空、像素字）'),
         h('option', { value: '素描風' }, '素描風（鉛筆線條、黑白、手寫字）'), h('option', { value: '手繪風' }, '手繪風（藍天白雲、水彩、手寫字）'), h('option', { value: '梵谷風' }, '梵谷風（星空漩渦、鈷藍和鉻黃）'))),
+    h('label', { class: 'cf-field' }, h('span', null, '記帳貨幣', h('small', null, '總花費、結算用這個；付當地貨幣時會自動換算')),
+      h('select', { class: 'in', name: 'currency' }, HOME_CODES.map((c) => h('option', { value: c, selected: c === guessHomeCode() }, `${CUR_BY_CODE[c].sym} ${CUR_BY_CODE[c].name}（${c}）`)))),
     h('label', { class: 'cf-field' }, h('span', null, '行李清單', h('small', null, '建議清單會依目的地和季節調整，之後可以自己增刪')),
       h('select', { class: 'in', name: 'pack' }, h('option', { value: 'suggest' }, '帶一份建議清單（證件、電器、衣服…）'), h('option', { value: 'none' }, '空白，自己填'))),
     h('p', { class: 'cf-note muted' }, '🗓️ 旅程結束 30 天後會自動刪除，之前可以隨時下載備份。'),
@@ -3156,7 +3237,7 @@ function createTripForm() {
     btn.disabled = true; btn.textContent = '建立中…';
     try {
       const body = { title: v('title'), start: v('start'), days, region: v('region'), people: v('people'),
-        password: v('password'), sample: false, theme: v('theme'), pack: v('pack'), turnstile: form.dataset.ts || '' };
+        password: v('password'), sample: false, theme: v('theme'), pack: v('pack'), currency: v('currency'), turnstile: form.dataset.ts || '' };
       const j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/trips', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })).json();
       if (!j.ok) throw new Error(j.error || '建立失敗');
       // 建立的人不用再輸入一次密碼

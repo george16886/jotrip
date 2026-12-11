@@ -1,7 +1,8 @@
 // JoTrip API（Cloudflare Worker + D1）：不用 Google 試算表的旅行。
 // 回應格式跟 Apps Script 版（apps-script/WebApi.gs）一樣，網頁兩種都能讀。
 //
-//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, pack?, password, turnstile?} → {ok, id}
+//  POST /api/trips             建立旅行 {title, start, days, people, region, sample, theme?, currency?, pack?, password, turnstile?} → {ok, id}
+//                              currency: 記帳貨幣（TWD、AUD…，預設台幣）
 //                              pack: 'none' 行李清單空白（預設帶依目的地和季節的建議清單）
 //  GET  /api/t/:id?b=…         讀取 {title, updated, source, kit, sheets, bookmark}
 //                              讀取走最近的 D1 讀取副本；b 是上次拿到的 bookmark，保證至少讀到那時候的資料
@@ -254,6 +255,7 @@ async function createTrip(req, env) {
   try { cc = (await geocode(env, [region.split(/->|→/).pop().trim()], ''))[region.split(/->|→/).pop().trim()]?.cc || ''; } catch {}
   const sheets = buildTrip({ title, start, days, people, region, sample: d.sample === true, cc, pack: d.pack !== 'none' }); // 預設不放範例，讓使用者自己填
   if (d.theme && d.theme !== '經典' && SETTINGS.主題.includes(d.theme)) applyOp(sheets, { op: 'setting', sheet: '設定', key: '主題', v: d.theme });
+  if (d.currency && d.currency !== 'TWD' && SETTINGS.記帳貨幣.includes(d.currency)) applyOp(sheets, { op: 'setting', sheet: '設定', key: '記帳貨幣', v: d.currency });
   const id = newId();
   const salt = newId();
   const now = Date.now();
