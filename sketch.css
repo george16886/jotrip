@@ -1,5 +1,5 @@
 /* 素描風主題：body 有 .theme-sketch 才會套用（app.js 的 applyTheme 依「設定」分頁或這支手機的選擇加上）
- * 鉛筆素描本：米白畫紙、石墨灰的抖抖鉛筆線、斜線和交叉線當陰影、幾乎黑白，只有一點紅鉛筆和藍鉛筆；字型芫荽（手寫感）
+ * 鉛筆素描本：米白畫紙、石墨灰的抖抖鉛筆線、斜線和交叉線當陰影、幾乎黑白，只有一點紅鉛筆和藍鉛筆；字型霞鶩漫黑（LXGW Marker Gothic，麥克筆手寫感）
  * 框線用「不等的大圓角」做出手畫的歪歪框；頁首的山、小路、路標、太陽和雲由 tools/theme_art.js 產生（最下面的 art 區塊）
  */
 body.theme-sketch {
@@ -24,7 +24,7 @@ body.theme-sketch {
   --radius: 14px;
   --shadow: none;
   color-scheme: light;
-  font-family: "Iansui", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-family: "LXGW Marker Gothic", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   background: var(--sk-paper), var(--paper);
 }
 .theme-sketch a { color: var(--accent); }

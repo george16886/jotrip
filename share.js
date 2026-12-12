@@ -24,21 +24,21 @@
     if (b.contains('theme-sketch')) {
       return { kind: 'classic', bg: '#f6f4ee', card: '#fbfaf6', text: '#2b2b30', muted: '#77767c', accent: '#3a64a8', warm: '#c0463f',
         line: '#dcd9d0', headText: '#34343a', grad: ['#f1efe8', '#ebe8df', '#e2dfd5'], hill: 'rgba(52,52,58,0.10)', stroke: '#34343a', strokeW: 4,
-        font: `"Iansui", ${SANS}`, bold: '700', r: 30 };
+        font: `"LXGW Marker Gothic", ${SANS}`, bold: '700', r: 30 };
     }
     if (b.contains('theme-hand')) {
       const grad = { winter: ['#7fb0d6', '#b5d3e8', '#e9f1f7'], spring: ['#6db7e4', '#a8d6ef', '#f3dbe4'],
         summer: ['#1f7fc8', '#4fa8e0', '#b5e0f5'], autumn: ['#5d9fcf', '#a9cde3', '#f6dcae'] }[scene];
       const hill = { winter: '#f2f7fb', spring: '#9fd07f', summer: '#5aa64a', autumn: '#d99a4e' }[scene];
       return { kind: 'classic', bg: '#fbf6ea', card: '#fffdf8', text: '#3f3a33', muted: '#8a7f70', accent: '#3d84b8', warm: '#d0583f',
-        line: '#e8dcc4', headText: '#ffffff', grad, hill, stroke: 'rgba(74,64,54,0.45)', strokeW: 3, font: `"LXGW WenKai TC", ${SANS}`, bold: '700', r: 44 };
+        line: '#e8dcc4', headText: '#ffffff', grad, hill, stroke: 'rgba(74,64,54,0.45)', strokeW: 3, font: `"Chiron GoRound TC", ${SANS}`, bold: '700', r: 44 };
     }
     if (b.contains('theme-gogh')) {
       const grad = { winter: ['#0f2257', '#1b3a86', '#2b59c3'], spring: ['#3f9aa8', '#6fb7c4', '#a7d8dc'],
         summer: ['#1f4fb8', '#2f63c9', '#6f9be6'], autumn: ['#b5541e', '#d9822b', '#f0b44c'] }[scene];
       const hill = { winter: '#1d3550', spring: '#6f9f4a', summer: '#d9a22a', autumn: '#b8551f' }[scene];
       return { kind: 'classic', bg: '#f4ead2', card: '#fffaf0', text: '#1d2340', muted: '#6b6a7a', accent: '#2b59c3', warm: '#c8553d',
-        line: '#e3d3ad', headText: '#ffffff', grad, hill, stroke: '#1f3c88', strokeW: 6, font: `"Noto Serif TC", ${SANS}`, bold: '900', r: 16 };
+        line: '#e3d3ad', headText: '#ffffff', grad, hill, stroke: '#1f3c88', strokeW: 6, font: `"WDXL Lubrifont TC", ${SANS}`, bold: '400', r: 16 };
     }
     if (b.contains('theme-ehon')) {
       const sky = { winter: '#a8d3e6', spring: '#f7c9bf', summer: '#9fd3e3', autumn: '#f6d27a' }[scene];

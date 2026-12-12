@@ -1027,8 +1027,8 @@ function sortCard(page, key, el) {
 const THEMES = ['經典', '繪本風', '像素風', '素描風', '手繪風', '梵谷風'];
 // 各主題的 body class、網址列顏色（經典跟著頁首場景）
 const THEME_CLASS = { 繪本風: ['theme-ehon', '#FFFCF6'], 像素風: ['theme-pixel', '#000033'], 素描風: ['theme-sketch', '#f1efe8'], 手繪風: ['theme-hand', '#5fb0e0'], 梵谷風: ['theme-gogh', '#1b2f6b'] };
-// 各主題的字型（選到才下載）：繪本風 Huninn 圓體、素描風芫荽、手繪風霞鶩文楷、梵谷風標題用思源宋體；像素風的俐方體寫在 pixel.css 的 @font-face
-const THEME_FONT = { 繪本風: 'Huninn', 素描風: 'Iansui', 手繪風: 'LXGW+WenKai+TC:wght@400;700', 梵谷風: 'Noto+Serif+TC:wght@700;900' };
+// 各主題的字型（選到才下載）：繪本風 Huninn 圓體、素描風霞鶩漫黑（麥克筆字）、手繪風 Chiron GoRound TC 圓體、梵谷風標題用 WDXL Lubrifont TC；像素風的俐方體寫在 pixel.css 的 @font-face
+const THEME_FONT = { 繪本風: 'Huninn', 素描風: 'LXGW+Marker+Gothic', 手繪風: 'Chiron+GoRound+TC:wght@400;700', 梵谷風: 'WDXL+Lubrifont+TC' };
 const THEME_KEY = NS + 'theme';
 const tripTheme = () => {
   const r = sheet('設定').rows.find((x, i) => i > 0 && String(x?.[0]?.v || '').trim() === '主題');
@@ -3139,7 +3139,7 @@ function createTripForm() {
     f('password', '編輯密碼', { required: true, minlength: 4, maxlength: 40, placeholder: '至少 4 個字', autocomplete: 'off' }, '朋友記帳、修改時要輸入'),
     h('label', { class: 'cf-field' }, h('span', null, '外觀', h('small', null, '之後在「更多」頁可以改，每個人也能自己選')),
       h('select', { class: 'in', name: 'theme' }, h('option', { value: '經典' }, '經典（藍色）'), h('option', { value: '繪本風' }, '繪本風（粉彩、圓體字）'), h('option', { value: '像素風' }, '像素風（深藍夜空、像素字）'),
-        h('option', { value: '素描風' }, '素描風（鉛筆線條、黑白、手寫字）'), h('option', { value: '手繪風' }, '手繪風（藍天白雲、水彩、手寫字）'), h('option', { value: '梵谷風' }, '梵谷風（星空漩渦、鈷藍和鉻黃）'))),
+        h('option', { value: '素描風' }, '素描風（鉛筆線條、黑白、麥克筆字）'), h('option', { value: '手繪風' }, '手繪風（藍天白雲、水彩、圓體字）'), h('option', { value: '梵谷風' }, '梵谷風（星空漩渦、鈷藍和鉻黃）'))),
     h('label', { class: 'cf-field' }, h('span', null, '記帳貨幣', h('small', null, '總花費、結算用這個；付當地貨幣時會自動換算')),
       h('select', { class: 'in', name: 'currency' }, HOME_CODES.map((c) => h('option', { value: c, selected: c === guessHomeCode() }, `${CUR_BY_CODE[c].sym} ${CUR_BY_CODE[c].name}（${c}）`)))),
     h('label', { class: 'cf-field' }, h('span', null, '行李清單', h('small', null, '建議清單會依目的地和季節調整，之後可以自己增刪')),

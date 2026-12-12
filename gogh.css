@@ -1,5 +1,5 @@
 /* 梵谷風主題：body 有 .theme-gogh 才會套用（app.js 的 applyTheme 依「設定」分頁或這支手機的選擇加上）
- * 後印象派的厚塗筆觸：漩渦天空、有光暈的星星、麥田短筆觸、絲柏；鈷藍配鉻黃，標題用思源宋體
+ * 後印象派的厚塗筆觸：漩渦天空、有光暈的星星、麥田短筆觸、絲柏；鈷藍配鉻黃，標題用 WDXL Lubrifont TC（活潑的展示字，只有一種粗細，所以不加粗）
  * 季節：冬天星空、春天杏花、夏天麥田和太陽、秋天橘色天空
  * 頁首和畫布紋理的圖由 tools/theme_art.js 產生（最下面的 art 區塊）
  * 配色：鈷藍 #1F3C88、群青 #2B59C3、鉻黃 #F2C230、赭黃 #D99A2B、絲柏綠 #22543D
@@ -22,12 +22,12 @@ body.theme-gogh {
   --good: #3f7d3a;
   --radius: 8px;
   --shadow: none;
-  --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --display: "WDXL Lubrifont TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   color-scheme: light;
   background: var(--gg-canvas), #f4ead2;
 }
 .theme-gogh a { color: var(--accent); }
-.theme-gogh h1, .theme-gogh h2, .theme-gogh h3 { font-family: var(--serif); font-weight: 900; }
+.theme-gogh h1, .theme-gogh h2, .theme-gogh h3 { font-family: var(--display); font-weight: 400; }
 
 /* ---------- 頁首：漩渦天空、星星或太陽、麥田和絲柏 ---------- */
 body.theme-gogh .scene-bg {
@@ -104,7 +104,7 @@ body.theme-gogh .scene-hills {
   border: 2px solid rgba(31, 60, 136, 0.35); border-radius: 6px; background: #fffdf6;
 }
 .theme-gogh .stat { background: var(--cobalt-l); }
-.theme-gogh .stat b, .theme-gogh .big-date b { font-family: var(--serif); color: var(--cobalt); }
+.theme-gogh .stat b, .theme-gogh .big-date b { font-family: var(--display); font-weight: 400; color: var(--cobalt); }
 .theme-gogh .my-balance { border: 2px solid currentColor; border-radius: 6px; }
 .theme-gogh .day-map, .theme-gogh .places-map, .theme-gogh .overview-map { border: 2.5px solid var(--cobalt); border-radius: 6px; }
 .theme-gogh .help-link { background: var(--card); border: 2.5px solid var(--cobalt); color: var(--cobalt); box-shadow: 4px 4px 0 var(--chrome); }
@@ -112,7 +112,7 @@ body.theme-gogh .scene-hills {
 
 /* ---------- 日期、標籤、按鈕 ---------- */
 .theme-gogh .chip { background: var(--card); border: 2px solid rgba(31, 60, 136, 0.4); border-radius: 8px; }
-.theme-gogh .chip b { font-family: var(--serif); }
+.theme-gogh .chip b { font-family: var(--display); font-weight: 400; }
 .theme-gogh .chip.active { background: var(--cobalt); border-color: var(--cobalt); color: var(--chrome); box-shadow: 3px 3px 0 var(--chrome); }
 .theme-gogh .chip.active small { color: #dfe7fb; }
 .theme-gogh .chip.today:not(.active) { border-color: var(--chrome); background: var(--chrome-l); }

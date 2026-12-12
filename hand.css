@@ -1,5 +1,5 @@
 /* 手繪風主題：body 有 .theme-hand 才會套用（app.js 的 applyTheme 依「設定」分頁或這支手機的選擇加上）
- * 夏日動畫的手繪感：水彩藍天和大朵積雲、山丘上的小房子、畫紙底色、鉛筆描邊、霞鶩文楷（手寫感的楷體）
+ * 夏日動畫的手繪感：水彩藍天和大朵積雲、山丘上的小房子、畫紙底色、鉛筆描邊、Chiron GoRound TC（輕快的圓體）
  * 頁首和紙張的圖由 tools/theme_art.js 產生（最下面的 art 區塊）
  * 配色：天空藍 #5FB0E0、草綠 #6AA84F、屋頂紅 #D9664F、陽光黃 #F4C95D、鉛筆 #4A4036
  */
@@ -22,7 +22,7 @@ body.theme-hand {
   --radius: 20px;
   --shadow: 0 2px 0 rgba(90, 70, 40, 0.08), 0 8px 18px rgba(90, 70, 40, 0.07);
   color-scheme: light;
-  font-family: "LXGW WenKai TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-family: "Chiron GoRound TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   background: var(--hd-paper), #fbf6ea;
 }
 .theme-hand a { color: var(--accent); }
