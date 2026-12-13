@@ -433,8 +433,10 @@ body:has(.fab) { padding-bottom: calc(146px + var(--safe-b)); }
   position: fixed; inset: 0; z-index: 40; background: rgba(15, 39, 64, 0.45);
   display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s ease-out;
 }
+/* iOS 鍵盤彈出時 position:fixed 還是貼著整個畫面底部，表單會被鍵盤擋住：app.js 用 visualViewport 算出鍵盤高度（--kb）和看得到的高度（--vvh），表單改貼在鍵盤上面 */
+.sheet-backdrop { bottom: var(--kb, 0px); }
 .sheet {
-  width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; background: #fff;
+  width: 100%; max-width: 560px; max-height: min(90vh, calc(var(--vvh, 100vh) - 12px)); overflow-y: auto; background: #fff;
   border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + var(--safe-b));
   animation: slide-up 0.2s ease-out;
 }
@@ -445,6 +447,9 @@ body:has(.fab) { padding-bottom: calc(146px + var(--safe-b)); }
 .primary.wide { width: 100%; padding: 12px; font-size: 1rem; }
 body.sheet-open { overflow: hidden; }
 .sheet .in, .sheet select { font-size: 16px; } /* iOS 不會自動放大 */
+/* iOS 的日期欄有自己的最小寬度、文字置中，會撐出格子、跟旁邊的欄位疊在一起：拿掉原生外觀，跟其他欄一樣靠左、不超出格子 */
+input.in[type=date] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; max-width: 100%; min-width: 0; text-align: left; line-height: 1.4; }
+input.in[type=date]::-webkit-date-and-time-value { text-align: left; }
 @keyframes slide-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade { from { opacity: 0; } }
 .pin-airport { background: var(--navy); font-size: 14px; }

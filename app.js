@@ -2593,6 +2593,22 @@ function expenseSheet(form) {
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': '記一筆' }, form));
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.expenseOpen) openExpense(false); });
+/* 手機鍵盤：visualViewport 是鍵盤以外看得到的範圍；算出鍵盤高度給 CSS，底部表單就會貼在鍵盤上面（styles.css 的 .sheet-backdrop） */
+if (window.visualViewport) {
+  const vv = window.visualViewport, root = document.documentElement.style;
+  const syncKb = () => {
+    root.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+    root.setProperty('--vvh', Math.round(vv.height) + 'px');
+  };
+  vv.addEventListener('resize', syncKb);
+  vv.addEventListener('scroll', syncKb);
+  syncKb();
+  // 鍵盤升起後，把正在輸入的欄位捲到表單裡看得到的地方
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (el?.closest?.('.sheet')) setTimeout(() => { if (document.activeElement === el) el.scrollIntoView({ block: 'nearest' }); }, 350);
+  });
+}
 
 /* ---------- 頁面：行李 ---------- */
 
