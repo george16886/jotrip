@@ -2051,13 +2051,15 @@ function renderDay(d, idx, P) {
   };
   const car = carSpan(d);
   // 交通格子沒寫箭頭、但這天區域是「A -> B」（換地方住）：用區域查路線；租車那幾天查開車路線
-  const regionEnds = !d.ground.some((g) => routeEnds(g.v)) ? routeEnds(d.region?.v) : null;
+  // 合併好幾天的交通（例如「租車 札幌 → 洞爺湖」合併 12/29～1/2）只在第一天放路線按鈕；其他天沒有自己的那段，就改用當天區域
+  const legEnds = (g) => (isUnsure(g.v) || (g.span && g.span[0] !== d.c) ? null : routeEnds(g.v));
+  const regionEnds = !d.ground.some(legEnds) ? routeEnds(d.region?.v) : null;
   const ground = groundFilled || state.edit || regionEnds ? h('section', { class: 'card' },
     h('h2', null, ico('train'), '交通'),
     h('ul', { class: 'plain ground-list' }, d.ground.map((g, i) => (g.v || state.edit) ? h('li', null,
       g.v && !state.edit ? h('span', { class: 'tr-icon' }, isUnsure(g.v) ? '' : transportIcon(g.v)) : null,
       field(g, { placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
-      routeBtn(isUnsure(g.v) ? null : routeEnds(g.v), driveFor(g.v, !!car))) : null)),
+      routeBtn(legEnds(g), driveFor(g.v, !!car))) : null)),
     regionEnds ? routeBtn(regionEnds, !!car) : null,
     car && !state.edit ? carCard(d, car) : null,
     (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(d.groundPrice, { numeric: true, noLink: true }), d.groundPrice?.span && d.groundPrice.v ? '（整段）' : null,
