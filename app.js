@@ -1998,11 +1998,15 @@ function alreadyLogged(sec, amount, words) {
     ws.some((w) => `${it.item.v || ''} ${it.note.v || ''}`.includes(w)));
 }
 /** 交通費記帳的項目：先取有交通圖示的那行（補充說明不算），沒有才取第一行 */
-const groundItem = (d) => d.ground.find((g) => g.v && !isUnsure(g.v) && transportIcon(g.v))?.v || d.ground.find((g) => g.v && !isUnsure(g.v))?.v || '交通';
+const groundCell = (d) => d.ground.find((g) => g.v && !isUnsure(g.v) && transportIcon(g.v)) || d.ground.find((g) => g.v && !isUnsure(g.v));
+const groundItem = (d) => groundCell(d)?.v || '交通';
+// 記帳項目可以帶的連結：只收 http(s)（Google 地圖、訂房、車票網站…）
+const webLink = (...ls) => ls.find((l) => /^https?:\/\//i.test(l || '')) || '';
 const groundLogged = (d) => alreadyLogged('交通', d.groundPrice.v, [groundItem(d)]);
 function groundExpense(d, price) {
   const day = price.span ? parsePlan().days.find((x) => x.c === price.span[0]) || d : d;
-  openExpenseDraft({ date: todayIso(day.date), item: groundItem(d), amt: String(num(price.v)), cur: 'HOME', sec: '交通' });
+  // 交通那一行有超連結（訂票、時刻表）就一起帶到記帳；沒有就用交通費那格的
+  openExpenseDraft({ date: todayIso(day.date), item: groundItem(d), link: webLink(groundCell(d)?.l, price.l), amt: String(num(price.v)), cur: 'HOME', sec: '交通' });
 }
 /* 住宿：項目寫「住宿淺草」（住宿的簡稱；沒有就用入住那天的區域），備註放住宿全名和幾晚，之後靠名字或金額認出已經記過 */
 function stayPlace(s) {
@@ -2014,7 +2018,8 @@ function stayPlace(s) {
 const stayLogged = (s) => alreadyLogged('住宿', s.price?.v, [s.name.v, '住宿' + stayPlace(s)]);
 function stayExpense(s) {
   const d = parsePlan().days.find((x) => x.c === s.s);
-  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: '住宿' + stayPlace(s), amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿',
+  // 住宿名稱的連結（訂房、Airbnb）優先，沒有再用簡稱、地址、價格那格的（常是 Google 地圖）
+  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: '住宿' + stayPlace(s), link: webLink(s.name.l, s.hotel?.l, s.addr?.l, s.price?.l), amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿',
     note: [s.name.v, `${s.e - s.s + 1} 晚`].filter(Boolean).join('・') });
 }
 const stayExpenseBtn = (s) => (s.price?.v && num(s.price.v) && !state.edit && !stayLogged(s)
@@ -2642,6 +2647,11 @@ function addExpenseForm(M, secs) {
   const date = h('input', { type: 'date', class: 'in', 'aria-label': '消費日期' });
   date.value = D.date ?? todayIso();
   const item = h('input', { class: 'in', placeholder: '項目，例如：拉麵' });
+  // 一鍵記帳帶過來的連結（交通、住宿的超連結）：存在項目那格，表單上可以拿掉
+  const linkNote = () => (D.link ? h('div', { class: 'draft-link muted' }, '🔗 項目會附上連結：',
+    h('a', { href: D.link, target: '_blank', rel: 'noopener' }, (() => { try { return new URL(D.link).hostname.replace(/^www\./, ''); } catch { return D.link; } })()),
+    h('button', { type: 'button', class: 'link', 'aria-label': '不要附上連結', onclick: () => { D.link = ''; linkBox.replaceChildren(); } }, '✕')) : null);
+  const linkBox = h('div', null, linkNote());
   item.value = D.item || '';
   const payer = h('select', null, M.people.map((p, i) => h('option', { value: i }, `${p.name} 付`)));
   const meIdx = names.indexOf(getMe());
@@ -2678,7 +2688,7 @@ function addExpenseForm(M, secs) {
     if (isLocal() && !fx.rate) return toast('還沒有匯率，請按「改匯率」手動輸入');
     if (!ensureToken()) return;
     const s = secs[+sec.value];
-    const cols = { 2: { v: item.value.trim() } };
+    const cols = { 2: { v: item.value.trim(), ...(/^https?:\/\//i.test(D.link || '') ? { l: D.link } : {}) } };
     if (date.value) cols[1] = { v: date.value };
     cols[M.people[+payer.value].c + 1] = { v: String(twd()) };
     const memo = [isLocal() ? `${L.sym}${fmtMoney(num(amt.value), L.code)}（匯率 ${fmtRate(fx.rate)}）` : '', note.value.trim()].filter(Boolean).join('・');
@@ -2694,6 +2704,7 @@ function addExpenseForm(M, secs) {
   return h('section', { class: 'add-form' },
     h('div', { class: 'sheet-head' }, h('h2', null, '＋ 記一筆'), h('button', { class: 'icon-close', onclick: () => openExpense(false), 'aria-label': '關閉' }, '✕')),
     h('div', { class: 'form-grid' }, date, sec, item, payer, h('div', { class: 'amt-row' }, cur, amt), note),
+    linkBox,
     picker, preview,
     h('button', { class: 'primary wide', onclick: submit }, say('新增到試算表', '新增')));
 }
