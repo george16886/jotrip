@@ -1918,7 +1918,8 @@ const isUnsure = (t) => /^[?？\s]+$/.test(t || '') || /^\s*（[^（）]*）\s*$
 function routeEnds(t) {
   const p = String(t || '').split(/\s*(?:→|->|➡️?|⇒|➝)\s*/).map((s) => s.trim()).filter(Boolean);
   if (p.length < 2) return null;
-  const from = p[0].split(/\s+/).at(-1), to = p.at(-1).split(/\s+/)[0];
+  // 終點後面的括號是補充（例如「新宿（換飯店、放行李）」），不算地名
+  const from = p[0].split(/\s+/).at(-1), to = p.at(-1).split(/\s+/)[0].replace(/[（(].*$/, '');
   return from && to && from !== to ? [from, to] : null;
 }
 const routeUrl = ([from, to], mode) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from) +
@@ -1930,7 +1931,9 @@ function routeBtn(ends, car) {
 }
 /** 這天在不在租車的期間（試算表把「租車」橫向合併好幾天，或只寫在這一天） */
 function carSpan(d) {
-  const g = d.ground.find((x) => isCar(x.v));
+  // 同一天可能有「開車 新宿 → 成田機場」和合併好幾天的「租車」：先看合併的，再看寫了租車的，才看其他開車的
+  const cars = d.ground.filter((x) => isCar(x.v));
+  const g = cars.find((x) => x.span) || cars.find((x) => /租車|レンタカー|rent/i.test(x.v)) || cars[0];
   return g ? (g.span || [g.c, g.c]) : null;
 }
 /** 交通費一鍵記帳：打開記一筆，帶入日期、項目、金額（行程表的交通費是記帳貨幣）和交通分類 */
@@ -1978,11 +1981,14 @@ function transportCard(P) {
   const rows = [], seen = new Set();
   const dayOf = (c) => days.find((x) => x.c === c);
   for (const d of days) {
-    for (const f of flights.filter((x) => x.dayCol === d.c)) {
+    // 航班：最後一天（回程）先去機場再搭飛機，排在路上交通後面；其他天先搭飛機
+    const fl = flights.filter((x) => x.dayCol === d.c).map((f) => {
       const no = [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' ');
       const where = [f.dep[2]?.v, f.arr[2]?.v].filter(Boolean).join(' → ');
-      rows.push({ d, when: md(d.date), icon: '✈️', text: [no, where, f.dep[1]?.v].filter(Boolean).join('・') });
-    }
+      return { d, when: md(d.date), icon: '✈️', text: [no, where, f.dep[1]?.v].filter(Boolean).join('・') };
+    });
+    const flLast = days.length > 1 && d === days.at(-1);
+    if (!flLast) rows.push(...fl);
     let moved = false;
     for (const g of d.ground) {
       if (!g.v || isUnsure(g.v) || !transportIcon(g.v)) continue; // 看不出交通方式、也沒有「A → B」的是補充說明（取車時間、預約編號）：不列
@@ -1995,6 +2001,7 @@ function transportCard(P) {
     }
     const ends = routeEnds(d.region?.v);
     if (ends && !moved) rows.push({ d, when: md(d.date), icon: '🗺️', text: `${ends[0]} → ${ends[1]}`, muted: true });
+    if (flLast) rows.push(...fl);
   }
   if (!rows.length) return null;
   return h('section', { class: 'card' },
@@ -2050,7 +2057,7 @@ function renderDay(d, idx, P) {
     h('ul', { class: 'plain ground-list' }, d.ground.map((g, i) => (g.v || state.edit) ? h('li', null,
       g.v && !state.edit ? h('span', { class: 'tr-icon' }, isUnsure(g.v) ? '' : transportIcon(g.v)) : null,
       field(g, { placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
-      routeBtn(routeEnds(g.v), driveFor(g.v, !!car))) : null)),
+      routeBtn(isUnsure(g.v) ? null : routeEnds(g.v), driveFor(g.v, !!car))) : null)),
     regionEnds ? routeBtn(regionEnds, !!car) : null,
     car && !state.edit ? carCard(d, car) : null,
     (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(d.groundPrice, { numeric: true, noLink: true }), d.groundPrice?.span && d.groundPrice.v ? '（整段）' : null,
