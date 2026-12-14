@@ -1949,8 +1949,8 @@ function carSpan(d) {
   return g ? (g.span || [g.c, g.c]) : null;
 }
 /** 交通費一鍵記帳：打開記一筆，帶入日期、項目、金額（行程表的交通費是記帳貨幣）和交通分類 */
-// 記帳的分類：範本叫「住」「行」，自己建的試算表常叫「住宿」「交通」，都當同一個
-const SEC_ALIAS = [['住', '住宿'], ['行', '交通']];
+// 記帳的分類：現在的範本叫「住宿」「交通」「吃喝」「玩樂」「購物」（跟北海道網站一樣），舊的旅行是「住」「行」「吃」「玩」「買」，都當同一個
+const SEC_ALIAS = [['住宿', '住'], ['交通', '行'], ['吃喝', '吃'], ['玩樂', '玩'], ['購物', '買']];
 const sameSec = (a, b) => a === b || SEC_ALIAS.some((g) => g.includes(a) && g.includes(b));
 /** 記帳裡是不是已經記過：同一個分類有一樣的金額（行程表的價格和記帳都是記帳貨幣），或項目／備註寫了這個名字 */
 function alreadyLogged(sec, amount, words) {
@@ -1961,10 +1961,10 @@ function alreadyLogged(sec, amount, words) {
 }
 /** 交通費記帳的項目：先取有交通圖示的那行（補充說明不算），沒有才取第一行 */
 const groundItem = (d) => d.ground.find((g) => g.v && !isUnsure(g.v) && transportIcon(g.v))?.v || d.ground.find((g) => g.v && !isUnsure(g.v))?.v || '交通';
-const groundLogged = (d) => alreadyLogged('行', d.groundPrice.v, [groundItem(d)]);
+const groundLogged = (d) => alreadyLogged('交通', d.groundPrice.v, [groundItem(d)]);
 function groundExpense(d, price) {
   const day = price.span ? parsePlan().days.find((x) => x.c === price.span[0]) || d : d;
-  openExpenseDraft({ date: todayIso(day.date), item: groundItem(d), amt: String(num(price.v)), cur: 'HOME', sec: '行' });
+  openExpenseDraft({ date: todayIso(day.date), item: groundItem(d), amt: String(num(price.v)), cur: 'HOME', sec: '交通' });
 }
 /* 住宿：項目寫「住宿淺草」（住宿的簡稱；沒有就用入住那天的區域），備註放住宿全名和幾晚，之後靠名字或金額認出已經記過 */
 function stayPlace(s) {
@@ -1973,10 +1973,10 @@ function stayPlace(s) {
   return cityOf(String(d?.region?.v || '').split(/\s*(?:→|->|➡️?|⇒|➝)\s*/).at(-1)) || '';
 }
 // 比對用住宿全名和一鍵記帳寫的「住宿＋地名」；不用簡稱（常常就是地名，像「新宿」，別的帳也會寫到）
-const stayLogged = (s) => alreadyLogged('住', s.price?.v, [s.name.v, '住宿' + stayPlace(s)]);
+const stayLogged = (s) => alreadyLogged('住宿', s.price?.v, [s.name.v, '住宿' + stayPlace(s)]);
 function stayExpense(s) {
   const d = parsePlan().days.find((x) => x.c === s.s);
-  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: '住宿' + stayPlace(s), amt: String(num(s.price.v)), cur: 'HOME', sec: '住',
+  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: '住宿' + stayPlace(s), amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿',
     note: [s.name.v, `${s.e - s.s + 1} 晚`].filter(Boolean).join('・') });
 }
 const stayExpenseBtn = (s) => (s.price?.v && num(s.price.v) && !state.edit && !stayLogged(s)
@@ -2586,7 +2586,7 @@ function addExpenseForm(M, secs) {
   const D = (state.expenseDraft ||= {});
   const sec = h('select', null, secs.map((s, i) => h('option', { value: i }, s.name || '支出')), h('option', { value: 'new' }, '＋ 新增分類…'));
   let si = secs.findIndex((s) => s.name === D.sec);
-  if (si < 0 && D.sec) si = secs.findIndex((s) => sameSec(s.name, D.sec)); // 一鍵記帳：分類叫「行」或「交通」、「住」或「住宿」都可以
+  if (si < 0 && D.sec) si = secs.findIndex((s) => sameSec(s.name, D.sec)); // 一鍵記帳：新舊分類名稱（交通／行、住宿／住）都可以
   if (si >= 0) D.sec = secs[si].name;
   sec.value = String(si >= 0 ? si : 0);
   sec.addEventListener('change', () => {

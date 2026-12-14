@@ -622,20 +622,20 @@ function tplMoney_(sh, T, start) {
   sh.getRange(5, 1, 1, total).setFontWeight('bold').setBackground('#eef4fa');
   sh.getRange(2, p0, 3, n + 2).setNumberFormat('#,##0');
 
-  var secs = ['住', '行', '吃', '玩', '買'];
+  var secs = ['住宿', '交通', '吃喝', '購物', '玩樂', '其他']; // 跟 worker/src/template.js 一樣
   var r = 7;
   var day = function (k) { var d = new Date(start); d.setDate(d.getDate() + k); return d; };
   secs.forEach(function (s) {
     sh.getRange(r, 1).setValue(s).setFontWeight('bold');
     r++;
-    if (T.sample && s === '住') {
+    if (T.sample && s === '住宿') {
       // 沒填日期 = 行前就付的；分攤空白 = 所有人平分
       sh.getRange(r, 2).setValue('（範例）飯店訂金');
       sh.getRange(r, p0).setValue(12000);
       sh.getRange(r, total).setValue('分攤空白就是大家平分');
       r++;
     }
-    if (T.sample && s === '吃') {
+    if (T.sample && s === '吃喝') {
       sh.getRange(r, 1).setValue(day(0));
       sh.getRange(r, 2).setValue('（範例）拉麵');
       sh.getRange(r, Math.min(p0 + 1, pN)).setValue(800);
