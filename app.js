@@ -1980,6 +1980,8 @@ function routeBtn(ends, car) {
     `🧭 ${ends[0]} → ${ends[1]} ${car ? '開車' : '大眾運輸'}路線`);
 }
 /** 這天在不在租車的期間（試算表把「租車」橫向合併好幾天，或只寫在這一天） */
+/** 住宿上面那格的交通時間（Google 地圖的英文寫法）換成中文：「2 hours 5 mins」→「2 小時 5 分」 */
+const travelText = (v) => String(v).replace(/\s*days?\b/g, ' 天').replace(/\s*hours?\b/g, ' 小時').replace(/\s*mins?\b/g, ' 分').replace(/\s+/g, ' ').trim();
 function carSpan(d) {
   // 同一天可能有「開車 新宿 → 成田機場」和合併好幾天的「租車」：先看合併的，再看寫了租車的，才看其他開車的
   const cars = d.ground.filter((x) => isCar(x.v));
@@ -2130,7 +2132,7 @@ function renderDay(d, idx, P) {
         s.addr ? [h('dt', null, '地址'), h('dd', null, field(s.addr, { placeholder: '地址', empty: '—' }), h('span', { class: 'kv-btns' }, state.edit ? null : driverBtn(stayTarget(s)), mapBtn(s.addr.v, s.hotel?.l)))] : null,
         s.people ? [h('dt', null, '人數'), h('dd', null, field(s.people, { numeric: true, noLink: true, empty: '—' }))] : null,
         s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => money(num(v)), empty: '—' }), stayExpenseBtn(s))] : null,
-        s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `🚆 從上一站約 ${s.travel.v.replace('hour', '小時').replace('hours', '小時').replace(/mins?/, '分')}`)] : null),
+        s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `${carSpan(d) ? '🚗' : '🚆'} 從上一站約 ${travelText(s.travel.v)}`)] : null),
       stayNightsEditor(s, P),
     ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'),
     !s ? addStayButton(d, P) : null);
