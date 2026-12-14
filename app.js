@@ -1858,7 +1858,7 @@ function renderOverview(P) {
       const nights = s.e - s.s + 1;
       return h('div', { class: 'stay-row' },
         h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(addDay(to.date, 1))) : '', h('small', null, `${nights} 晚`)),
-        h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, money(num(s.price.v))) : null),
+        h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, money(num(s.price.v)), stayExpenseBtn(s)) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
     }))));
   const tr = transportCard(P);
@@ -1949,10 +1949,41 @@ function carSpan(d) {
   return g ? (g.span || [g.c, g.c]) : null;
 }
 /** 交通費一鍵記帳：打開記一筆，帶入日期、項目、金額（行程表的交通費是記帳貨幣）和交通分類 */
+// 記帳的分類：範本叫「住」「行」，自己建的試算表常叫「住宿」「交通」，都當同一個
+const SEC_ALIAS = [['住', '住宿'], ['行', '交通']];
+const sameSec = (a, b) => a === b || SEC_ALIAS.some((g) => g.includes(a) && g.includes(b));
+/** 記帳裡是不是已經記過：同一個分類有一樣的金額（行程表的價格和記帳都是記帳貨幣），或項目／備註寫了這個名字 */
+function alreadyLogged(sec, amount, words) {
+  const amt = num(amount);
+  const ws = words.map((w) => String(w || '').trim()).filter((w) => w.length >= 2);
+  return parseMoney().items.some((it) => (sameSec(it.sec, sec) && amt && Math.abs(it.total - amt) < 0.5) ||
+    ws.some((w) => `${it.item.v || ''} ${it.note.v || ''}`.includes(w)));
+}
+/** 交通費記帳的項目：先取有交通圖示的那行（補充說明不算），沒有才取第一行 */
+const groundItem = (d) => d.ground.find((g) => g.v && !isUnsure(g.v) && transportIcon(g.v))?.v || d.ground.find((g) => g.v && !isUnsure(g.v))?.v || '交通';
+const groundLogged = (d) => alreadyLogged('行', d.groundPrice.v, [groundItem(d)]);
 function groundExpense(d, price) {
-  const item = d.ground.find((g) => g.v && !isUnsure(g.v))?.v || '交通';
   const day = price.span ? parsePlan().days.find((x) => x.c === price.span[0]) || d : d;
-  state.expenseDraft = { date: todayIso(day.date), item, amt: String(num(price.v)), cur: 'HOME', sec: '行' };
+  openExpenseDraft({ date: todayIso(day.date), item: groundItem(d), amt: String(num(price.v)), cur: 'HOME', sec: '行' });
+}
+/* 住宿：項目寫「住宿淺草」（住宿的簡稱；沒有就用入住那天的區域），備註放住宿全名和幾晚，之後靠名字或金額認出已經記過 */
+function stayPlace(s) {
+  if (s.hotel?.v && s.hotel.v.length <= 12) return s.hotel.v.trim();
+  const d = parsePlan().days.find((x) => x.c === s.s);
+  return cityOf(String(d?.region?.v || '').split(/\s*(?:→|->|➡️?|⇒|➝)\s*/).at(-1)) || '';
+}
+// 比對用住宿全名和一鍵記帳寫的「住宿＋地名」；不用簡稱（常常就是地名，像「新宿」，別的帳也會寫到）
+const stayLogged = (s) => alreadyLogged('住', s.price?.v, [s.name.v, '住宿' + stayPlace(s)]);
+function stayExpense(s) {
+  const d = parsePlan().days.find((x) => x.c === s.s);
+  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: '住宿' + stayPlace(s), amt: String(num(s.price.v)), cur: 'HOME', sec: '住',
+    note: [s.name.v, `${s.e - s.s + 1} 晚`].filter(Boolean).join('・') });
+}
+const stayExpenseBtn = (s) => (s.price?.v && num(s.price.v) && !state.edit && !stayLogged(s)
+  ? h('button', { class: 'link ground-expense', onclick: () => stayExpense(s) }, '💰 記到帳上') : null);
+/** 打開記一筆，帶入草稿（日期、項目、金額、貨幣、分類、備註） */
+function openExpenseDraft(draft) {
+  state.expenseDraft = draft;
   state.view = 'money'; history.replaceState(null, '', '#money');
   openExpense(true);
   window.scrollTo({ top: 0 });
@@ -2054,7 +2085,7 @@ function renderDay(d, idx, P) {
         s.hotel ? [h('dt', null, '簡稱'), h('dd', null, field(s.hotel, { placeholder: '例如：2 Chome-9-9 Ironai', empty: '—' }))] : null,
         s.addr ? [h('dt', null, '地址'), h('dd', null, field(s.addr, { placeholder: '地址', empty: '—' }), h('span', { class: 'kv-btns' }, state.edit ? null : driverBtn(stayTarget(s)), mapBtn(s.addr.v, s.hotel?.l)))] : null,
         s.people ? [h('dt', null, '人數'), h('dd', null, field(s.people, { numeric: true, noLink: true, empty: '—' }))] : null,
-        s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => money(num(v)), empty: '—' }))] : null,
+        s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => money(num(v)), empty: '—' }), stayExpenseBtn(s))] : null,
         s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `🚆 從上一站約 ${s.travel.v.replace('hour', '小時').replace('hours', '小時').replace(/mins?/, '分')}`)] : null),
       stayNightsEditor(s, P),
     ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'),
@@ -2081,7 +2112,7 @@ function renderDay(d, idx, P) {
     regionEnds ? routeBtn(regionEnds, !!car) : null,
     car && !state.edit ? carCard(d, car) : null,
     (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(d.groundPrice, { numeric: true, noLink: true }), d.groundPrice?.span && d.groundPrice.v ? '（整段）' : null,
-      d.groundPrice?.v && num(d.groundPrice.v) && !state.edit ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, d.groundPrice) }, '💰 記到帳上') : null) : null) : null;
+      d.groundPrice?.v && num(d.groundPrice.v) && !state.edit && !groundLogged(d) ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, d.groundPrice) }, '💰 記到帳上') : null) : null) : null;
 
   const placesByName = new Map(parsePlaces().list.map((p) => [p.name.v, p]));
   const doneCount = d.items.filter((x) => isDone(x.v)).length;
@@ -2554,9 +2585,8 @@ function addExpenseForm(M, secs) {
   // 草稿：表單開著時畫面重畫（例如新增分類後重新載入），已經填的內容不會不見
   const D = (state.expenseDraft ||= {});
   const sec = h('select', null, secs.map((s, i) => h('option', { value: i }, s.name || '支出')), h('option', { value: 'new' }, '＋ 新增分類…'));
-  const TRAVEL_SECS = ['行', '交通'];
   let si = secs.findIndex((s) => s.name === D.sec);
-  if (si < 0 && TRAVEL_SECS.includes(D.sec)) si = secs.findIndex((s) => TRAVEL_SECS.includes(s.name)); // 交通費一鍵記帳：分類叫「行」或「交通」都可以
+  if (si < 0 && D.sec) si = secs.findIndex((s) => sameSec(s.name, D.sec)); // 一鍵記帳：分類叫「行」或「交通」、「住」或「住宿」都可以
   if (si >= 0) D.sec = secs[si].name;
   sec.value = String(si >= 0 ? si : 0);
   sec.addEventListener('change', () => {
