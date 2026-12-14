@@ -184,6 +184,7 @@ html[data-scene="autumn"] body.theme-pixel .scene-hills { border-top-color: var(
 .theme-pixel .del { background: #440011; color: var(--px-red); border-radius: 0; }
 .theme-pixel .link-btn, .theme-pixel .order button { background: var(--px-surface); border-color: var(--px-line); border-radius: 0; }
 .theme-pixel .legend-item, .theme-pixel .day-pick-btn { background: var(--px-surface); border: 2px solid var(--px-line); border-radius: 0; }
+.theme-pixel .legend-item.empty { border-style: dashed; } /* 上一行的 border 簡寫會蓋掉 styles.css 的虛線 */
 .theme-pixel .day-pick-btn.near { background: #003366; border-color: var(--px-hi); }
 .theme-pixel .sun-chip { border-radius: 0; border: 2px solid; }
 .theme-pixel .sun-chip.rise { background: #332200; border-color: var(--px-orange); color: var(--px-orange); }
