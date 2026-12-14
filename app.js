@@ -2019,8 +2019,9 @@ const stayLogged = (s) => alreadyLogged('住宿', s.price?.v, [s.name.v, '住宿
 function stayExpense(s) {
   const d = parsePlan().days.find((x) => x.c === s.s);
   // 住宿名稱的連結（訂房、Airbnb）優先，沒有再用簡稱、地址、價格那格的（常是 Google 地圖）
-  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: '住宿' + stayPlace(s), link: webLink(s.name.l, s.hotel?.l, s.addr?.l, s.price?.l), amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿',
-    note: [s.name.v, `${s.e - s.s + 1} 晚`].filter(Boolean).join('・') });
+  // 跟手動記的一樣：項目「住宿＋地名・幾晚」，備註放住宿全名，訂房連結掛在備註
+  openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: `住宿${stayPlace(s)}・${s.e - s.s + 1} 晚`, link: webLink(s.name.l, s.hotel?.l, s.addr?.l, s.price?.l), linkTo: 'note',
+    amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿', note: s.name.v || '' });
 }
 const stayExpenseBtn = (s) => (s.price?.v && num(s.price.v) && !state.edit && !stayLogged(s)
   ? h('button', { class: 'link ground-expense', onclick: () => stayExpense(s) }, '💰 記到帳上') : null);
@@ -2648,7 +2649,7 @@ function addExpenseForm(M, secs) {
   date.value = D.date ?? todayIso();
   const item = h('input', { class: 'in', placeholder: '項目，例如：拉麵' });
   // 一鍵記帳帶過來的連結（交通、住宿的超連結）：存在項目那格，表單上可以拿掉
-  const linkNote = () => (D.link ? h('div', { class: 'draft-link muted' }, '🔗 項目會附上連結：',
+  const linkNote = () => (D.link ? h('div', { class: 'draft-link muted' }, D.linkTo === 'note' ? '🔗 備註會附上連結：' : '🔗 項目會附上連結：',
     h('a', { href: D.link, target: '_blank', rel: 'noopener' }, (() => { try { return new URL(D.link).hostname.replace(/^www\./, ''); } catch { return D.link; } })()),
     h('button', { type: 'button', class: 'link', 'aria-label': '不要附上連結', onclick: () => { D.link = ''; linkBox.replaceChildren(); } }, '✕')) : null);
   const linkBox = h('div', null, linkNote());
@@ -2688,11 +2689,14 @@ function addExpenseForm(M, secs) {
     if (isLocal() && !fx.rate) return toast('還沒有匯率，請按「改匯率」手動輸入');
     if (!ensureToken()) return;
     const s = secs[+sec.value];
-    const cols = { 2: { v: item.value.trim(), ...(/^https?:\/\//i.test(D.link || '') ? { l: D.link } : {}) } };
+    const link = /^https?:\/\//i.test(D.link || '') ? D.link : '';
+    const cols = { 2: { v: item.value.trim() } };
     if (date.value) cols[1] = { v: date.value };
     cols[M.people[+payer.value].c + 1] = { v: String(twd()) };
     const memo = [isLocal() ? `${L.sym}${fmtMoney(num(amt.value), L.code)}（匯率 ${fmtRate(fx.rate)}）` : '', note.value.trim()].filter(Boolean).join('・');
     if (memo) cols[M.noteCol + 1] = { v: memo };
+    // 住宿連結掛在備註（備註被清空就掛在項目），交通連結掛在項目
+    if (link) Object.assign(D.linkTo === 'note' && memo ? cols[M.noteCol + 1] : cols[2], { l: link });
     const st = splitText(parts, names);
     if (st) cols[M.splitCol + 1] = { v: st };
     queueOps([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2] }], { now: true, reload: true });
