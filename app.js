@@ -189,14 +189,22 @@ function parsePlan() {
     });
   }
 
+  // 交通：橫向合併好幾天的格子（例如「租車」合併 12/29～12/31），每一天都讀合併範圍最左邊那格，
+  // 編輯也改那一格；span 記下涵蓋的欄，畫面上標出是哪幾天
+  const spanRef = (r, c) => {
+    const m = (sheet(S).merges || []).find(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2 && c2 > c1);
+    const x = ref(S, m ? m[0] : r, m ? m[1] : c);
+    if (m) x.span = [m[1], m[3]];
+    return x;
+  };
   days.forEach((d) => {
     d.region = rRegion >= 0 ? ref(S, rRegion, d.c) : null;
     d.ground = [];
     if (rGround >= 0) {
       const end = rGroundPrice >= 0 ? rGroundPrice : rGround + 3;
-      for (let r = rGround; r < end; r++) d.ground.push(ref(S, r, d.c));
+      for (let r = rGround; r < end; r++) d.ground.push(spanRef(r, d.c));
     }
-    d.groundPrice = rGroundPrice >= 0 ? ref(S, rGroundPrice, d.c) : null;
+    d.groundPrice = rGroundPrice >= 0 ? spanRef(rGroundPrice, d.c) : null;
     d.stay = stays.find((s) => d.c >= s.s && d.c <= s.e) || null;
     d.checkout = stays.find((s) => d.c === s.e + 1) || null;
     d.flights = flights.filter((f) => f.dayCol === d.c);
@@ -1841,6 +1849,8 @@ function renderOverview(P) {
         h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, money(num(s.price.v))) : null),
         mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
     }))));
+  const tr = transportCard(P);
+  if (tr) cards.push(sortCard('overview', 'transport', tr));
   cards.push(sortCard('overview', 'days', h('section', { class: 'card' },
     h('h2', null, ico('cal'), '每日行程'),
     h('ol', { class: 'timeline' }, days.map((d, i) => {
@@ -1887,6 +1897,112 @@ function addFlightButton(days) {
   return h('div', { class: 'add-row' }, sel, h('small', { class: 'muted' }, '會寫在行程表「天上交通」那天和下一欄'));
 }
 
+/* ---------- 交通：圖示、查路線、租車、交通費記帳 ---------- */
+const TRANSPORT_ICONS = [
+  [/租車|レンタカー|自駕|開車|rent.?a.?car|car rental/i, '🚗'], [/計程車|タクシー|taxi|uber|grab/i, '🚕'],
+  [/巴士|公車|客運|接駁|バス|bus/i, '🚌'], [/新幹線|高鐵|KTX|TGV|ICE\b/, '🚄'], [/船|フェリー|ferry/i, '⛴️'],
+  [/走路|步行|徒步|walk/i, '🚶'], [/飛機|航班|flight/i, '✈️'],
+  [/JR|電車|列車|火車|地鐵|地下鉄|捷運|快速|特急|train|metro|subway/i, '🚆'],
+];
+/** 依文字猜交通方式的圖示；猜不到時：有「A → B」是 🚆，其他（例如「取車 10:00・預約編號」這種補充）不加圖示 */
+const transportIcon = (t) => (TRANSPORT_ICONS.find(([re]) => re.test(t || '')) || [null, routeEnds(t) ? '🚆' : ''])[1];
+const isCar = (t) => /租車|レンタカー|自駕|開車|rent.?a.?car|car rental/i.test(t || '');
+/** 這段要查開車還是大眾運輸：有寫交通方式就照寫的（租車、計程車＝開車；JR、巴士…＝大眾運輸），沒寫才看這天有沒有租車 */
+const driveFor = (t, carDay) => {
+  const m = TRANSPORT_ICONS.find(([re]) => re.test(t || ''));
+  return m ? m[1] === '🚗' || m[1] === '🚕' : carDay;
+};
+// 「??」是還沒決定；整格包在全形括號裡的是範本的說明（例如「（一格寫一段交通）」）：都不配圖示、不列進總覽
+const isUnsure = (t) => /^[?？\s]+$/.test(t || '') || /^\s*（[^（）]*）\s*$/.test(t || '');
+/** 「JR 快速 新千歲→小樽」「東京都 -> 京都市」→ ['新千歲', '小樽']：箭頭前面最後一個詞、後面第一個詞 */
+function routeEnds(t) {
+  const p = String(t || '').split(/\s*(?:→|->|➡️?|⇒|➝)\s*/).map((s) => s.trim()).filter(Boolean);
+  if (p.length < 2) return null;
+  const from = p[0].split(/\s+/).at(-1), to = p.at(-1).split(/\s+/)[0];
+  return from && to && from !== to ? [from, to] : null;
+}
+const routeUrl = ([from, to], mode) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from) +
+  '&destination=' + encodeURIComponent(to) + '&travelmode=' + mode;
+function routeBtn(ends, car) {
+  if (!ends || state.edit) return null;
+  return h('a', { class: 'btn route-btn', href: routeUrl(ends, car ? 'driving' : 'transit'), target: '_blank', rel: 'noopener' },
+    `🧭 ${ends[0]} → ${ends[1]} ${car ? '開車' : '大眾運輸'}路線`);
+}
+/** 這天在不在租車的期間（試算表把「租車」橫向合併好幾天，或只寫在這一天） */
+function carSpan(d) {
+  const g = d.ground.find((x) => isCar(x.v));
+  return g ? (g.span || [g.c, g.c]) : null;
+}
+/** 交通費一鍵記帳：打開記一筆，帶入日期、項目、金額（行程表的交通費是記帳貨幣）和交通分類 */
+function groundExpense(d, price) {
+  const item = d.ground.find((g) => g.v && !isUnsure(g.v))?.v || '交通';
+  const day = price.span ? parsePlan().days.find((x) => x.c === price.span[0]) || d : d;
+  state.expenseDraft = { date: todayIso(day.date), item, amt: String(num(price.v)), cur: 'HOME', sec: '行' };
+  state.view = 'money'; history.replaceState(null, '', '#money');
+  openExpense(true);
+  window.scrollTo({ top: 0 });
+}
+// 靠左行駛的國家（台灣、美國、歐陸多半靠右）
+const LEFT_DRIVE = new Set(['JP', 'GB', 'IE', 'AU', 'NZ', 'TH', 'SG', 'MY', 'HK', 'MO', 'ID', 'IN', 'LK', 'ZA', 'CY', 'MT', 'MU', 'BN', 'NP', 'BD', 'PK', 'MV', 'FJ']);
+/** 自駕提醒：依目的地國家，日本有專門的提醒，其他國家是通用的 */
+function carTips(cc, month) {
+  if (cc === 'JP') return ['日本自駕提醒', [
+    '台灣、德國、法國、瑞士、比利時、摩納哥的駕照：帶正本＋日文譯本（台灣在監理站申請）；其他國家多半要國際駕照。護照也要帶',
+    ...(month === 11 || month <= 2 ? ['冬天確認是雪胎（スタッドレス），北海道、東北、山區可以的話選四輪傳動；路面結冰慢慢開、車距拉長'] : []),
+    '日本靠左行駛，右駕車；轉彎和進圓環時多看一眼',
+    'ETC 卡可以跟租車公司借，走高速公路不用停下來繳費',
+    '還車前加滿油（満タン返し），留著加油收據',
+    '導航輸入 MAPCODE 或電話號碼最準',
+    '先確認住宿有沒有停車場、要不要另外付費',
+  ]];
+  return ['自駕提醒', [
+    ...(cc && cc !== 'TW' ? ['帶駕照正本和護照，出發前問租車公司需不需要國際駕照或駕照譯本'] : []),
+    ...(LEFT_DRIVE.has(cc) ? ['這裡靠左行駛；轉彎和進圓環時多看一眼'] : []),
+    '取車時繞車拍照，記下原本的刮痕和油量',
+    '確認保險包含哪些（車體、第三責任險、免責額）',
+    '還車前照約定加油，留著加油收據',
+    '先確認住宿有沒有停車場、要不要另外付費',
+  ]];
+}
+/** 租車那幾天的提示：今天取車／還車、自駕提醒（期間標在交通那行旁邊） */
+function carCard(d, span) {
+  const today = d.c === span[0] ? '🔑 今天取車' : d.c === span[1] ? '🔙 今天還車（記得加油）' : '🚗 租車中';
+  const [title, tips] = carTips(tripCountry(), d.date.getMonth());
+  return h('div', { class: 'car-box' },
+    h('div', { class: 'car-head' }, h('b', null, today)),
+    h('details', { class: 'car-tips' }, h('summary', null, title), h('ul', null, tips.map((t) => h('li', null, t)))));
+}
+/** 總覽「交通」：整趟的航班和路上交通照日期排，合併好幾天的只列一次 */
+function transportCard(P) {
+  const { days, flights } = P;
+  const rows = [], seen = new Set();
+  const dayOf = (c) => days.find((x) => x.c === c);
+  for (const d of days) {
+    for (const f of flights.filter((x) => x.dayCol === d.c)) {
+      const no = [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' ');
+      const where = [f.dep[2]?.v, f.arr[2]?.v].filter(Boolean).join(' → ');
+      rows.push({ d, when: md(d.date), icon: '✈️', text: [no, where, f.dep[1]?.v].filter(Boolean).join('・') });
+    }
+    let moved = false;
+    for (const g of d.ground) {
+      if (!g.v || isUnsure(g.v) || !transportIcon(g.v)) continue; // 看不出交通方式、也沒有「A → B」的是補充說明（取車時間、預約編號）：不列
+      const key = g.r + ':' + g.c;
+      if (seen.has(key)) { moved = true; continue; }
+      seen.add(key);
+      const a = g.span && dayOf(g.span[0]), b = g.span && dayOf(g.span[1]);
+      rows.push({ d, when: a && b ? `${md(a.date)}–${md(b.date)}` : md(d.date), icon: transportIcon(g.v), text: g.v });
+      moved = true;
+    }
+    const ends = routeEnds(d.region?.v);
+    if (ends && !moved) rows.push({ d, when: md(d.date), icon: '🗺️', text: `${ends[0]} → ${ends[1]}`, muted: true });
+  }
+  if (!rows.length) return null;
+  return h('section', { class: 'card' },
+    h('h2', null, ico('train'), '交通'),
+    h('ul', { class: 'plain transport-list' }, rows.map((x) => h('li', { onclick: () => { state.day = x.d.c; render(); window.scrollTo({ top: 0 }); } },
+      h('span', { class: 'tr-when' }, x.when), h('span', { class: 'tr-icon' }, x.icon), h('span', { class: x.muted ? 'muted' : null }, x.text)))));
+}
+
 function renderDay(d, idx, P) {
   const w = weatherFor(d);
   const head = h('section', { class: 'card day-head' },
@@ -1920,10 +2036,25 @@ function renderDay(d, idx, P) {
     !s ? addStayButton(d, P) : null);
 
   const groundFilled = d.ground.some((g) => g.v) || d.groundPrice?.v;
-  const ground = groundFilled || state.edit ? h('section', { class: 'card' },
+  // 試算表合併好幾天的交通（例如租車 12/29～12/31）：標出涵蓋哪幾天
+  const spanNote = (g) => {
+    if (!g?.span || !g.v) return null;
+    const a = P.days.find((x) => x.c === g.span[0]), b = P.days.find((x) => x.c === g.span[1]);
+    return a && b ? h('small', { class: 'muted span-note' }, ` ${md(a.date)}–${md(b.date)}・${g.span[1] - g.span[0] + 1} 天`) : null;
+  };
+  const car = carSpan(d);
+  // 交通格子沒寫箭頭、但這天區域是「A -> B」（換地方住）：用區域查路線；租車那幾天查開車路線
+  const regionEnds = !d.ground.some((g) => routeEnds(g.v)) ? routeEnds(d.region?.v) : null;
+  const ground = groundFilled || state.edit || regionEnds ? h('section', { class: 'card' },
     h('h2', null, ico('train'), '交通'),
-    h('ul', { class: 'plain' }, d.ground.map((g) => (g.v || state.edit) ? h('li', null, field(g, { placeholder: '例如：JR 快速 エアポート 新千歲→小樽' })) : null)),
-    (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(d.groundPrice, { numeric: true, noLink: true })) : null) : null;
+    h('ul', { class: 'plain ground-list' }, d.ground.map((g, i) => (g.v || state.edit) ? h('li', null,
+      g.v && !state.edit ? h('span', { class: 'tr-icon' }, isUnsure(g.v) ? '' : transportIcon(g.v)) : null,
+      field(g, { placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
+      routeBtn(routeEnds(g.v), driveFor(g.v, !!car))) : null)),
+    regionEnds ? routeBtn(regionEnds, !!car) : null,
+    car && !state.edit ? carCard(d, car) : null,
+    (d.groundPrice?.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(d.groundPrice, { numeric: true, noLink: true }), d.groundPrice?.span && d.groundPrice.v ? '（整段）' : null,
+      d.groundPrice?.v && num(d.groundPrice.v) && !state.edit ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, d.groundPrice) }, '💰 記到帳上') : null) : null) : null;
 
   const placesByName = new Map(parsePlaces().list.map((p) => [p.name.v, p]));
   const doneCount = d.items.filter((x) => isDone(x.v)).length;
@@ -2396,7 +2527,10 @@ function addExpenseForm(M, secs) {
   // 草稿：表單開著時畫面重畫（例如新增分類後重新載入），已經填的內容不會不見
   const D = (state.expenseDraft ||= {});
   const sec = h('select', null, secs.map((s, i) => h('option', { value: i }, s.name || '支出')), h('option', { value: 'new' }, '＋ 新增分類…'));
-  const si = secs.findIndex((s) => s.name === D.sec);
+  const TRAVEL_SECS = ['行', '交通'];
+  let si = secs.findIndex((s) => s.name === D.sec);
+  if (si < 0 && TRAVEL_SECS.includes(D.sec)) si = secs.findIndex((s) => TRAVEL_SECS.includes(s.name)); // 交通費一鍵記帳：分類叫「行」或「交通」都可以
+  if (si >= 0) D.sec = secs[si].name;
   sec.value = String(si >= 0 ? si : 0);
   sec.addEventListener('change', () => {
     if (sec.value !== 'new') { D.sec = secs[+sec.value]?.name; return; }
@@ -2420,14 +2554,14 @@ function addExpenseForm(M, secs) {
   const L = localCur();
   const H = homeCur();
   const cur = h('select', { class: 'cur' }, L ? h('option', { value: 'LOCAL' }, `${L.sym} ${L.name}`) : null, h('option', { value: 'HOME' }, `${H.sym} ${H.name}`));
-  cur.value = L && fx.cur !== 'TWD' && fx.cur !== 'HOME' ? 'LOCAL' : 'HOME'; // 舊版存的 'TWD' 就是記帳貨幣
+  cur.value = !L || D.cur === 'HOME' || (!D.cur && (fx.cur === 'TWD' || fx.cur === 'HOME')) ? 'HOME' : 'LOCAL'; // 舊版存的 'TWD' 就是記帳貨幣；草稿的 cur 優先（交通費一鍵記帳是記帳貨幣）
   const isLocal = () => cur.value === 'LOCAL';
   const amt = h('input', { class: 'in', inputmode: 'decimal' });
   amt.value = D.amt || '';
   const preview = h('div', { class: 'fx-preview' });
   const note = h('input', { class: 'in', placeholder: '備註（選填）' });
   note.value = D.note || '';
-  [[date, 'date'], [item, 'item'], [payer, 'payer'], [amt, 'amt'], [note, 'note']].forEach(([el, k]) =>
+  [[date, 'date'], [item, 'item'], [payer, 'payer'], [amt, 'amt'], [note, 'note'], [cur, 'cur']].forEach(([el, k]) =>
     el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => (D[k] = el.value)));
   let parts = D.parts || names.map((_, i) => i);
   // 換成記帳貨幣的金額（台幣、日圓到元；澳幣、美元到分）
@@ -2634,12 +2768,20 @@ function prepStatus() {
   const checked = packChecked();
   return { total: items.length, done: items.filter((v) => checked[v]).length };
 }
+/* 有租車（行程表交通寫了「租車」）又是去日本：提醒駕照文件。日本看發照國家：
+ * 台灣、德國、法國、瑞士、比利時、摩納哥要正本＋日文譯本；其他國家多半是國際駕照（1949 日內瓦公約）。
+ * 台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認。記帳貨幣是台幣才當作台灣人，說得具體一點 */
+const carPrepFor = () => (homeCur().code === 'TWD' ? '台灣駕照正本＋日文譯本（監理站辦）' : '駕照：日文譯本或國際駕照（看駕照是哪國發的）');
+const tripHasCar = () => parsePlan().days.some((d) => carSpan(d));
+const needCarPrep = () => tripCountry() === 'JP' && tripHasCar();
+const hasCarPrep = (items) => items.some((v) => (homeCur().code === 'TWD' ? /日文譯本/ : /日文譯本|國際駕照/).test(v));
 /** 依目的地加一個「出發前要辦」分類（寫在 A 欄第一個空的列，跳過「須採購」那欄） */
 function addPrep() {
   if (!ensureToken(addPrep)) return;
   const rows = sheet('物品').rows;
   const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
-  const [, items] = PREP[tripCountry()] || PREP._;
+  const [, base] = PREP[tripCountry()] || PREP._;
+  const items = needCarPrep() ? [...base, carPrepFor()] : base;
   const cols = { 1: { v: PREP_NAME } };
   let c = 1;
   for (const v of items) { c++; if (c - 1 === buyCol) c++; cols[c] = { v }; }
@@ -2723,6 +2865,19 @@ function renderPack() {
     return li;
   };
   const nextEmpty = (row, skip) => { let c = 1; while (row[c] || c === skip) c++; return c; };
+  // 有租車又是去日本：出發前清單還沒有駕照文件就提醒；台灣人的清單寫了「國際駕照」也提醒它在日本不能用
+  const tw = homeCur().code === 'TWD';
+  const allText = cats.flatMap((c) => c.items.map((x) => x.v));
+  const intl = tw ? cats.flatMap((c) => c.items).find((x) => /國際駕照/.test(x.v)) : null;
+  const carTip = needCarPrep() && (!hasCarPrep(allText) || intl) && !state.edit ? h('section', { class: 'card car-prep' },
+    h('b', null, tw ? '🚗 有租車：要帶「台灣駕照正本＋日文譯本」' : '🚗 有租車：在日本開車要帶對的駕照文件'),
+    h('p', { class: 'muted' }, tw ? '日文譯本到監理站辦（帶身分證和駕照，當場拿到）。開車時駕照、譯本、護照都要帶在身上。'
+      : '台灣、德國、法國、瑞士、比利時、摩納哥的駕照：正本＋日文譯本；其他國家（例如澳洲、美國、香港）：國際駕照（1949 日內瓦公約）。開車時駕照、譯本或國際駕照、護照都要帶在身上。'),
+    intl ? h('p', { class: 'warn' }, `⚠️ 清單裡的「${intl.v}」在日本不能用：台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認，要換成日文譯本。`) : null,
+    !hasCarPrep(allText) ? h('button', { class: 'btn', onclick: () => {
+      if (prep) { if (ensureToken()) queueOps([{ op: 'set', sheet: S, row: prep.r + 1, col: nextEmpty(prep.row, buyCol) + 1, v: carPrepFor(), old: '' }], { now: true, reload: true }); }
+      else addPrep();
+    } }, prep ? '＋ 加到出發前要辦' : '＋ 加入出發前檢查清單（含駕照）') : null) : null;
   return [
     h('section', { class: 'card' },
       h('div', { class: 'progress-head' }, h('b', null, `已打包 ${done} / ${all.length}`),
@@ -2730,6 +2885,7 @@ function renderPack() {
       h('div', { class: 'progress' }, h('div', { style: `width:${all.length ? (done / all.length) * 100 : 0}%` })),
       h('small', { class: 'muted' }, say('勾選只存在這支手機上，不會改到試算表。', '勾選只存在這支手機上，不會影響其他人。'))),
     h('div', { class: 'pack-grid' },
+      carTip,
       !prep && !started ? h('button', { class: 'add-sec prep-add', onclick: addPrep }, `＋ 加入出發前檢查清單${country ? `（${country}）` : ''}`, h('small', null, 'eSIM、入境登記、換錢、保險…')) : null,
       sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name,
           c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length} / ${c.items.length}`) : null),

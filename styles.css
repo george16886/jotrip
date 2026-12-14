@@ -820,3 +820,25 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 .theme-card .theme-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; max-width: 420px; border-radius: 16px; }
 .theme-card .theme-seg button { border-radius: 12px; padding: 7px 4px; }
 .theme-card .theme-seg button:first-child:nth-last-child(7) { grid-column: 1 / -1; }
+
+/* ---------- 交通：圖示、查路線、租車、總覽的交通一覽 ---------- */
+.ground-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.tr-icon { flex: 0 0 auto; width: 1.4em; text-align: center; }
+.span-note { white-space: nowrap; }
+.route-btn { display: inline-flex; align-items: center; margin: 6px 0 2px; padding: 6px 12px; font-size: 0.88rem; text-decoration: none !important; }
+.ground-list .route-btn { flex-basis: 100%; width: fit-content; margin-left: calc(1.4em + 6px); }
+.car-box { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--ice); }
+.car-head b { font-size: 0.98rem; }
+.car-tips { margin-top: 6px; font-size: 0.88rem; }
+.car-tips summary { cursor: pointer; color: var(--accent); }
+.car-tips ul { margin: 6px 0 0; padding-left: 1.2em; }
+.car-tips li { margin: 3px 0; }
+.ground-expense { margin-left: 10px; font-size: 0.88rem; }
+.transport-list li { display: grid; grid-template-columns: 6.6em 1.6em 1fr; align-items: baseline; gap: 6px; padding: 7px 0; border-bottom: 1px solid var(--ice); cursor: pointer; }
+.transport-list li:last-child { border-bottom: 0; }
+.tr-when { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.theme-pixel .car-box { border-radius: 0; background: #001a4d; }
+.pack-grid .car-prep { grid-column: 1 / -1; border-color: #f6c453; }
+.car-prep p { margin: 6px 0; font-size: 0.9rem; }
+.car-prep .warn { color: #b3261e; }
+.car-prep .btn { margin-top: 4px; }
