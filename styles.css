@@ -516,6 +516,10 @@ button.btn { border: 0; cursor: pointer; }
 .legend-item { border: 1px solid var(--ice-2); background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px; }
 .legend-item:hover { border-color: var(--accent); }
 .legend-item .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+/* 全部行程地圖：地圖上看不到東西的天 */
+.legend-item.empty { color: var(--muted); border-style: dashed; }
+.legend-item.empty .dot { background: #c4c4c4 !important; }
+.legend-none { font-size: 0.72rem; }
 
 /* Leaflet 的 CSS 比這份晚載入，.leaflet-div-icon 的白底會蓋掉標記顏色，所以這裡加高優先順序 */
 .leaflet-div-icon.pin { border: 2px solid #fff; }

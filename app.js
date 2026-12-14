@@ -1414,19 +1414,27 @@ const dayColor = (i) => DAY_COLORS[i % DAY_COLORS.length];
 
 function overviewMapCard(P) {
   const placesByName = new Map(parsePlaces().list.map((p) => [p.name.v, p]));
-  const routes = P.days.map((d, i) => ({ d, i, color: dayColor(i), stops: dayStops(d, P, placesByName) }))
-    .filter((x) => x.stops.items.length || x.stops.start || x.stops.end);
+  const days = P.days.map((d, i) => ({ d, i, color: dayColor(i), stops: dayStops(d, P, placesByName) }));
+  const routes = days.filter((x) => x.stops.items.length || x.stops.start || x.stops.end);
   if (!routes.length) return null;
   const box = h('div', { class: 'day-map overview-map' }, h('p', { class: 'muted map-msg' }, '地圖載入中…'));
   const missing = h('div', { class: 'map-missing muted' });
-  state.afterRender.push(() => drawOverviewMap(box, missing, routes));
   const goDay = (d) => { state.day = d.c; render(); window.scrollTo({ top: 0 }); };
+  // 圖例列出每一天；地圖上看不到東西的天（沒有行程、也沒有移動）用灰色標「沒有地點」，畫完地圖再依查到的座標更新
+  const legendBtn = ({ d, i, color }) => h('button', { class: 'legend-item', 'data-i': i, onclick: () => goDay(d) },
+    h('span', { class: 'dot', style: `background:${color}` }), `${md(d.date)} D${i + 1}`);
+  const legend = h('div', { class: 'legend' }, days.map(legendBtn));
+  const markEmpty = (shown) => legend.querySelectorAll('.legend-item').forEach((b) => {
+    const empty = !shown.has(+b.dataset.i);
+    b.classList.toggle('empty', empty);
+    b.querySelector('.legend-none')?.remove();
+    if (empty) b.append(h('small', { class: 'legend-none' }, '沒有地點'));
+  });
+  markEmpty(new Set(routes.map((r) => r.i)));
+  state.afterRender.push(() => drawOverviewMap(box, missing, routes).then((shown) => shown && markEmpty(shown)));
   return h('section', { class: 'card' },
     h('h2', null, ico('map'), '全部行程地圖'),
-    box, missing,
-    h('div', { class: 'legend' }, routes.map(({ d, i, color }) =>
-      h('button', { class: 'legend-item', onclick: () => goDay(d) },
-        h('span', { class: 'dot', style: `background:${color}` }), `${md(d.date)} D${i + 1}`))));
+    box, missing, legend);
 }
 
 async function drawOverviewMap(box, missing, routes) {
@@ -1448,8 +1456,11 @@ async function drawOverviewMap(box, missing, routes) {
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
   const bounds = [];
   const placed = new Set(); // 住宿、機場每個地方只放一次
+  const shown = new Set(); // 地圖上看得到的天：有行程的圖釘，或從一個地方移動到另一個地方（線有長度）
   routes.forEach(({ d, i, color, stops }) => {
     const line = [];
+    const spots = [stops.start, ...stops.items, stops.end].filter((x) => x && geoCache[x.q]);
+    if (spots.some((x) => x.kind === 'item') || new Set(spots.map((x) => geoCache[x.q].lat + ',' + geoCache[x.q].lng)).size > 1) shown.add(i);
     [stops.start, ...stops.items, stops.end].filter(Boolean).forEach((x) => {
       const g = geoCache[x.q];
       if (!g) return;
@@ -1476,6 +1487,7 @@ async function drawOverviewMap(box, missing, routes) {
   });
   if (bounds.length === 1) map.setView(bounds[0], 13);
   else map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+  return shown;
 }
 
 function dayMapCard(d, P, placesByName) {
