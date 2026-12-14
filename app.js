@@ -2010,13 +2010,19 @@ function transportCard(P) {
       h('span', { class: 'tr-when' }, x.when), h('span', { class: 'tr-icon' }, x.icon), h('span', { class: x.muted ? 'muted' : null }, x.text)))));
 }
 
+/** 天氣的小字：地點・降水・雪，每一段不從中間斷行（窄螢幕在「・」之間換行）；雪量 1 cm 以上取整數，以下留一位小數 */
+function wMeta(w) {
+  const cm = w.snow >= 1 ? Math.round(w.snow) : Math.round(w.snow * 10) / 10;
+  const parts = [w.place, `降水 ${w.pop ?? '-'}%`, w.snow && cm ? `雪 ${cm} cm` : ''].filter(Boolean);
+  return parts.flatMap((t, i) => [i ? '・' : null, h('span', { class: 'nw' }, t)]).filter(Boolean);
+}
 function renderDay(d, idx, P) {
   const w = weatherFor(d);
   const head = h('section', { class: 'card day-head' },
     h('div', { class: 'day-title' },
       h('div', { class: 'big-date' }, h('b', null, md(d.date)), h('span', null, `星期${WEEK[d.date.getDay()]}・Day ${idx + 1}`)),
       w ? h('div', { class: 'weather', title: `${w.place} 天氣預報` }, h('span', { class: 'w-icon' }, wIco(w.code)),
-        h('div', null, h('b', null, `${Math.round(w.min)}° / ${Math.round(w.max)}°`), h('small', null, `${w.place}・降水 ${w.pop ?? '-'}%${w.snow ? `・雪 ${w.snow}cm` : ''}`))) : null),
+        h('div', null, h('b', null, `${Math.round(w.min)}° / ${Math.round(w.max)}°`), h('small', null, wMeta(w)))) : null),
     sunChips(sunFor(d)),
     h('div', { class: 'day-meta' },
       h('div', null, h('small', { class: 'muted' }, '主題'), field(d.theme, { placeholder: '例如：滑雪day', cls: 'theme', empty: h('span', { class: 'muted' }, '—') })),
