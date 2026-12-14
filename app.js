@@ -15,6 +15,9 @@ const withBookmark = (url) => {
   return b ? url + (url.includes('?') ? '&' : '?') + 'b=' + encodeURIComponent(b) : url;
 };
 const PACK_KEY = NS + 'pack-checked';
+// Google 試算表版：試算表網址（只有密碼正確的回應才有，記在這支手機上）
+const SHEET_URL_KEY = NS + 'sheet-url';
+const saveSheetUrl = (u) => { if (typeof u === 'string' && /^https:\/\/docs\.google\.com\//.test(u)) try { localStorage.setItem(SHEET_URL_KEY, u); } catch {} };
 const link = (href) => (CFG.withTrip ? CFG.withTrip(href) : href);
 /** 依後端換說法：Google 版講「試算表」，Cloudflare 版沒有試算表 */
 const say = (gas, cf) => (CFG.BACKEND === 'cf' ? cf : gas);
@@ -537,7 +540,8 @@ async function flush() {
     else if (errs.length) toast(errs[0].error, 4000);
     setSaveState('✓ 已儲存');
     saveBookmark(j);
-    delete j.ok; delete j.results; delete j.conflicts; delete j.dup;
+    saveSheetUrl(j.sheetUrl);
+    delete j.ok; delete j.results; delete j.conflicts; delete j.dup; delete j.sheetUrl;
     // 舊版 WebApi.gs 的存檔回應沒有 kit：沿用讀取時的，不然存一次就以為試算表沒更新（外觀、記帳貨幣不能設定）
     if (j.kit == null && state.data?.kit != null) j.kit = state.data.kit;
     state.syncedAt = Date.now();
@@ -1085,6 +1089,40 @@ function setMyTheme(v) {
   render();
 }
 /** 「更多」頁（分頁代號 notes）的「外觀」卡片 */
+/* 更多頁「📊 打開 Google 試算表」（只有 Google 試算表版）：網址記在手機上就直接開；
+ * 還沒有就用編輯密碼問一次（WebApi.gs 只把網址給密碼正確的人）。舊版 WebApi.gs 不會給，提醒先更新 */
+function sheetLinkBtn() {
+  if (CFG.BACKEND === 'cf' || CFG.IS_DEMO || !canEdit()) return null;
+  let url = '';
+  try { url = localStorage.getItem(SHEET_URL_KEY) || ''; } catch {}
+  if (url) return h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener' }, '📊 打開 Google 試算表');
+  return h('button', { class: 'link', onclick: () => openSheet(true) }, '📊 打開 Google 試算表');
+}
+async function openSheet(tapped) {
+  if (!ensureToken(() => openSheet(false))) return;
+  // 先開一個空白分頁（要在按下去的當下開，不然會被擋），拿到網址再換過去
+  const w = tapped ? window.open('', '_blank') : null;
+  try {
+    const res = await fetch(CFG.APPS_SCRIPT_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: localStorage.getItem(TOKEN_KEY) || '', action: 'sheetUrl', ops: [] }),
+    });
+    const j = await res.json();
+    if (!j.ok) {
+      if (j.auth === false) { localStorage.removeItem(TOKEN_KEY); setEdit(false); }
+      throw new Error(j.error || '拿不到試算表網址');
+    }
+    saveSheetUrl(j.sheetUrl);
+    const url = localStorage.getItem(SHEET_URL_KEY);
+    if (!url) throw new Error('要先更新試算表裡的 WebApi.gs，才能從這裡打開試算表（見使用說明）');
+    render();
+    if (w) { w.opener = null; w.location.href = url; } else toast('拿到試算表網址了，再按一次「📊 打開 Google 試算表」');
+  } catch (e) {
+    if (w) w.close();
+    toast(e.message, 4500);
+  }
+}
+
 function themeCard() {
   const mine = myTheme(), trip = tripTheme();
   const seg = (items) => h('div', { class: 'seg theme-seg' }, items.map(([v, label, active, fn]) => h('button', { class: active ? 'active' : '', onclick: () => fn(v) }, label)));
@@ -3018,6 +3056,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
       h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行'),
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
+      sheetLinkBtn(),
       window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),

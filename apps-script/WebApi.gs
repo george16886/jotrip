@@ -93,6 +93,8 @@ function doPost(e) {
     cache.put('pw-fails', String(fails + 1), 600);
     return json_({ ok: false, error: '編輯密碼錯誤', auth: false });
   }
+  // 試算表網址只給有編輯密碼的人（一般讀取不給：試算表如果設成知道連結就能編輯，拿到旅行連結的人就能繞過密碼）
+  if (body.action === 'sheetUrl') return json_({ ok: true, sheetUrl: SpreadsheetApp.getActive().getUrl() });
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -102,7 +104,7 @@ function doPost(e) {
     var batchKey = typeof body.batch === 'string' && body.batch.length <= 40 ? 'batch:' + body.batch : '';
     if (batchKey && cache.get(batchKey)) {
       var same = readAll_();
-      same.ok = true; same.results = []; same.conflicts = []; same.dup = true; same.kit = KIT_VERSION;
+      same.ok = true; same.results = []; same.conflicts = []; same.dup = true; same.kit = KIT_VERSION; same.sheetUrl = ss.getUrl();
       return json_(same);
     }
     var results = [];
@@ -121,6 +123,7 @@ function doPost(e) {
     var data = readAll_();
     data.ok = true;
     data.kit = KIT_VERSION; // 跟讀取一樣附上版本，網頁才知道這份試算表支援哪些功能
+    data.sheetUrl = ss.getUrl(); // 存檔要密碼，順便給試算表網址（網頁「更多」頁的打開試算表按鈕）
     data.results = results;
     data.conflicts = conflicts;
     return json_(data);
