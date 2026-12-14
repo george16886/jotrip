@@ -2765,23 +2765,31 @@ function prepStatus() {
   const r = rows.findIndex((row) => isPrep(row?.[0]?.v));
   if (r < 0) return null;
   const items = rows[r].slice(1).filter((x, i) => x?.v && i + 1 !== buyCol).map((x) => x.v);
+  const car = carPrepItem(items);
+  if (car) items.push(car);
   const checked = packChecked();
   return { total: items.length, done: items.filter((v) => checked[v]).length };
 }
-/* 有租車（行程表交通寫了「租車」）又是去日本：提醒駕照文件。日本看發照國家：
- * 台灣、德國、法國、瑞士、比利時、摩納哥要正本＋日文譯本；其他國家多半是國際駕照（1949 日內瓦公約）。
- * 台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認。記帳貨幣是台幣才當作台灣人，說得具體一點 */
-const carPrepFor = () => (homeCur().code === 'TWD' ? '台灣駕照正本＋日文譯本（監理站辦）' : '駕照：日文譯本或國際駕照（看駕照是哪國發的）');
+/* 有租車（行程表交通寫了「租車」）：「出發前要辦」自動多一項駕照，不寫進試算表，勾選跟其他項一樣只記在這支手機。
+ * 依目的地：日本看發照國家，台灣、德國、法國、瑞士、比利時、摩納哥要正本＋日文譯本，其他國家多半是國際駕照（1949 日內瓦公約）；
+ * 台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認。其他國家用國際駕照。
+ * 記帳貨幣是台幣才當作台灣人，寫「監理站辦」；國內旅行、認不出國家就不加 */
 const tripHasCar = () => parsePlan().days.some((d) => carSpan(d));
-const needCarPrep = () => tripCountry() === 'JP' && tripHasCar();
-const hasCarPrep = (items) => items.some((v) => (homeCur().code === 'TWD' ? /日文譯本/ : /日文譯本|國際駕照/).test(v));
+function carPrepItem(prepItems) {
+  const cc = tripCountry();
+  if (!cc || cc === 'TW' || !tripHasCar()) return null;
+  const tw = homeCur().code === 'TWD', jp = cc === 'JP';
+  const dup = jp ? (tw ? /日文譯本/ : /日文譯本|國際駕照/) : /國際駕照/;
+  if (prepItems.some((v) => dup.test(v))) return null; // 清單自己寫了就不重複
+  if (jp) return tw ? '監理站辦日文譯本' : '辦好駕照日文譯本或國際駕照（看駕照是哪國發的）';
+  return tw ? '監理站辦國際駕照' : '確認要不要國際駕照，要的話先辦好';
+}
 /** 依目的地加一個「出發前要辦」分類（寫在 A 欄第一個空的列，跳過「須採購」那欄） */
 function addPrep() {
   if (!ensureToken(addPrep)) return;
   const rows = sheet('物品').rows;
   const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
-  const [, base] = PREP[tripCountry()] || PREP._;
-  const items = needCarPrep() ? [...base, carPrepFor()] : base;
+  const [, items] = PREP[tripCountry()] || PREP._;
   const cols = { 1: { v: PREP_NAME } };
   let c = 1;
   for (const v of items) { c++; if (c - 1 === buyCol) c++; cols[c] = { v }; }
@@ -2865,19 +2873,15 @@ function renderPack() {
     return li;
   };
   const nextEmpty = (row, skip) => { let c = 1; while (row[c] || c === skip) c++; return c; };
-  // 有租車又是去日本：出發前清單還沒有駕照文件就提醒；台灣人的清單寫了「國際駕照」也提醒它在日本不能用
-  const tw = homeCur().code === 'TWD';
-  const allText = cats.flatMap((c) => c.items.map((x) => x.v));
-  const intl = tw ? cats.flatMap((c) => c.items).find((x) => /國際駕照/.test(x.v)) : null;
-  const carTip = needCarPrep() && (!hasCarPrep(allText) || intl) && !state.edit ? h('section', { class: 'card car-prep' },
-    h('b', null, tw ? '🚗 有租車：要帶「台灣駕照正本＋日文譯本」' : '🚗 有租車：在日本開車要帶對的駕照文件'),
-    h('p', { class: 'muted' }, tw ? '日文譯本到監理站辦（帶身分證和駕照，當場拿到）。開車時駕照、譯本、護照都要帶在身上。'
-      : '台灣、德國、法國、瑞士、比利時、摩納哥的駕照：正本＋日文譯本；其他國家（例如澳洲、美國、香港）：國際駕照（1949 日內瓦公約）。開車時駕照、譯本或國際駕照、護照都要帶在身上。'),
-    intl ? h('p', { class: 'warn' }, `⚠️ 清單裡的「${intl.v}」在日本不能用：台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認，要換成日文譯本。`) : null,
-    !hasCarPrep(allText) ? h('button', { class: 'btn', onclick: () => {
-      if (prep) { if (ensureToken()) queueOps([{ op: 'set', sheet: S, row: prep.r + 1, col: nextEmpty(prep.row, buyCol) + 1, v: carPrepFor(), old: '' }], { now: true, reload: true }); }
-      else addPrep();
-    } }, prep ? '＋ 加到出發前要辦' : '＋ 加入出發前檢查清單（含駕照）') : null) : null;
+  // 有租車：出發前要辦自動多一項駕照（carPrepItem），打勾一樣記在這支手機
+  const carItem = prep && !state.edit ? carPrepItem(prep.items.map((x) => x.v)) : null;
+  const autoLi = (v) => h('li', { class: 'auto-item' }, h('label', { class: 'check' + (checked[v] ? ' done' : '') },
+    h('input', { type: 'checkbox', checked: !!checked[v], onchange: (e) => { checked[v] = e.target.checked; localStorage.setItem(PACK_KEY, JSON.stringify(checked)); render(); } }),
+    v, h('small', { class: 'muted' }, ' 🚗 有租車')));
+  // 台灣人去日本又有租車，清單卻寫了「國際駕照」：提醒它在日本不能用
+  const intl = homeCur().code === 'TWD' && tripCountry() === 'JP' && tripHasCar() ? cats.flatMap((c) => c.items).find((x) => /國際駕照/.test(x.v)) : null;
+  const carTip = intl && !state.edit ? h('section', { class: 'card car-prep' },
+    h('p', { class: 'warn' }, `⚠️ 清單裡的「${intl.v}」在日本不能用：台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認，要到監理站辦日文譯本，開車時跟駕照正本、護照一起帶著。`)) : null;
   return [
     h('section', { class: 'card' },
       h('div', { class: 'progress-head' }, h('b', null, `已打包 ${done} / ${all.length}`),
@@ -2888,8 +2892,8 @@ function renderPack() {
       carTip,
       !prep && !started ? h('button', { class: 'add-sec prep-add', onclick: addPrep }, `＋ 加入出發前檢查清單${country ? `（${country}）` : ''}`, h('small', null, 'eSIM、入境登記、換錢、保險…')) : null,
       sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name,
-          c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length} / ${c.items.length}`) : null),
-        h('ul', { class: 'checklist' }, c.items.map(item)),
+          c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length + (carItem && checked[carItem] ? 1 : 0)} / ${c.items.length + (carItem ? 1 : 0)}`) : null),
+        h('ul', { class: 'checklist' }, c.items.map(item), c === prep && carItem ? autoLi(carItem) : null),
         addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), c === prep ? '新增要辦的事' : '新增物品')))),
       buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
         addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),

@@ -841,4 +841,3 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 .pack-grid .car-prep { grid-column: 1 / -1; border-color: #f6c453; }
 .car-prep p { margin: 6px 0; font-size: 0.9rem; }
 .car-prep .warn { color: #b3261e; }
-.car-prep .btn { margin-top: 4px; }
