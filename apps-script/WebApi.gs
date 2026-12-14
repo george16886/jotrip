@@ -568,6 +568,15 @@ function tplPlan_(sh, T, start) {
   stays.forEach(function (s) {
     for (var r = R.stay; r <= R.stayPrice; r++) if (s[1] > 1) sh.getRange(r, s[0], 1, s[1]).merge();
   });
+  // 從上一站到這間住宿的交通時間（Travel.gs 的 GOOGLEMAPS_DURATION，網頁顯示「從上一站約…」）：
+  // 第一間從去程的抵達機場（第一天航班的抵達那欄）算，後面每間從上一間的地址算；
+  // "auto"：這天路上交通有租車、開車就算開車，不然算大眾運輸
+  var L = columnLetter_;
+  var ground = '$B$' + R.ground + ':$' + L(n + 2) + '$' + (R.groundPrice - 1);
+  stays.forEach(function (s, i) {
+    var from = i === 0 ? '$C$' + (R.air + 3) : L(stays[i - 1][0]) + R.addr;
+    sh.getRange(R.stay, s[0]).setFormula('=GOOGLEMAPS_DURATION(' + from + ', ' + L(s[0]) + R.addr + ', "auto", ' + ground + ', ' + s[0] + ')');
+  });
 
   if (T.sample) {
     // 去程：出發 / 抵達兩欄一組，放在第一天；回程放在最後一天和它右邊那欄（3 天以上才放，否則會和去程撞欄）
@@ -585,7 +594,6 @@ function tplPlan_(sh, T, start) {
         ['範例飯店 B', city, city, T.people.length, 15000]];
     stays.forEach(function (s, i) {
       var h = hotels[i] || hotels[0];
-      sh.getRange(R.stay, s[0]).setValue(i === 0 ? '1 hour 20 mins' : '40 mins'); // 從上一站到這間住宿的交通時間（網頁顯示「從上一站約…」）
       sh.getRange(R.stay + 1, s[0]).setValue(h[0]);
       sh.getRange(R.hotel, s[0]).setValue(h[1]);
       sh.getRange(R.addr, s[0]).setValue(h[2]);

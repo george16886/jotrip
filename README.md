@@ -73,6 +73,7 @@
 | `worker/` | Cloudflare 版後端（見下面） |
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
 | `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含發布引導）、分享網址、更改密碼 |
+| `apps-script/Travel.gs` | 行程表住宿那一列的 `=GOOGLEMAPS_DURATION()`：用 Google 地圖算從上一站到這間住宿多久（網頁的「從上一站約…」） |
 | `apps-script/appsscript.json` | Apps Script 設定：時區、網頁應用程式預設以我執行、所有人可存取 |
 | `geocoder/Geocoder.gs` | 網站擁有者部署的 Google 地點查詢服務，給 Cloudflare 版用 |
 | `tools/` | 開發工具（見「更新程式碼」） |
@@ -130,7 +131,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 2. **Cloudflare 版後端**：照上面「第一次部署」做，把 Worker 網址填進 `config.js` 的 `CF_API`。
 3. **範本試算表**：
    1. 開一份新的 Google 試算表 → 擴充功能 → Apps Script。
-   2. 把 `apps-script/` 的三個檔案貼進去：`WebApi.gs`、`Setup.gs`、`appsscript.json`（建議，部署時的預設值會是對的）。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。之後的更新可以用 `node tools/deploy.js`，不用再手動貼。
+   2. 把 `apps-script/` 的四個檔案貼進去：`WebApi.gs`、`Setup.gs`、`Travel.gs`、`appsscript.json`（建議，部署時的預設值會是對的）。要看到 `appsscript.json`，先到專案設定勾「在編輯器中顯示 appsscript.json」。之後的更新可以用 `node tools/deploy.js`，不用再手動貼。
    3. 確認 `Setup.gs` 的 `TK_SITE` 是網站網址。
    4. 函式選單選 `tkMakeTemplate` → 執行，會建好「👋 開始」說明頁。
    5. 試算表右上「共用」→ 知道連結的任何人可以**檢視**。
