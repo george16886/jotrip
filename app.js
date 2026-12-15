@@ -237,7 +237,7 @@ function parsePlan() {
   });
   // 住宿那幾列（從 0 開始），新增住宿、改晚數用
   const stayRows = rStay >= 0 ? [rStay, rStayPrice >= 0 ? rStayPrice : rStay + 5] : null;
-  return { days, flights, stays, rPlan, flightRows, stayRows, rAddr };
+  return { days, flights, stays, rPlan, flightRows, stayRows, rAddr, groundLegs };
 }
 
 /* ---------- 解析：吃 / 景點 ---------- */
@@ -1799,6 +1799,60 @@ function addStayButton(d, P) {
   } }, '＋ 新增住宿（從今晚開始）');
 }
 
+/* ---------- 路上交通：一天加第二段、第三段（Cloudflare 版；Google 版在試算表插入列） ---------- */
+
+const canEditLegs = (P) => CFG.BACKEND === 'cf' && state.edit && P.groundLegs.length > 0;
+const legEmpty = (l) => !l.price?.v && l.ground.every((g) => !g.v);
+
+/** 在這天加一段交通：有現成的空段落（別天加過的）就填進去，沒有才在最後一段下面插入 4 列（3 列內容＋Price） */
+function addLegOps(P, d, { name, note, price }) {
+  const S = '行程表', col = d.c + 1;
+  const lastFilled = d.legs.findLastIndex((l) => !legEmpty(l));
+  const free = d.legs.find((l, i) => i > lastFilled && legEmpty(l) && l.price && l.ground.length >= 2);
+  if (free) {
+    return [[free.ground[0], name], [free.ground[1], note], [free.price, price]].filter(([, v]) => v)
+      .map(([g, v]) => ({ op: 'set', sheet: S, row: g.r + 1, col: g.c + 1, v, old: '' }));
+  }
+  const last = P.groundLegs.at(-1);
+  const at = (last.price >= 0 ? last.price : last.to - 1) + 2; // 最後一段的下一列（從 1 開始）
+  // 每次都插在同一列前面，所以從最下面那列開始
+  const ins = (cols) => ({ op: 'insert', sheet: S, startRow: at, endRow: at, cols });
+  const PRICE = { 1: { v: 'Price (NT$)' } };
+  return [ins({ ...PRICE, ...(price ? { [col]: { v: price } } : {}) }), ins({ [col]: { v: '' } }), ins({ [col]: { v: note } }), ins({ [col]: { v: name } }),
+    ...(last.price < 0 ? [ins(PRICE)] : [])]; // 上一段沒有 Price 那列：補上，不然兩段會連在一起
+}
+
+function addLegButton(d, P) {
+  if (!canEditLegs(P)) return null;
+  return h('button', { class: 'btn add-day', onclick: async () => {
+    if (!ensureToken()) return;
+    const r = await uiDialog({ title: `新增一段交通（${md(d.date)}）`, ok: '新增', fields: [
+      { name: 'name', label: '怎麼去', placeholder: '例如：租車 札幌 → 小樽', hint: '寫「起點 → 終點」就能一鍵查路線' },
+      { name: 'note', label: '補充', hint: '選填', placeholder: '例如：取車 10:00・預約編號 ABC123' },
+      { name: 'price', label: `交通費（${homeCur().name}）`, hint: '選填', placeholder: '例如：3200' }] });
+    if (!r) return;
+    const v = { name: r.name.trim(), note: r.note.trim(), price: r.price.trim() };
+    if (!v.name) return toast('請填怎麼去');
+    if (v.price && !num(v.price)) return toast('交通費請填數字');
+    toast('新增交通中…');
+    await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛好也加了一段
+    const P2 = parsePlan(), d2 = P2.days.find((x) => x.c === d.c);
+    if (d2) queueOps(addLegOps(P2, d2, v), { now: true, reload: true });
+  } }, '＋ 新增一段交通');
+}
+
+/** 清掉這天的這一段（列留著，別天可能有用；空的段落不會顯示） */
+function delLegButton(leg, i, P) {
+  if (!canEditLegs(P) || i === 0 || legEmpty(leg)) return null;
+  const cells = [...leg.ground, leg.price].filter((g) => g?.v);
+  const span = cells.find((g) => g.span);
+  return h('button', { class: 'link danger del-leg', onclick: async () => {
+    if (!(await askOk(`刪除「${groundItem(leg)}」這段交通？`, { ok: '刪除', danger: true, text: span ? '這段合併了好幾天，會一起刪掉。' : '' }))) return;
+    if (!ensureToken()) return;
+    queueOps(cells.map((g) => ({ op: 'set', sheet: g.sheet, row: g.r + 1, col: g.c + 1, v: '', old: g.v })), { now: true, reload: true });
+  } }, '刪除這段交通');
+}
+
 /* ---------- 今天卡片（記帳首頁最上面） ---------- */
 
 /** 倒數卡片裡的出發前清單進度，點了到行李頁 */
@@ -2173,13 +2227,15 @@ function renderDay(d, idx, P) {
   const regionEnds = !d.ground.some(legEnds) ? routeEnds(d.region?.v) : null;
   const ground = groundFilled || state.edit || regionEnds ? h('section', { class: 'card' },
     h('h2', null, ico('train'), '交通'),
-    d.legs.filter((l) => state.edit || legFilled(l)).map((l) => h('div', { class: 'ground-leg' },
+    d.legs.map((l, li) => (legFilled(l) || (state.edit && (li === 0 || !canEditLegs(P) || !legEmpty(l)))) ? h('div', { class: 'ground-leg' },
       h('ul', { class: 'plain ground-list' }, l.ground.map((g, i) => ((g.v && !isBlankEnd(g.v)) || state.edit) ? h('li', null,
         g.v && !state.edit ? h('span', { class: 'tr-icon' }, isUnsure(g.v) ? '' : transportIcon(g.v)) : null,
         field(g, { placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
         routeBtn(legEnds(g), driveFor(g.v, !!car))) : null)),
       l.price && (l.price.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(l.price, { numeric: true, noLink: true }), l.price.span && l.price.v ? '（整段）' : null,
-        num(l.price.v) && !state.edit && !groundLogged(l) ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, l) }, '💰 記到帳上') : null) : null)),
+        num(l.price.v) && !state.edit && !groundLogged(l) ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, l) }, '💰 記到帳上') : null) : null,
+      delLegButton(l, li, P)) : null),
+    addLegButton(d, P),
     regionEnds ? routeBtn(regionEnds, !!car) : null,
     car && !state.edit ? carCard(d, car) : null) : null;
 
