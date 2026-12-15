@@ -32,7 +32,7 @@ const state = {
   edit: false,
   placeFilter: { q: '', kind: 'all', region: 'all', day: 'all', onlyPlanned: false },
   weather: {},
-  flightDraft: null,
+  flightDraft: null, // 正在新增的航班 { c: 哪一欄, k: 第幾組天上交通 }
   needsRender: false,
   afterRender: [],
   geoOutdated: false,
@@ -160,26 +160,32 @@ function parsePlan() {
   const rPlan = findRow(S, '行程');
 
   // 航班：天上交通下面幾列，左右兩欄一組（出發 / 抵達）
-  const flightRows = [];
+  // 一班佔兩欄，同一天或前後兩天的兩班放不下：A 欄再寫一次「天上交通」就是另一組（下面一樣 4 列），組數不限
+  const airBlocks = []; // 每組的 4 列（head 是標籤那列）
   if (rAir >= 0) {
-    const end = rGround >= 0 ? rGround : rAir + 5;
-    for (let r = rAir + 1; r < end && flightRows.length < 4; r++) flightRows.push(r);
+    const end = rGround > rAir ? rGround : rows.length;
+    const heads = [rAir];
+    for (let r = rAir + 1; r < end; r++) if ((rows[r]?.[0]?.v || '').trim() === '天上交通') heads.push(r);
+    heads.forEach((r0, k) => {
+      const stop = Math.min(r0 + 5, heads[k + 1] ?? (rGround > rAir ? rGround : r0 + 5));
+      airBlocks.push(Object.assign(Array.from({ length: Math.max(0, stop - r0 - 1) }, (_, i) => r0 + 1 + i), { head: r0 }));
+    });
   }
-  const usedCols = new Set();
-  flightRows.forEach((r) => (rows[r] || []).forEach((x, c) => x && usedCols.add(c)));
-  const cols = [...usedCols].sort((a, b) => a - b);
   const flights = [];
-  for (let i = 0; i < cols.length; i++) {
-    const a = cols[i], b = cols[i + 1] === a + 1 ? cols[++i] : a + 1;
-    flights.push(makeFlight(a, b));
-  }
-  if (state.flightDraft !== null && !flights.some((f) => f.a === state.flightDraft)) {
-    flights.push(makeFlight(state.flightDraft, state.flightDraft + 1));
-  }
-  function makeFlight(a, b) {
-    const dayCol = [a, b].find((c) => days.some((d) => d.c === c));
-    return { a, b, dayCol, dep: flightRows.map((r) => ref(S, r, a)), arr: flightRows.map((r) => ref(S, r, b)) };
-  }
+  airBlocks.forEach((flightRows, k) => {
+    const draft = state.flightDraft?.k === k ? state.flightDraft.c : null;
+    const usedCols = new Set(draft === null ? [] : [draft]); // 正在新增的那班先佔住：先填抵達也不會配錯欄
+    flightRows.forEach((r) => (rows[r] || []).forEach((x, c) => x && c > 0 && usedCols.add(c)));
+    const cols = [...usedCols].sort((a, b) => a - b);
+    for (let i = 0; i < cols.length; i++) {
+      const a = cols[i], b = cols[i + 1] === a + 1 ? cols[++i] : a + 1;
+      const dayCol = [a, b].find((c) => days.some((d) => d.c === c));
+      flights.push({ a, b, k, dayCol, dep: flightRows.map((r) => ref(S, r, a)), arr: flightRows.map((r) => ref(S, r, b)) });
+    }
+  });
+  // 不同組的航班照日期、出發時間排
+  const depTime = (f) => { const m = /(\d{1,2})[:：](\d{2})/.exec(f.dep[1]?.v || ''); return m ? +m[1] * 60 + +m[2] : 1440; };
+  if (airBlocks.length > 1) flights.sort((x, y) => (x.dayCol ?? 999) - (y.dayCol ?? 999) || depTime(x) - depTime(y));
 
   // 住宿：用合併儲存格判斷每段住宿涵蓋哪幾天
   const stays = [];
@@ -237,7 +243,7 @@ function parsePlan() {
   });
   // 住宿那幾列（從 0 開始），新增住宿、改晚數用
   const stayRows = rStay >= 0 ? [rStay, rStayPrice >= 0 ? rStayPrice : rStay + 5] : null;
-  return { days, flights, stays, rPlan, flightRows, stayRows, rAddr, groundLegs };
+  return { days, flights, stays, rPlan, airBlocks, stayRows, rAddr, groundLegs };
 }
 
 /* ---------- 解析：吃 / 景點 ---------- */
@@ -1413,8 +1419,11 @@ function dayStops(d, P, placesByName) {
   });
   // 當天有航班：前一晚沒住宿 → 從抵達機場出發；當晚沒住宿 → 終點是出發機場（回程）
   const fl = d.flights[0];
+  // 當天轉機（前一班的抵達就是後一班的出發）：從最後一班的抵達機場開始
+  const last = d.flights.at(-1);
+  const land = fl && last !== fl && sameAirport(fl.arr[2]?.v || '', last.dep[2]?.v || '') ? last : fl;
   const airportStop = (rf, label) => rf?.v && { kind: 'airport', label, name: rf.v, q: airportQuery(rf.v), link: isMapLink(rf.l) ? rf.l : null };
-  const start = morning ? hotelStop(morning, morning === night ? '住宿' : '早上出發') : airportStop(fl?.arr[2], '抵達機場');
+  const start = morning ? hotelStop(morning, morning === night ? '住宿' : '早上出發') : airportStop(land?.arr[2], '抵達機場');
   const end = night ? (morning === night ? null : hotelStop(night, '今晚住宿')) : airportStop(fl?.dep[2], '出發機場');
   return { start, items, end };
 }
@@ -2089,10 +2098,36 @@ function addFlightButton(days) {
     days.map((d) => h('option', { value: d.c }, `${md(d.date)} (${WEEK[d.date.getDay()]})`)));
   sel.addEventListener('change', () => {
     if (!sel.value) return;
-    state.flightDraft = +sel.value;
-    render();
+    startFlight(+sel.value);
   });
-  return h('div', { class: 'add-row' }, sel, h('small', { class: 'muted' }, '會寫在行程表「天上交通」那天和下一欄'));
+  return h('div', { class: 'add-row' }, sel, h('small', { class: 'muted' }, say('會寫在行程表「天上交通」那天和下一欄', '同一天或前後兩天有好幾班也可以')));
+}
+/** 新增航班：找這天和下一欄都空著的那組「天上交通」；都有航班了就加一組（Google 版請使用者在試算表加） */
+async function startFlight(c) {
+  if (!ensureToken()) return render();
+  const pick = () => {
+    state.flightDraft = null;
+    const P = parsePlan();
+    return [P, P.airBlocks.findIndex((rs, k) => rs.length >= 4 && !P.flights.some((f) => f.k === k && f.a <= c + 1 && f.b >= c))];
+  };
+  let [P, k] = pick();
+  if (k < 0 && P.airBlocks.length) {
+    if (CFG.BACKEND !== 'cf') {
+      render();
+      return uiDialog({ title: '這天放不下第二班', cancel: '', text: '一班飛機佔兩欄，這天或隔天已經有航班了。\n請在試算表「路上交通」上面插入 6 列：第 2 列的 A 欄寫「天上交通」，下面 4 列留給航班。再回來重新整理、新增一次。' });
+    }
+    await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛好也加了一組
+    [P, k] = pick();
+    if (k < 0) {
+      k = P.airBlocks.length;
+      const at = (P.airBlocks.at(-1).at(-1) ?? P.airBlocks.at(-1).head) + 2; // 最後一組的下一列（從 1 開始）；每次都插在同一列前面，所以從最下面開始
+      const ins = (cols) => ({ op: 'insert', sheet: '行程表', startRow: at, endRow: at, cols });
+      const blank = () => ins({ 1: { v: '' } });
+      queueOps([blank(), blank(), blank(), blank(), ins({ 1: { v: '天上交通' } }), blank()], { now: true, reload: true });
+    }
+  }
+  state.flightDraft = { c, k };
+  render();
 }
 
 /* ---------- 交通：圖示、查路線、租車、交通費記帳 ---------- */
