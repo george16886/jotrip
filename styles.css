@@ -262,6 +262,9 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 .flight { border: 1px solid var(--ice-2); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .fl-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
 .fl-no { display: flex; gap: 6px; }
+.fl-who { overflow-wrap: anywhere; }
+body.editing .fl-who { display: flex; align-items: center; gap: 4px; flex-basis: 100%; }
+body.editing .fl-who .edit-field { flex: 1; }
 .fl-body { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
 .fl-side:last-child { text-align: right; }
 .fl-time { font-size: 1.5rem; font-weight: 700; color: var(--navy); }

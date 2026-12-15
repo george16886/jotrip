@@ -180,7 +180,9 @@ function parsePlan() {
     for (let i = 0; i < cols.length; i++) {
       const a = cols[i], b = cols[i + 1] === a + 1 ? cols[++i] : a + 1;
       const dayCol = [a, b].find((c) => days.some((d) => d.c === c));
-      flights.push({ a, b, k, dayCol, dep: flightRows.map((r) => ref(S, r, a)), arr: flightRows.map((r) => ref(S, r, b)) });
+      // 誰搭這班：寫在航空公司上面那格（這組「天上交通」標籤那一列），出發或抵達那欄都可以
+      const who = [a, b].map((c) => ref(S, flightRows.head, c));
+      flights.push({ a, b, k, dayCol, who: who.find((x) => x.v) || who[0], dep: flightRows.map((r) => ref(S, r, a)), arr: flightRows.map((r) => ref(S, r, b)) });
     }
   });
   // 不同組的航班照日期、出發時間排
@@ -2072,15 +2074,15 @@ function flightCard(f, days) {
       day ? h('span', { class: 'pill' }, `${md(day.date)} (${WEEK[day.date.getDay()]})`) : null,
       state.edit
         ? h('span', { class: 'fl-no' }, field(f.dep[0], { placeholder: '航空公司', noLink: true }), field(f.arr[0], { placeholder: '航班號碼', noLink: true }))
-        : h('b', { class: 'fl-no' }, [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' '))),
+        : h('b', { class: 'fl-no' }, [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' ')),
+      f.who.v || state.edit ? h('span', { class: 'fl-who' }, '👤 ', field(f.who, { placeholder: `誰搭這班，例如${parseMoney().names.slice(0, 2).join('、') || '小明、小華'}`, noLink: true })) : null),
     h('div', { class: 'fl-body' }, side(f.dep, '出發'), h('div', { class: 'fl-arrow' }, '✈'), side(f.arr, '抵達')));
 }
 
 /* ---------- 誰先回家：大家搭不同天的飛機回家 ---------- */
-/** 航空公司、航班號碼那兩格的括號裡寫了哪些成員（例如「AirAsia (Dolly、小明)」）。
- * 一定要括號：名字可能跟航空公司一樣（Eva 和 EVA Air）。長的名字先比，短名字不會對到長名字裡面 */
+/** 文字裡寫了哪些成員（例如「Dolly、小明」）。長的名字先比，短名字不會對到長名字裡面 */
 function namesIn(text, names) {
-  let t = [...String(text || '').matchAll(/[（(]([^（()）]*)[)）]/g)].map((m) => m[1]).join(' / ');
+  let t = String(text || '');
   const edge = '[\\p{Script=Latin}\\d]';
   return names.map((n, i) => [String(n || '').trim(), i]).filter(([n]) => n).sort((a, b) => b[0].length - a[0].length).filter(([n]) => {
     const body = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2091,6 +2093,14 @@ function namesIn(text, names) {
     t = next;
     return hit;
   }).map(([, i]) => i).sort((a, b) => a - b);
+}
+/** 誰搭這班（成員的編號）：先看航空公司上面那格；沒寫才看航空公司、航班號碼的括號裡（舊寫法「AirAsia (Dolly)」）。
+ * 舊寫法一定要括號：名字可能跟航空公司一樣（Eva 和 EVA Air） */
+function whoOn(f, names) {
+  const who = namesIn(f.who.v, names);
+  if (who.length) return who;
+  const inner = [...[f.dep[0]?.v, f.arr[0]?.v].join(' / ').matchAll(/[（(]([^（()）]*)[)）]/g)].map((m) => m[1]).join(' / ');
+  return namesIn(inner, names);
 }
 /** 兩格機場是不是同一個：有代碼比代碼，沒有就比名字；台灣的機場互通（桃園出發、松山或高雄回來都算回家） */
 function sameAirport(a, b) {
@@ -2117,7 +2127,7 @@ function homeFlights(P) {
   if (names.length < 2) return null;
   const leave = names.map(() => null);
   const unnamed = homes.filter((f) => {
-    const who = namesIn([f.dep[0]?.v, f.arr[0]?.v].join(' / '), names);
+    const who = whoOn(f, names);
     who.forEach((i) => (leave[i] = f.dayCol));
     return !who.length;
   });
@@ -2149,7 +2159,7 @@ function homeHint(P) {
   const H = homeFlights(P);
   if (!H || H.ok) return null;
   const miss = H.names.filter((_, i) => H.leave[i] == null).join('、');
-  return h('p', { class: 'muted home-hint' }, `✏️ 還不知道${miss}搭哪一班回家：在回程的航空公司那格用括號加上名字就好，例如「AirAsia (${H.names[0]})」`);
+  return h('p', { class: 'muted home-hint' }, `✏️ 還不知道${miss}搭哪一班回家：${state.edit ? '在回程航班的 👤 那格' : '按 ✏️，在回程航班的 👤 那格'}填名字就好，例如「${H.names.slice(0, 2).join('、')}」`);
 }
 
 function addFlightButton(days) {
@@ -2320,7 +2330,7 @@ function transportCard(P) {
     const fl = flights.filter((x) => x.dayCol === d.c).map((f) => {
       const no = [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' ');
       const where = [f.dep[2]?.v, f.arr[2]?.v].filter(Boolean).join(' → ');
-      return { d, when: md(d.date), icon: '✈️', text: [no, where, f.dep[1]?.v].filter(Boolean).join('・') };
+      return { d, when: md(d.date), icon: '✈️', text: [no, where, f.dep[1]?.v, f.who.v].filter(Boolean).join('・') };
     });
     const flLast = days.length > 1 && d === days.at(-1);
     if (!flLast) rows.push(...fl);

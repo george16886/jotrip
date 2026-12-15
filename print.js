@@ -13,7 +13,7 @@
   function flightLine(f) {
     const no = [txt(f.dep[0]), txt(f.arr[0])].filter(Boolean).join(' ');
     const side = (a) => [txt(a[1]), txt(a[2]), txt(a[3])].filter(Boolean).join(' ');
-    return `✈ ${no ? no + '　' : ''}${side(f.dep)} → ${side(f.arr)}`;
+    return `✈ ${no ? no + '　' : ''}${side(f.dep)} → ${side(f.arr)}${txt(f.who) ? `（${txt(f.who)}）` : ''}`;
   }
 
   function daysPart(P) {
@@ -50,7 +50,7 @@
         h('tbody', null, flights.map((f) => {
           const d = dayOf(f.dayCol);
           const side = (a) => [txt(a[1]), txt(a[2]), txt(a[3])].filter(Boolean).join(' ');
-          return h('tr', null, h('td', null, d ? dateStr(d.date) : ''), h('td', null, [txt(f.dep[0]), txt(f.arr[0])].filter(Boolean).join(' ')), h('td', null, side(f.dep)), h('td', null, side(f.arr)));
+          return h('tr', null, h('td', null, d ? dateStr(d.date) : ''), h('td', null, [txt(f.dep[0]), txt(f.arr[0]), txt(f.who) ? `（${txt(f.who)}）` : ''].filter(Boolean).join(' ')), h('td', null, side(f.dep)), h('td', null, side(f.arr)));
         }))) : null,
       stays.length ? h('table', { class: 'pv-table' },
         h('thead', null, h('tr', null, ['入住', '晚數', '住宿', '地址'].map((t) => h('th', null, t)))),
