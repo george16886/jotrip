@@ -7,7 +7,7 @@
  */
 
 // 回給網頁的 API 版本（網頁可以用它判斷這份試算表的程式碼新舊）
-var KIT_VERSION = 6; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）；5：可以改旅行名稱（試算表檔名）；6：可以改日期、加減天數、改成員
+var KIT_VERSION = 7; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）；5：可以改旅行名稱（試算表檔名）；6：可以改日期、加減天數、改成員；7：可以換編輯密碼
 
 // 網頁會讀取的分頁
 var SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
@@ -95,6 +95,7 @@ function doPost(e) {
   }
   // 試算表網址只給有編輯密碼的人（一般讀取不給：試算表如果設成知道連結就能編輯，拿到旅行連結的人就能繞過密碼）
   if (body.action === 'sheetUrl') return json_({ ok: true, sheetUrl: SpreadsheetApp.getActive().getUrl() });
+  if (body.action === 'password') return json_(password_(token, body.password));
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -128,6 +129,23 @@ function doPost(e) {
     data.results = results;
     data.conflicts = conflicts;
     return json_(data);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 換編輯密碼 {token: 舊密碼, action:'password', password: 新密碼} → {ok, changed}。舊密碼在 doPost 核對過了，跟 worker/src/index.js 的 changePassword 一樣 */
+function password_(old, v) {
+  var p = String(v === undefined || v === null ? '' : v).trim();
+  if (p.length < 4 || p.length > 40) return { ok: false, error: '編輯密碼要 4～40 個字' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    // 兩個人同時換：後到的舊密碼已經不對了，不蓋掉先換好的
+    if (props.getProperty('EDIT_TOKEN') !== old) return { ok: false, error: '編輯密碼錯誤', auth: false };
+    props.setProperty('EDIT_TOKEN', p);
+    return { ok: true, changed: true };
   } finally {
     lock.releaseLock();
   }

@@ -3463,7 +3463,7 @@ function renderNotes() {
       canRename() ? h('button', { class: 'link', onclick: renameTrip }, '🏷️ 改旅行名稱') : null,
       canDays() ? h('button', { class: 'link', onclick: editDays }, '📅 改日期、加減天數') : null,
       canMembers() ? h('button', { class: 'link', onclick: editMembers }, '👥 改成員名字、加減成員') : null,
-      CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
+      canPassword() ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),
   ];
@@ -3922,9 +3922,10 @@ async function removeMember(names, i) {
   memberOp({ act: 'remove', names, i });
 }
 
-/** 換編輯密碼（Cloudflare 版；Google 版在試算表選單「🧳 旅行網頁 → 更改編輯密碼」） */
+/** 換編輯密碼（Google 版要 WebApi.gs KIT 7；忘記舊密碼可以從試算表選單「🧳 旅行網頁 → 更改編輯密碼」改） */
+const canPassword = () => !CFG.IS_DEMO && (CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 7);
 async function changePassword() {
-  const r = await uiDialog({ title: '更改編輯密碼', ok: '更改', text: '改了之後，朋友下次記帳或修改時要輸入新密碼。', fields: [
+  const r = await uiDialog({ title: '更改編輯密碼', ok: '更改', text: '改了之後，朋友下次記帳或修改時要輸入新密碼。' + say('忘記現在的密碼，可以從試算表上方選單「🧳 旅行網頁 → 更改編輯密碼」改。', ''), fields: [
     { name: 'old', label: '現在的密碼', type: 'password' },
     { name: 'pw', label: '新密碼', type: 'password', hint: '4～40 個字' },
     { name: 'again', label: '再輸入一次新密碼', type: 'password' }] });

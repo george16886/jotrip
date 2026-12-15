@@ -274,8 +274,8 @@
       </ul>
       <p>Google 試算表版建議在網頁上改，「記帳」分頁的公式會一起更新。名字中間不能有空白（例如「Amy Lin」要寫成「AmyLin」）；「記帳」分頁的欄位自己改過、跟範本不一樣的話，網頁上不能改成員，要直接在試算表改。以前建的試算表沒有這個按鈕，要<a href="#update-sheet">先更新 WebApi.gs</a>，或在「記帳」分頁改。直接在試算表改名字的話，改第一列的名字，「分攤」欄和航班的 👤 寫過舊名字的也要一起改，不然會對不到人。</p>
       <h3>想換編輯密碼？</h3>
-      <p>用網站建立的旅行：「更多」頁最下面按 <span class="key">🔑 更改編輯密碼</span>，輸入現在的密碼和新密碼。Google 試算表版：試算表上方選單 <span class="key">🧳 旅行網頁</span> → <span class="key">更改編輯密碼</span>。換好之後，其他人下次記帳或修改時會要他們輸入新密碼，剛記的帳會留著，輸入後自動補存。</p>
-      <p>用網站建立的旅行忘記密碼就<b>沒辦法救回來</b>（不用註冊，所以沒辦法確認你是誰），請記在安全的地方。Google 試算表版不用舊密碼，直接從選單改就好。</p>
+      <p>「更多」頁最下面按 <span class="key">🔑 更改編輯密碼</span>，輸入現在的密碼和新密碼。Google 試算表版也可以從試算表上方選單 <span class="key">🧳 旅行網頁</span> → <span class="key">更改編輯密碼</span> 改；以前建的試算表沒有網頁上的按鈕，用選單改就好，或<a href="#update-sheet">先更新 WebApi.gs</a>。換好之後，其他人下次記帳或修改時會要他們輸入新密碼，剛記的帳會留著，輸入後自動補存。</p>
+      <p>用網站建立的旅行忘記密碼就<b>沒辦法救回來</b>（不用註冊，所以沒辦法確認你是誰），請記在安全的地方。Google 試算表版忘記了，從試算表選單改就好，不用舊密碼。</p>
       <h3>天氣怎麼沒顯示？</h3>
       <p>天氣預報只有未來兩週，出發前兩週左右才會出現。另外「行程」每天的<b>區域</b>要寫城市名稱（例如「京都市」），網頁才查得到在哪裡。</p>
       <h3>團裡有看不懂中文的朋友？</h3>
@@ -307,7 +307,7 @@
           <tr><th>改日期、天數</th><td>網頁上改（<a href="#dates">怎麼改</a>）</td><td>網頁上改，或直接改試算表</td></tr>
           <tr><th>改成員</th><td>網頁上改，記過的帳一起換（<a href="#members">怎麼改</a>）</td><td>也在網頁上改；直接改試算表的話，分攤和航班的名字要自己跟著改。名字中間不能有空白</td></tr>
           <tr><th>改旅行名稱</th><td>網頁上改（<a href="#rename">怎麼改</a>）</td><td>網頁上改，或直接改試算表的檔名</td></tr>
-          <tr><th>編輯密碼</th><td>網頁上改，要舊密碼；<b>忘記就救不回來</b></td><td>試算表選單改，不用舊密碼</td></tr>
+          <tr><th>編輯密碼</th><td>網頁上改，要舊密碼；<b>忘記就救不回來</b></td><td>網頁上改，要舊密碼；忘記的話從試算表選單改</td></tr>
           <tr><th>從上一站約多久</th><td>沒有</td><td>有，自動算</td></tr>
           <tr><th>查地點</th><td>先用 Google 地圖，查不到再用 OpenStreetMap</td><td>用 Google 地圖</td></tr>
           <tr><th>新功能</th><td>自動更新</td><td>大部分自動更新，少數要<a href="#update-sheet">自己換程式</a></td></tr>
@@ -377,7 +377,7 @@
       <h3 id="update-sheet">🔄 以前建的試算表，怎麼用到新功能</h3>
       <p>網頁會自動更新，但試算表裡的程式不會。大部分新功能不用更新程式就能用，下面這些要自己換：</p>
       <ul>
-        <li><b>在網頁上新增住宿、設定住幾晚、加一段交通、租車用幾天、同一天加好幾班飛機</b>（2026/12/15 以前建的，包含當天），還有<b>整趟旅行的外觀預設、記帳貨幣、用 Google 地圖連結定位、「打開 Google 試算表」「改旅行名稱」「改日期、加減天數」「改成員」按鈕</b>（不能用的話才需要）：試算表上方 <span class="key">擴充功能</span> → <span class="key">Apps Script</span>，把 WebApi.gs 的內容全部換成<a href="https://github.com/george16886/jotrip/blob/main/apps-script/WebApi.gs" target="_blank" rel="noopener">最新的 WebApi.gs</a>，存檔後按 <span class="key">部署</span> → <span class="key">管理部署作業</span> → 鉛筆 → 版本選 <span class="key">新版本</span> → <span class="key">部署</span>。網址不會變</li>
+        <li><b>在網頁上新增住宿、設定住幾晚、加一段交通、租車用幾天、同一天加好幾班飛機</b>（2026/12/15 以前建的，包含當天），還有<b>整趟旅行的外觀預設、記帳貨幣、用 Google 地圖連結定位、「打開 Google 試算表」「改旅行名稱」「改日期、加減天數」「改成員」「更改編輯密碼」按鈕</b>（不能用的話才需要）：試算表上方 <span class="key">擴充功能</span> → <span class="key">Apps Script</span>，把 WebApi.gs 的內容全部換成<a href="https://github.com/george16886/jotrip/blob/main/apps-script/WebApi.gs" target="_blank" rel="noopener">最新的 WebApi.gs</a>，存檔後按 <span class="key">部署</span> → <span class="key">管理部署作業</span> → 鉛筆 → 版本選 <span class="key">新版本</span> → <span class="key">部署</span>。網址不會變</li>
         <li><b>自動算「從上一站約多久」</b>（2026/12/15 以前建的，包含當天）：在 Apps Script 新增一個叫 Travel 的指令碼檔案（已經有就整個換掉），貼上<a href="https://github.com/george16886/jotrip/blob/main/apps-script/Travel.gs" target="_blank" rel="noopener">最新的 Travel.gs</a> 後存檔，不用重新部署。那一列還沒有公式的話，填 <code>=GOOGLEMAPS_DURATION(起點地址, 這間的地址, "transit")</code>，開車改成 <code>"driving"</code>（地址可以直接點儲存格）</li>
       </ul>
 
