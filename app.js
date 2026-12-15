@@ -1817,7 +1817,7 @@ const legEmpty = (l) => !l.price?.v && l.ground.every((g) => !g.v);
 function addLegOps(P, d, { name, note, price }) {
   const S = '行程表', col = d.c + 1;
   const lastFilled = d.legs.findLastIndex((l) => !legEmpty(l));
-  const free = d.legs.find((l, i) => i > lastFilled && legEmpty(l) && l.price && l.ground.length >= 2);
+  const free = d.legs.find((l, i) => i > lastFilled && legEmpty(l) && l.price && l.ground.length >= 2 && !l.price.span && l.ground.every((g) => !g.span));
   if (free) {
     return [[free.ground[0], name], [free.ground[1], note], [free.price, price]].filter(([, v]) => v)
       .map(([g, v]) => ({ op: 'set', sheet: S, row: g.r + 1, col: g.c + 1, v, old: '' }));
@@ -1850,6 +1850,63 @@ function addLegButton(d, P) {
   } }, '＋ 新增一段交通');
 }
 
+/* 租車用幾天：把那格橫向合併（跟試算表版合併「租車」一樣），每天都看得到，最後一天是還車 */
+const isRental = (t) => /租車|レンタカー|自駕|rent.?a.?car|car rental/i.test(t || '');
+// 合併一列的 n 欄；n = 1 是取消合併（後端跟「住幾晚」是同一個操作）
+const mergeOp = (r, c, n) => ({ op: 'setStay', sheet: '行程表', col: c + 1, nights: n, r1: r + 1, r2: r + 1 });
+
+/** 交通費要不要跟著合併：這一段只有租車（別的格子都空著，或只是取車資訊），或原本就跟租車合併同樣幾天 */
+function carPriceOps(g, n, P) {
+  const d0 = P.days.find((d) => d.c === g.c);
+  const li = d0 ? d0.legs.findIndex((l) => l.ground.some((x) => x.r === g.r && x.c === g.c)) : -1;
+  const p = li >= 0 && d0.legs[li].price;
+  if (!p || (n === 1 && !p.span)) return [];
+  const range = P.days.filter((d) => d.c >= g.c && d.c < g.c + n);
+  const linked = p.span && g.span && p.span[0] === g.span[0] && p.span[1] === g.span[1];
+  const onlyCar = !p.span && range.every((d) => d.legs[li].ground.every((x) => !x.v || (x.r === g.r && x.c === g.c) || (d === d0 && !transportIcon(x.v))));
+  const free = range.every((d) => { const x = d.legs[li].price; return x.c === p.c || (!x.v && !x.span); });
+  return (linked || onlyCar) && free ? [mergeOp(p.r, p.c, n)] : [];
+}
+
+function carDaysOps(g, n, P) {
+  const price = carPriceOps(g, n, P); // 放最前面：後面插入列會讓列號往下移
+  const own = g.span ? g.span[1] - g.span[0] + 1 : 1;
+  let taken = false;
+  for (let c = g.c + own; c < g.c + n; c++) if (cell('行程表', g.r, c)?.v) taken = true;
+  if (!taken) return [...price, mergeOp(g.r, g.c, n)];
+  // 後面幾天同一列已經寫了別的交通：在下面插入一列，租車移過去再合併
+  return [...price,
+    { op: 'insert', sheet: '行程表', startRow: g.r + 2, endRow: g.r + 2, cols: { [g.c + 1]: { v: g.v, ...(g.l ? { l: g.l } : {}) } } },
+    { op: 'set', sheet: '行程表', row: g.r + 1, col: g.c + 1, v: '', old: g.v },
+    ...(g.span ? [mergeOp(g.r, g.c, 1)] : []),
+    mergeOp(g.r + 1, g.c, n),
+  ];
+}
+
+/** 編輯模式，寫了租車（或已經合併好幾天）的那格下面：用幾天 */
+function carDaysEditor(g, P) {
+  if (!canEditLegs(P) || !(isRental(g.v) || g.span)) return null;
+  const dateOf = (c) => P.days.find((d) => d.c === c)?.date;
+  const max = P.days.at(-1).c - g.c + 1, n = g.span ? g.span[1] - g.span[0] + 1 : 1;
+  if (max < 2 && n < 2) return null; // 最後一天才租：只有一天
+  const sel = h('select', { class: 'mini', 'aria-label': '用幾天' }, Array.from({ length: Math.max(max, n) }, (_, i) => {
+    const end = dateOf(g.c + i);
+    return h('option', { value: i + 1 }, `${i + 1} 天${end ? `（${md(end)} ${isRental(g.v) ? '還車' : '止'}）` : ''}`);
+  }));
+  sel.value = String(n);
+  sel.addEventListener('change', async () => {
+    if (!ensureToken()) { sel.value = String(n); return; }
+    const days = +sel.value;
+    toast(`改成用 ${days} 天…`);
+    await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛好加了一段，列會往下移
+    const P2 = parsePlan();
+    const now = P2.days.flatMap((d) => d.ground).find((x) => x.r === g.r && x.c === g.c);
+    if ((now?.v || '') !== g.v) { render(); return toast('這格剛被別人改過，請再選一次'); }
+    queueOps(carDaysOps(now || g, days, P2), { now: true, reload: true });
+  });
+  return h('span', { class: 'car-days' }, `從 ${dateOf(g.c) ? md(dateOf(g.c)) : '這天'} 用`, sel);
+}
+
 /** 清掉這天的這一段（列留著，別天可能有用；空的段落不會顯示） */
 function delLegButton(leg, i, P) {
   if (!canEditLegs(P) || i === 0 || legEmpty(leg)) return null;
@@ -1858,7 +1915,9 @@ function delLegButton(leg, i, P) {
   return h('button', { class: 'link danger del-leg', onclick: async () => {
     if (!(await askOk(`刪除「${groundItem(leg)}」這段交通？`, { ok: '刪除', danger: true, text: span ? '這段合併了好幾天，會一起刪掉。' : '' }))) return;
     if (!ensureToken()) return;
-    queueOps(cells.map((g) => ({ op: 'set', sheet: g.sheet, row: g.r + 1, col: g.c + 1, v: '', old: g.v })), { now: true, reload: true });
+    queueOps([...cells.map((g) => ({ op: 'set', sheet: g.sheet, row: g.r + 1, col: g.c + 1, v: '', old: g.v })),
+      // 合併也一起拿掉，不然別天填這一列會跑到這天
+      ...[...leg.ground, leg.price].filter((g) => g?.span).map((g) => mergeOp(g.r, g.c, 1))], { now: true, reload: true });
   } }, '刪除這段交通');
 }
 
@@ -2341,10 +2400,15 @@ function renderDay(d, idx, P) {
   const ground = groundFilled || state.edit || regionEnds ? h('section', { class: 'card' },
     h('h2', null, ico('train'), '交通'),
     d.legs.map((l, li) => (legFilled(l) || (state.edit && (li === 0 || !canEditLegs(P) || !legEmpty(l)))) ? h('div', { class: 'ground-leg' },
-      h('ul', { class: 'plain ground-list' }, l.ground.map((g, i) => ((g.v && !isBlankEnd(g.v)) || state.edit) ? h('li', null,
+      h('ul', { class: 'plain ground-list' }, l.ground.map((g, i) => {
+        if (!state.edit && (!g.v || isBlankEnd(g.v))) return null;
+        const daysBox = h('span', { class: 'car-days-box' }, carDaysEditor(g, P));
+        // 改了文字（例如剛寫上「租車」）：選單馬上出現或消失
+        return h('li', { onchange: (e) => { if (e.target.tagName !== 'SELECT') daysBox.replaceChildren(...[carDaysEditor(g, P)].filter(Boolean)); } },
         g.v && !state.edit ? h('span', { class: 'tr-icon' }, isUnsure(g.v) ? '' : transportIcon(g.v)) : null,
         field(g, { placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
-        routeBtn(legEnds(g), driveFor(g.v, !!car))) : null)),
+        routeBtn(legEnds(g), driveFor(g.v, !!car)), state.edit ? daysBox : null);
+      })),
       l.price && (l.price.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(l.price, { numeric: true, noLink: true }), l.price.span && l.price.v ? '（整段）' : null,
         num(l.price.v) && !state.edit && !groundLogged(l) ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, l) }, '💰 記到帳上') : null) : null,
       delLegButton(l, li, P)) : null),

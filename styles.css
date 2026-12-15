@@ -837,6 +837,9 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 .ground-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .tr-icon { flex: 0 0 auto; width: 1.4em; text-align: center; }
 .span-note { white-space: nowrap; }
+.car-days-box:empty { display: none; }
+.car-days-box { flex-basis: 100%; margin: 2px 0 6px; }
+.car-days { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 700; color: var(--navy); }
 .route-btn { display: inline-flex; align-items: center; margin: 6px 0 2px; padding: 6px 12px; font-size: 0.88rem; text-decoration: none !important; }
 .ground-list .route-btn { flex-basis: 100%; width: fit-content; margin-left: calc(1.4em + 6px); }
 .car-box { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--ice); }
