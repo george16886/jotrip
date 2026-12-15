@@ -725,6 +725,7 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
   display: flex; flex-direction: column; gap: 10px; animation: ui-pop 0.18s ease-out; }
 .ui-dialog-box h3 { margin: 0; font-size: 1.05rem; color: var(--navy); }
 .ui-dialog-box p { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.ui-dialog-box .ui-err { color: var(--navy); font-weight: 700; }
 .ui-dialog-box .in { width: 100%; font-size: 1rem; padding: 9px 10px; }
 .ui-field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: var(--navy); font-size: 0.9rem; }
 .ui-field small { font-weight: 400; color: var(--muted); margin-left: 6px; }

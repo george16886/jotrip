@@ -662,9 +662,10 @@ window.addEventListener('keydown', (e) => {
 
 /** 回傳 Promise：有輸入框 → 輸入的文字（取消是 null）；沒有 → true / null */
 function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
-  ok = '確定', cancel = '取消', danger = false, fields = null, body = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）；給函式的話會拿到 close(值)，裡面的按鈕可以直接結束對話框
+  ok = '確定', cancel = '取消', danger = false, fields = null, body = null, check = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）；給函式的話會拿到 close(值)，裡面的按鈕可以直接結束對話框
   return new Promise((resolve) => {
     // fields：[{ name, label, placeholder, type, hint }] → 回傳 { name: 值 }
+    // check(值)：按確定時先檢查（可以是 async）。回傳 { msg, at } 就不關掉，寫出原因、游標停在 at 那格，打好的字都留著；沒回傳才關
     const fieldEls = fields ? fields.map((f) => {
       const el = h('input', { class: 'in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off' });
       el.value = f.value || '';
@@ -676,7 +677,20 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
     if (inp) inp.value = value || '';
     let done = false;
     const close = (v) => { if (done) return; done = true; wrap.remove(); document.removeEventListener('keydown', key); resolve(v); };
-    const submit = () => close(fieldEls ? Object.fromEntries(fieldEls.map((x) => [x.f.name, x.el.value])) : inp && !readonly ? inp.value : true);
+    const errEl = check ? h('p', { class: 'ui-err', role: 'alert', hidden: true }) : null;
+    const submit = async () => {
+      const v = fieldEls ? Object.fromEntries(fieldEls.map((x) => [x.f.name, x.el.value])) : inp && !readonly ? inp.value : true;
+      if (!check) return close(v);
+      if (okBtn.disabled) return; // 還在檢查，不重複送
+      okBtn.disabled = true; okBtn.textContent = '請稍候…'; errEl.hidden = true;
+      let bad;
+      try { bad = await check(v); } catch (e) { bad = { msg: e.message }; }
+      if (!bad) return close(v);
+      okBtn.disabled = false; okBtn.textContent = ok;
+      if (done) return toast(bad.msg, 4000); // 檢查到一半就按了取消
+      errEl.textContent = '⚠️ ' + bad.msg; errEl.hidden = false;
+      (fieldEls?.find((x) => x.f.name === bad.at)?.el || inp || okBtn).focus();
+    };
     const key = (e) => {
       if (e.key === 'Escape') close(null);
       else if (e.key === 'Enter' && !multiline && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); } // 停在按鈕上就按那顆按鈕
@@ -686,7 +700,7 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
       h('div', { class: 'ui-dialog-box' },
         title ? h('h3', null, title) : null,
         text ? h('p', null, text) : null,
-        typeof body === 'function' ? body(close) : body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null,
+        typeof body === 'function' ? body(close) : body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null, errEl,
         h('div', { class: 'ui-dialog-btns' },
           cancel ? h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, cancel) : null, okBtn)));
     wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
@@ -3925,18 +3939,19 @@ async function removeMember(names, i) {
 /** 換編輯密碼（Google 版要 WebApi.gs KIT 7；忘記舊密碼可以從試算表選單「🧳 旅行網頁 → 更改編輯密碼」改） */
 const canPassword = () => !CFG.IS_DEMO && (CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 7);
 async function changePassword() {
-  const r = await uiDialog({ title: '更改編輯密碼', ok: '更改', text: '改了之後，朋友下次記帳或修改時要輸入新密碼。' + say('忘記現在的密碼，可以從試算表上方選單「🧳 旅行網頁 → 更改編輯密碼」改。', ''), fields: [
+  await uiDialog({ title: '更改編輯密碼', ok: '更改', text: '改了之後，朋友下次記帳或修改時要輸入新密碼。' + say('忘記現在的密碼，可以從試算表上方選單「🧳 旅行網頁 → 更改編輯密碼」改。', ''), fields: [
     { name: 'old', label: '現在的密碼', type: 'password' },
     { name: 'pw', label: '新密碼', type: 'password', hint: '4～40 個字' },
-    { name: 'again', label: '再輸入一次新密碼', type: 'password' }] });
-  if (!r) return;
+    { name: 'again', label: '再輸入一次新密碼', type: 'password' }], check: sendPassword });
+}
+async function sendPassword(r) {
   const old = r.old.trim(), pw = r.pw.trim();
-  if (!old) return toast('請輸入現在的密碼');
-  if (pw.length < 4 || pw.length > 40) return toast('新密碼要 4～40 個字，沒有更改');
-  if (pw !== r.again.trim()) return toast('兩次輸入的新密碼不一樣，沒有更改');
+  if (!old) return { msg: '請輸入現在的密碼', at: 'old' };
+  if (pw.length < 4 || pw.length > 40) return { msg: '新密碼要 4～40 個字', at: 'pw' };
+  if (pw !== r.again.trim()) return { msg: '兩次輸入的新密碼不一樣', at: 'again' };
   try {
     const j = await (await fetch(CFG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: old, action: 'password', password: pw }) })).json();
-    if (!j.changed) return toast(j.auth === false && /錯誤/.test(j.error) ? '現在的密碼不對，沒有更改' : j.error || '更改失敗', 4000);
+    if (!j.changed) return { msg: j.auth === false && /錯誤/.test(j.error) ? '現在的密碼不對，沒有更改' : j.error || '更改失敗', at: 'old' };
     localStorage.setItem(TOKEN_KEY, pw);
     toast('✅ 編輯密碼改好了，記得告訴朋友', 4000);
   } catch (e) { toast('不確定有沒有改成功，請用新密碼試試看（' + e.message + '）', 6000); }
