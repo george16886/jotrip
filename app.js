@@ -612,7 +612,7 @@ async function askNewToken(msg) {
   for (;;) {
     const t = await askText('請重新輸入編輯密碼', { text: `${msg}。如果有人換過密碼，跟揪團的人拿新的。剛才的修改還留著，輸入後會自動補存。`, type: 'password', placeholder: '編輯密碼', ok: '補存' });
     if (t && t.trim()) { localStorage.setItem(TOKEN_KEY, t.trim()); break; }
-    if (t === null && await askOk('放棄剛才的修改？', { text: '剛才記的帳、改的內容不會存進去。', ok: '放棄', cancel: '回去輸入密碼', danger: true })) {
+    if (t === null && await askOk('放棄剛才的修改？', { text: '剛才記的帳、改的內容不會存進去。\n\n手邊沒有密碼的話，可以先關掉網頁：修改會留在這支手機，下次打開再輸入密碼補存。', ok: '放棄', cancel: '回去輸入密碼', danger: true })) {
       queue.retry = null; queue.ops = []; queue.reload = false;
       persistQueue();
       setSaveState('');
@@ -3248,6 +3248,7 @@ async function suggestPackRun() {
   try { mod = await import('./worker/src/packlist.js'); } catch { toast('建議清單載入失敗，請檢查網路'); return false; }
   const { packList, packKey, seasonOf } = mod;
   const days = parsePlan().days, cc = tripCountry(), start = days[0]?.date ? todayIso(days[0].date) : '';
+  // k 是建議清單裡原本的名字：「毛帽／圍巾」只缺一樣時 v 會變成「圍巾」，k 不變
   // 還沒有的建議物品（用目前的清單算；分類名稱也算，有「保養品」這一類就不用再補保養品）
   const missing = () => {
     const parts = (v) => [packKey(v), ...packKey(v).split(/[／/]/)].filter(Boolean);
@@ -3257,7 +3258,7 @@ async function suggestPackRun() {
     for (const [cat, ...items] of packList({ cc, start, days: days.length })) for (const v of items) {
       const k = packKey(v), both = PACK_BOTH[k], alias = k === '當地貨幣' ? cashRe() : PACK_ALIAS[k];
       if (have.has(k) || (alias && texts.some((x) => alias.test(x)))) continue;
-      if (both) { const need = both.filter((x) => !have.has(x)); if (need.length) out.push({ cat, v: need.length === both.length ? v : need[0] }); } else if (!parts(v).some((x) => have.has(x))) out.push({ cat, v });
+      if (both) { const need = both.filter((x) => !have.has(x)); if (need.length) out.push({ cat, k, v: need.length === both.length ? v : need[0] }); } else if (!parts(v).some((x) => have.has(x))) out.push({ cat, k, v });
     }
     return out;
   };
@@ -3272,9 +3273,9 @@ async function suggestPackRun() {
   const body = h('div', null, all, h('div', { class: 'pack-picks' }, picks.map((p, i) => h('label', { class: 'check' }, boxes[i], p.v))));
   if (!(await askOk('補上建議的行李？', { text: `依${country || '目的地'}、${season}，清單裡還沒有這些。不用帶的取消勾選：`, body, ok: '補上' }))) return false;
   // 對話框開著的時候清單可能更新過：剛被別人加上的不重複，位置也用最新的算
-  const still = new Set(missing().map((p) => p.v));
-  const chosen = picks.filter((p) => p.on && still.has(p.v));
-  if (!chosen.length) { toast(picks.some((p) => p.on) ? '這些剛剛已經有人加上了' : '沒有勾選，清單沒有改'); return false; }
+  const on = new Set(picks.filter((p) => p.on).map((p) => p.k));
+  const chosen = missing().filter((p) => on.has(p.k));
+  if (!chosen.length) { toast(on.size ? '這些剛剛已經有人加上了' : '沒有勾選，清單沒有改'); return false; }
   const rows = sheet('物品').rows;
   const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
   const name = (row) => String(row?.[0]?.v || '').trim();
