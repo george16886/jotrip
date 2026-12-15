@@ -829,6 +829,7 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 .theme-card .theme-seg button:first-child:nth-last-child(7) { grid-column: 1 / -1; }
 
 /* ---------- 交通：圖示、查路線、租車、總覽的交通一覽 ---------- */
+.ground-leg + .ground-leg { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ice-2); }
 .ground-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .tr-icon { flex: 0 0 auto; width: 1.4em; text-align: center; }
 .span-note { white-space: nowrap; }

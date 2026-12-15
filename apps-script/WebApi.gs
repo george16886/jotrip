@@ -572,7 +572,8 @@ function tplPlan_(sh, T, start) {
   // 第一間從去程的抵達機場（第一天航班的抵達那欄）算，後面每間從上一間的地址算；
   // "auto"：這天路上交通有租車、開車就算開車，不然算大眾運輸
   var L = columnLetter_;
-  var ground = '$B$' + R.ground + ':$' + L(n + 2) + '$' + (R.groundPrice - 1);
+  // 範圍到住宿前一列：路上交通可以加好幾段，改了公式會重算
+  var ground = '$B$' + R.ground + ':$' + L(n + 2) + '$' + (R.stay - 1);
   stays.forEach(function (s, i) {
     var from = i === 0 ? '$C$' + (R.air + 3) : L(stays[i - 1][0]) + R.addr;
     sh.getRange(R.stay, s[0]).setFormula('=GOOGLEMAPS_DURATION(' + from + ', ' + L(s[0]) + R.addr + ', "auto", ' + ground + ', ' + s[0] + ')');

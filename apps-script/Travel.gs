@@ -69,12 +69,15 @@ function travelModeFor_(groundRows, dayCol) {
   return texts.some(function (t) { return CAR_RE_.test(t); }) ? 'driving' : 'transit';
 }
 
-/** 行程表 A 欄「路上交通」那幾列：從標籤那列到下一個有標籤的列之前（範本是第 10–12 列） */
+/** 行程表 A 欄「路上交通」那幾列：從標籤那列到「住宿」之前，可以有好幾段，每段各有自己的 Price 列（範本是第 10–14 列） */
 function groundBlock_(sh) {
   var labels = sh.getRange(1, 1, Math.min(sh.getLastRow(), 60), 1).getValues().map(function (x) { return String(x[0]).trim(); });
   var start = labels.indexOf('路上交通');
   if (start < 0) return null;
-  var end = start + 1;
-  while (end < labels.length && !labels[end]) end++;
+  var end = labels.indexOf('住宿', start);
+  if (end < 0) {
+    end = start + 1;
+    while (end < labels.length && !labels[end]) end++;
+  }
   return [start + 1, end]; // 1 起算的第一列、最後一列
 }
