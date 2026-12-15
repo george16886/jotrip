@@ -121,8 +121,8 @@ function findRow(name, label, from = 0) {
 }
 /** 一個可編輯的欄位參照 */
 function ref(name, r, c) { const x = cell(name, r, c); return { sheet: name, r, c, v: x?.v || '', l: x?.l || '', f: !!x?.f, ...(name === '記帳' ? memberVer() : {}) }; }
-/** 這份資料是第幾版成員（Cloudflare 版）：記帳的修改都帶著，送出前有人加減成員、欄位移動了，伺服器會換算（ops.js 的 rebase） */
-const memberVer = () => (CFG.BACKEND === 'cf' ? { mv: state.data?.sheets?.['記帳']?.mver || 0 } : {});
+/** 這份資料是第幾版成員：記帳的修改都帶著，送出前有人加減成員、欄位移動了，伺服器會換算（ops.js 的 rebase、WebApi.gs 的 rebase_） */
+const memberVer = () => (canMembers() ? { mv: state.data?.sheets?.['記帳']?.mver || 0 } : {});
 
 /* ---------- 解析：行程表 ---------- */
 
@@ -3764,9 +3764,9 @@ async function renameTrip() {
   toast('更改名稱中…');
 }
 
-/* ---------- 改日期、加減天數（Cloudflare 版；Google 版直接改試算表第 1 列） ---------- */
+/* ---------- 改日期、加減天數（Google 版要 kit 6；舊的直接改試算表第 1 列） ---------- */
 
-const canDays = () => CFG.BACKEND === 'cf';
+const canDays = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 6;
 
 /** 這天還有什麼（拿掉之前要先清空）；區域不算。伺服器也會檢查一次（ops.js 的 daysOp） */
 function dayLeft(P, d) {
@@ -3784,6 +3784,8 @@ async function editDays() {
   await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛改過
   const P = parsePlan();
   if (!P.days.length) return toast('行程表第 1 列找不到日期');
+  // 試算表裡可能自己改過：日期不連續就不知道要怎麼移
+  if (P.days.some((d, i) => d.c !== i + 1 || !sameDay(d.date, addDay(P.days[0].date, i)))) return askOk('日期不是連續的', { ok: '知道了', cancel: '', text: '行程表第 1 列的日期要從 B 欄開始、一天一欄連續排，才能在網頁上改。請先在試算表改好。' });
   const n0 = P.days.length, s0 = todayIso(P.days[0].date);
   const start = h('input', { type: 'date', class: 'in', 'aria-label': '出發日', min: '2000-01-01', max: '2099-12-31' });
   start.value = s0;
@@ -3821,9 +3823,9 @@ async function editDays() {
   toast('更改日期中…');
 }
 
-/* ---------- 改成員名字、加減成員（Cloudflare 版；Google 版直接在試算表的「記帳」分頁改） ---------- */
+/* ---------- 改成員名字、加減成員（Google 版要 kit 6；舊的直接在試算表的「記帳」分頁改） ---------- */
 
-const canMembers = () => CFG.BACKEND === 'cf';
+const canMembers = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 6;
 
 /** 把文字裡的某位成員換成新名字（航班的 👤）。比對規則跟 namesIn 一樣，長的名字先比 */
 function renameIn(text, names, i, to) {
@@ -3875,6 +3877,7 @@ function memberNameError(name, names, i = -1) {
   if (!name) return '請填名字';
   if (name.length > 20) return '名字最多 20 個字';
   if (/[,，、/;；()（）]/.test(name)) return '名字不能有逗號、頓號、斜線、分號、括號';
+  if (CFG.BACKEND !== 'cf' && /\s/.test(name)) return '名字中間不能有空白'; // 試算表的分攤公式用空白分開名字
   if (/^(total|分攤)$/i.test(name)) return `不能用「${name}」當名字`;
   if (names.some((n, k) => k !== i && n.toLowerCase() === name.toLowerCase())) return `已經有「${name}」了`;
   return '';

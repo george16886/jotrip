@@ -34,8 +34,8 @@
 | 保留多久 | 旅程最後一天過後 30 天自動刪除 | 不會自動刪除 |
 | 刪除旅行 | 「更多」頁 | 自己刪試算表 |
 | 編輯方式 | 只能在網頁 | 網頁，或直接改試算表 |
-| 改日期、加減天數 | 「更多」頁「📅 改日期、加減天數」 | 在試算表改「行程表」第 1 列 |
-| 改成員名字、加減成員 | 「更多」頁「👥 改成員名字、加減成員」，分攤和航班的 👤 一起改 | 在試算表改「記帳」分頁，分攤、航班的 👤 和公式要自己跟著改 |
+| 改日期、加減天數 | 「更多」頁「📅 改日期、加減天數」 | 一樣在「更多」頁（`kit` 6 以上），或直接改「行程表」第 1 列 |
+| 改成員名字、加減成員 | 「更多」頁「👥 改成員名字、加減成員」，分攤和航班的 👤 一起改 | 一樣在「更多」頁（`kit` 6 以上），試算表的公式也會更新；直接改試算表的話，分攤、航班的 👤 和公式要自己跟著改 |
 | 改旅行名稱 | 「更多」頁「🏷️ 改旅行名稱」 | 一樣在「更多」頁（`kit` 5 以上），或直接改試算表的檔名 |
 | 換編輯密碼 | 「更多」頁，要輸入舊密碼；忘記就救不回來 | 試算表選單，不用舊密碼 |
 | 住宿「從上一站約多久」 | 沒有 | 有（`Travel.gs` 的公式） |
@@ -102,7 +102,7 @@
 | 新旅行的範本 | `worker/src/template.js` | Cloudflare 建立旅行、範例旅行；`WebApi.gs` 的 `setupTemplate` 是同樣版面（手動維持） |
 | 建議行李清單 | `worker/src/packlist.js` | 上面兩個、行李頁「補上建議」、`WebApi.gs` 的 `TPL_PACK`（`tools/sync_packlist.js` 產生） |
 | 日常用語 | `worker/src/phrases.js` | 上面兩個、更多頁「帶入常用語」、`WebApi.gs` 的 `TPL_PHRASES`（`tools/sync_phrases.js` 產生） |
-| 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；行為照 `WebApi.gs` 的 `applyOp_`（`member` 改成員、`days` 改日期和天數只有這邊有） |
+| 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；`WebApi.gs` 的 `applyOp_` 要有一樣的行為（手動維持） |
 | 建立旅行的外觀、記帳貨幣選單 | `app.js` 的 `createTripForm` | `Setup.gs` 的 `TK_THEMES`、`TK_CURRENCIES`、`TK_TZ_CUR`（手動維持，`tools/test.js` 會檢查） |
 | 出發前要辦 | `app.js` 和 `worker/src/template.js` 的 `PREP` | 兩邊要一起改 |
 
@@ -141,6 +141,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 - 為什麼不自動部署：用 Apps Script API 從試算表裡部署，需要在程式的 Google Cloud 專案啟用 API。複製試算表時 Google 自動建立的預設專案，一般使用者沒辦法啟用（實測錯誤：`Apps Script API has not been used in project … or it is disabled`）。
 - 整趟旅行的外觀預設和記帳貨幣存在試算表的「設定」分頁。
 - 網頁上設定住幾晚、租車幾天、加交通和航班，用的是 `WebApi.gs` 的 `setStay`、`insert`（`kit` 4 以上）；舊的試算表不會出現這些按鈕。住宿變動時，`setStay_` 會一起更新範本那種「從上一站約多久」公式，自己改過起點的不動。
+- 網頁上改日期、成員用 `daysOp_`、`memberOp_`（`kit` 6 以上），規則跟 `ops.js` 一樣。成員的修改紀錄存在指令碼屬性 `MEMBER_LOG`，讀取時放進 `記帳` 的 `mver`、`mlog`。改成員會真的插入或刪掉一欄，並更新第 2～4 列和分類小計的公式；欄位排法跟範本不同（成員從 C 欄連續排，接著分攤、TOTAL）就不動，請使用者在試算表改。
 - 以前複製的試算表要自己更新程式，步驟在網站的 `help.html#update-sheet`。
 
 ### 「行程表」分頁的格式

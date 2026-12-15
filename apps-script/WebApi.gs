@@ -7,7 +7,7 @@
  */
 
 // 回給網頁的 API 版本（網頁可以用它判斷這份試算表的程式碼新舊）
-var KIT_VERSION = 5; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）；5：可以改旅行名稱（試算表檔名）
+var KIT_VERSION = 6; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）；5：可以改旅行名稱（試算表檔名）；6：可以改日期、加減天數、改成員
 
 // 網頁會讀取的分頁
 var SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
@@ -154,8 +154,18 @@ function title_(ss, op) {
  *  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?} 整列搬到另一個範圍（記帳改分類）
  *  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, del?}  r1～r2 列，從 col 起橫向合併 nights 欄（住幾晚、租車幾天；1 是取消合併）
  *        label：r1 那列 A 欄應該是什麼，對不上就不動；del：這段住宿要刪掉，公式一起清掉
+ *  {op:'days', sheet:'行程表', dates, start, days}      改出發日、加減天數（見 daysOp_）
+ *  {op:'member', sheet:'記帳', act, names, i?, name?, share?, cells?} 改成員（見 memberOp_）
+ *  記帳的 set、insert 可以帶 mv（畫面上是第幾版成員）：之後有人加減成員、欄位移動了，會先換算（見 rebase_）
  */
 function applyOp_(sh, op) {
+  if (op.op === 'days') return op.sheet === '行程表' ? daysOp_(sh, op) : { ok: false, error: '不允許修改這個分頁' };
+  if (op.op === 'member') return op.sheet === '記帳' ? memberOp_(sh, op) : { ok: false, error: '不允許修改這個分頁' };
+  if (op.sheet === '行程表' && dayGone_(sh, op)) return { ok: false, error: '這天已經不在行程裡了，剛才的修改沒有存' };
+  if (op.sheet === '記帳' && op.mv !== undefined) {
+    op = rebase_(op);
+    if (op.error) return { ok: false, error: op.error };
+  }
   if (op.op === 'set') {
     var range = sh.getRange(op.row, op.col);
     if (op.old !== undefined && op.old !== null) {
@@ -229,6 +239,290 @@ function applyOp_(sh, op) {
     return { ok: true };
   }
   return { ok: false, error: '未知的操作 ' + op.op };
+}
+
+/* ---------- 改日期、加減天數：規則跟 worker/src/ops.js 的 daysOp 一樣 ---------- */
+
+/** 分頁的欄數不夠就補（新分頁只有 26 欄） */
+function ensureCols_(sh, n) {
+  var max = sh.getMaxColumns();
+  if (n > max) sh.insertColumnsAfter(max, n - max);
+}
+function isoOf_(v) {
+  var m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(v || '');
+  return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
+}
+/** 第 1 列 B 欄開始連續的日期（yyyy-MM-dd） */
+function planDates_(sh) {
+  var n = Math.max(sh.getLastColumn(), 2), tz = sh.getParent().getSpreadsheetTimeZone();
+  var rg = sh.getRange(1, 1, 1, n), vals = rg.getValues()[0], show = rg.getDisplayValues()[0], out = [];
+  for (var c = 1; c < n; c++) {
+    var x = toCell_(vals[c], show[c], '', null, tz), iso = isoOf_(x && x.v);
+    if (!iso) break;
+    out.push(iso);
+  }
+  return out;
+}
+
+/** 航班的格子屬於從哪一欄出發的那班（一班佔兩欄）；不是航班的格子回 0。vals、A 從 0 開始，r、c 從 1 開始 */
+function flightStart_(vals, A, r, c) {
+  var air = A.indexOf('天上交通') + 1, ground = A.indexOf('路上交通', air) + 1;
+  if (!air || r < air || (ground && r >= ground)) return 0;
+  var head = air;
+  for (var k = air; k <= r; k++) if (A[k - 1] === '天上交通') head = k;
+  if (r > head + 4) return 0;
+  var cols = [];
+  for (k = head + 1; k <= head + 4 && k <= vals.length && (!ground || k < ground) && (k === head + 1 || A[k - 1] !== '天上交通'); k++) {
+    vals[k - 1].forEach(function (x, i) { if (x !== '' && i > 0 && cols.indexOf(i + 1) < 0) cols.push(i + 1); });
+  }
+  cols.sort(function (a, b) { return a - b; });
+  for (var i = 0; i < cols.length; i++) {
+    var a = cols[i];
+    if (cols[i + 1] === a + 1) i++;
+    if (c === a || c === a + 1) return a;
+  }
+  return 0;
+}
+
+/** 第一天改成 op.start、總共 op.days 天；天數從最後面加減，要拿掉的那幾天還有內容就不動 */
+function daysOp_(sh, op) {
+  var now = planDates_(sh), n = op.days, tz = sh.getParent().getSpreadsheetTimeZone();
+  if (!now.length) return { ok: false, error: '行程表第 1 列找不到日期' };
+  if (JSON.stringify(op.dates) !== JSON.stringify(now)) return { ok: false, error: '日期剛被別人改過，請再試一次' };
+  var t0 = /^20\d{2}-\d{2}-\d{2}$/.test(op.start || '') ? Date.parse(op.start + 'T00:00:00Z') : NaN;
+  if (isNaN(t0) || new Date(t0).toISOString().slice(0, 10) !== op.start) return { ok: false, error: '出發日格式不對' };
+  if (!(typeof n === 'number' && Math.floor(n) === n && n >= 1 && n <= 60)) return { ok: false, error: '天數要在 1～60 之間' };
+
+  var last = n + 1, was = now.length + 1; // 改完、現在的最後一天在哪一欄
+  var nr = sh.getLastRow(), nc = Math.max(sh.getLastColumn(), was);
+  var area = sh.getRange(1, 1, nr, nc), vals = area.getDisplayValues(), fx = area.getFormulas();
+  var A = vals.map(function (r) { return r[0].trim(); });
+  var region = A.indexOf('區域') + 1, air = A.indexOf('天上交通') + 1, ground = A.indexOf('路上交通') + 1;
+  var label = function (v) { return '「' + String(v).slice(0, 20) + '」'; };
+  // 自動算交通時間的公式不算內容
+  var filled = function (r, c) { return c <= nc && vals[r - 1][c - 1] !== '' && !TRAVEL_RE_.test(fx[r - 1][c - 1]); };
+  for (var c = last + 1; c <= was; c++) for (var r = 2; r <= nr; r++) {
+    if (r === region || !filled(r, c)) continue;
+    var a = flightStart_(vals, A, r, c);
+    if (a && a <= last) continue; // 前一天出發的航班，抵達寫在這一欄
+    return { ok: false, error: now[c - 2].slice(5).replace('-', '/') + ' 還有' + label(vals[r - 1][c - 1]) + '，請先移走或刪掉' };
+  }
+  // 要加的那幾欄，試算表裡可能已經寫了別的東西（航班的抵達本來就會多用一欄）
+  for (c = was + 1; c <= last; c++) for (r = 1; r <= nr; r++) {
+    if (filled(r, c) && !(air && r >= air && (!ground || r < ground))) return { ok: false, error: '試算表最後一天右邊還有' + label(vals[r - 1][c - 1]) + '，請先移走' };
+  }
+  // 橫跨到拿掉那幾天的住宿、租車要縮短；住宿最多住到最後一天的前一晚
+  var cut = [];
+  if (last < was) {
+    var stay = A.indexOf('住宿') + 1, end = stay ? A.indexOf('Price (NT$)', stay) + 1 || stay + 5 : 0;
+    sh.getRange(1, 1, nr, sh.getMaxColumns()).getMergedRanges().forEach(function (m) {
+      var s = m.getColumn(), r0 = m.getRow();
+      var lim = stay && r0 >= stay && r0 <= end ? Math.max(s, last - 1) : last;
+      if (s >= 2 && m.getLastColumn() > lim) cut.push([m, r0, s, m.getNumRows(), s > last ? 0 : lim - s + 1]);
+    });
+  }
+
+  ensureCols_(sh, last + 1); // 最後一天的航班抵達會多用一欄
+  if (last > was) {
+    // 日期的格式、欄寬跟最後一天一樣
+    try {
+      sh.getRange(1, was).copyTo(sh.getRange(1, was + 1, 1, last - was), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      sh.setColumnWidths(was + 1, last - was, sh.getColumnWidth(was));
+    } catch (e) { Logger.log('新的日期格式沒套用：' + e.message); }
+  }
+  var dates = [];
+  for (var i = 0; i < n; i++) dates.push(Utilities.parseDate(new Date(t0 + i * 864e5).toISOString().slice(0, 10), tz, 'yyyy-MM-dd'));
+  sh.getRange(1, 2, 1, n).setValues([dates]);
+  if (region && last > was) for (c = was + 1; c <= last; c++) sh.getRange(region, c).setValue(vals[region - 1][was - 1]);
+  cut.forEach(function (x) {
+    x[0].breakApart();
+    if (x[4] > 1 || (x[4] === 1 && x[3] > 1)) sh.getRange(x[1], x[2], x[3], x[4]).merge();
+  });
+  for (c = last + 1; c <= was; c++) {
+    sh.getRange(1, c).clearContent();
+    if (region) sh.getRange(region, c).clearContent();
+    for (r = 2; r <= nr; r++) if (c <= nc && TRAVEL_RE_.test(fx[r - 1][c - 1])) sh.getRange(r, c).clearContent();
+  }
+  return { ok: true };
+}
+
+/** 離線的手機晚一點才送出、但那天已經被拿掉了：寫進去會看不到，所以不寫（航班的抵達本來就會多用一欄） */
+function dayGone_(sh, op) {
+  var c = Number(op.col);
+  if (!(c >= 2) || !(op.op === 'append' || op.op === 'setStay' || (op.op === 'set' && op.v))) return false;
+  var n = planDates_(sh).length;
+  if (!n || c <= n + 1) return false;
+  if (op.op === 'set' && c === n + 2) {
+    var A = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (x) { return x[0].trim(); });
+    var air = A.indexOf('天上交通') + 1, ground = A.indexOf('路上交通') + 1;
+    if (air && op.row >= air && (!ground || op.row < ground)) return false;
+  }
+  return true;
+}
+
+/* ---------- 改成員：規則跟 worker/src/ops.js 的 memberOp、rebase 一樣 ----------
+ * 加減成員會移動「記帳」後面的欄位。離線的手機可能晚一點才送出照舊欄位寫的帳，
+ * 所以每次在網頁改成員都記在指令碼屬性 MEMBER_LOG（改之前的名字、做了什麼），用來換算成現在的欄位。 */
+
+function memberLog_() {
+  try {
+    var x = JSON.parse(PropertiesService.getScriptProperties().getProperty('MEMBER_LOG') || 'null');
+    if (x && x.log) return x;
+  } catch (e) {}
+  return { ver: 0, log: [] };
+}
+
+/** 分攤寫了誰（成員的編號），一個都對不到是空的 */
+function splitIdx_(v, names) {
+  var low = names.map(function (n) { return n.toLowerCase(); }), out = [];
+  String(v || '').split(/[,，、/]+/).forEach(function (t) {
+    t = t.trim().toLowerCase();
+    (low.indexOf(t) >= 0 ? [t] : t.split(/\s+/)).forEach(function (x) {
+      var i = x ? low.indexOf(x) : -1;
+      if (i >= 0 && out.indexOf(i) < 0) out.push(i);
+    });
+  });
+  return out.sort(function (a, b) { return a - b; });
+}
+
+/** 分攤那格換成改成員之後的寫法。空白是「大家平分」：加了不分攤舊帳的人，就要寫出原本的名字 */
+function splitAfter_(v, e) {
+  var idx = splitIdx_(v, e.names), all = !idx.length || idx.length === e.names.length;
+  if (e.act === 'rename') return idx.map(function (i) { return i === e.i ? e.name : e.names[i]; }).join(',');
+  if (e.act === 'add') return all ? (e.share ? '' : e.names.join(',')) : idx.map(function (i) { return e.names[i]; }).join(',');
+  return all ? '' : idx.filter(function (i) { return i !== e.i; }).map(function (i) { return e.names[i]; }).join(',');
+}
+
+/** 照舊成員欄位寫的操作 → 現在的欄位。回傳新的操作，或 { error } */
+function rebase_(op) {
+  if (op.op !== 'set' && op.op !== 'insert') return op;
+  var L = memberLog_(), back = L.ver - op.mv;
+  if (!(typeof op.mv === 'number' && op.mv >= 0 && back > 0)) return op;
+  if (back > L.log.length) return { error: '成員改過很多次了，這筆沒有存，請重新記一次' };
+  var list = L.log.slice(L.log.length - back);
+  for (var k = 0; k < list.length; k++) {
+    var e = list[k], s = 3 + e.names.length, next = Object.assign({}, op);
+    var gone = { error: '「' + e.names[e.i] + '」已經不在成員裡，這筆沒有存，請重新記一次' };
+    var col = function (c) { return e.act === 'add' ? (c >= s ? c + 1 : c) : e.act === 'remove' && c > 3 + e.i ? c - 1 : c; };
+    var isGone = function (c) { return e.act === 'remove' && c === 3 + e.i; };
+    // 只分給被移除的那個人：沒有人可以分
+    var lost = function (v) { var x = splitIdx_(v, e.names); return e.act === 'remove' && x.length === 1 && x[0] === e.i && e.names.length > 1; };
+    if (op.op === 'set') {
+      var c0 = Number(op.col);
+      if (isGone(c0)) return gone;
+      if (c0 === s) {
+        if (lost(op.v)) return gone;
+        next.v = splitAfter_(op.v, e);
+        if (op.old !== undefined && op.old !== null) next.old = splitAfter_(op.old, e);
+      }
+      next.col = col(c0);
+    } else {
+      var keys = Object.keys(op.cols || {}), cols = {};
+      if (keys.some(function (x) { return isGone(Number(x)); })) return gone;
+      keys.forEach(function (x) { cols[col(Number(x))] = op.cols[x]; });
+      if (cols[2]) { // 一筆支出
+        var v = (op.cols[s] && op.cols[s].v) || '';
+        if (lost(v)) return gone;
+        var to = splitAfter_(v, e);
+        if (to) cols[col(s)] = { v: to }; else delete cols[col(s)];
+      }
+      next.cols = cols;
+      if (op.checkCols) next.checkCols = op.checkCols.map(function (x) { return col(Number(x)); });
+    }
+    op = next;
+  }
+  return op;
+}
+
+/** 名字、分攤寫進格子：一律當文字，不要變成數字、日期、公式 */
+function writeName_(range, v) {
+  if (v === '') range.clearContent(); else range.setValue("'" + v);
+}
+
+function memberOp_(sh, op) {
+  var lay;
+  try { lay = expenseLayout_(sh); } catch (e) { return { ok: false, error: e.message }; }
+  var nr = sh.getLastRow(), nc = sh.getLastColumn(), vals = sh.getRange(1, 1, nr, nc).getDisplayValues();
+  var names = lay.people.map(function (c) { return vals[0][c - 1]; }), n = names.length, s = 3 + n;
+  // 要跟範本一樣：成員從 C 欄連續排，接著是分攤、TOTAL
+  if (!n || lay.people[n - 1] !== 2 + n || lay.totalCol !== s + 1 || vals[lay.headRow - 1][s - 1].trim() !== '分攤') {
+    return { ok: false, error: '記帳分頁的欄位跟範本不一樣，請直接在試算表改成員' };
+  }
+  if (JSON.stringify(op.names) !== JSON.stringify(names)) return { ok: false, error: '成員剛被別人改過，請再試一次' };
+  if (['rename', 'add', 'remove'].indexOf(op.act) < 0) return { ok: false, error: '未知的操作 member ' + op.act };
+  var i = op.act === 'add' ? -1 : op.i;
+  if (op.act !== 'add' && !(typeof i === 'number' && Math.floor(i) === i && i >= 0 && i < n)) return { ok: false, error: '找不到這位成員' };
+  var name = String(op.name === undefined || op.name === null ? '' : op.name).trim().replace(/\s+/g, ' ');
+  if (op.act !== 'remove') {
+    if (!name || name.length > 20) return { ok: false, error: '名字要 1～20 個字' };
+    if (/[,，、/;；()（）]/.test(name)) return { ok: false, error: '名字不能有逗號、頓號、斜線、分號、括號' };
+    if (/\s/.test(name)) return { ok: false, error: '名字中間不能有空白' }; // 記帳第 2 列的公式用空白分開名字
+    if (/^(total|分攤)$/i.test(name)) return { ok: false, error: '不能用「' + name + '」當名字' };
+    if (names.some(function (x, k) { return k !== i && x.toLowerCase() === name.toLowerCase(); })) return { ok: false, error: '已經有「' + name + '」了' };
+  }
+  if (op.act === 'add' && n >= 8) return { ok: false, error: '最多 8 位成員' };
+  if (op.act === 'remove' && n < 2) return { ok: false, error: '至少要有一位成員' };
+
+  var rows = [];
+  for (var r = lay.first; r <= nr; r++) if (vals[r - 1][1] !== '' && vals[r - 1][1] !== 'Clear') rows.push(r);
+  if (op.act === 'remove') {
+    var paid = sh.getRange(1, 3 + i, nr, 1).getValues();
+    for (var k = 0; k < rows.length; k++) {
+      var p = paid[rows[k] - 1][0], idx = splitIdx_(vals[rows[k] - 1][s - 1], names);
+      if ((String(p).trim() !== '' && Number(p) !== 0) || (idx.indexOf(i) >= 0 && idx.length < n)) {
+        return { ok: false, error: '「' + vals[rows[k] - 1][1] + '」是「' + names[i] + '」付的或有分攤，請先改那筆' };
+      }
+    }
+  }
+  // 先檢查全部的格子，沒問題才開始改
+  var cells = op.act === 'rename' && Array.isArray(op.cells) ? op.cells.slice(0, 200) : [], plan = sh.getParent().getSheetByName('行程表'), links = [];
+  for (k = 0; k < cells.length; k++) {
+    var x = cells[k] || {}, cur = null;
+    if (plan && x.row >= 1 && x.row <= plan.getLastRow() && x.col >= 2 && x.col <= plan.getLastColumn()) cur = cellJson_(plan.getRange(x.row, x.col));
+    if (!cur || !x.old || cur.f || cur.v !== x.old || typeof x.v !== 'string' || x.v.length > 5000) return { ok: false, error: '航班剛被別人改過，請再試一次' };
+    links.push(cur.l);
+  }
+
+  var e = { act: op.act, names: names };
+  if (op.act !== 'add') e.i = i;
+  if (op.act !== 'remove') e.name = name;
+  if (op.act === 'add' && op.share === true) e.share = true;
+  // 紀錄先寫：寫不進去（指令碼屬性滿了）就整個不改。一個屬性最多 9 KB，太長就丟掉最舊的
+  var props = PropertiesService.getScriptProperties(), old = memberLog_(), log = old.log.concat([e]).slice(-50);
+  while (log.length > 1 && unescape(encodeURIComponent(JSON.stringify(log))).length > 8000) log.shift();
+  props.setProperty('MEMBER_LOG', JSON.stringify({ ver: old.ver + 1, log: log }));
+  try {
+    if (op.act === 'add') sh.insertColumnAfter(s - 1);
+    if (op.act === 'remove') sh.deleteColumn(3 + i);
+  } catch (err) {
+    props.setProperty('MEMBER_LOG', JSON.stringify(old));
+    return { ok: false, error: '試算表不能加減欄位（可能有保護的範圍），請在試算表改成員' };
+  }
+  var s2 = op.act === 'add' ? s + 1 : op.act === 'remove' ? s - 1 : s; // 現在的分攤欄
+  if (op.act === 'add') {
+    try {
+      sh.getRange(1, s - 1, sh.getMaxRows(), 1).copyTo(sh.getRange(1, s, sh.getMaxRows(), 1), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      sh.setColumnWidth(s, sh.getColumnWidth(s - 1));
+    } catch (err) { Logger.log('新成員那欄的格式沒套用：' + err.message); }
+  }
+  if (op.act !== 'remove') writeName_(sh.getRange(1, op.act === 'add' ? s : 3 + i), name);
+  rows.forEach(function (r) {
+    var v = vals[r - 1][s - 1], to = splitAfter_(v, e);
+    if (to !== v) writeName_(sh.getRange(r, s2), to);
+  });
+  cells.forEach(function (x, k) { write_(plan.getRange(x.row, x.col), x.v, links[k]); });
+
+  // 試算表裡的應付、已付、差額、分類小計（網頁自己會算，公式沒更新成功不影響網頁）
+  if (op.act !== 'rename') try {
+    var people = [], L = columnLetter_;
+    for (var c = 3; c < s2; c++) people.push(c);
+    var head = sh.getRange(2, 1, 3, s2 + 1).getFormulas(); // 第 2～4 列
+    if (people.some(function (c) { return head[0][c - 1]; })) splitFormulas_(sh, people, s2, s2 + 1, lay.first);
+    if (op.act === 'add' && head[1][s - 2]) sh.getRange(3, s).setFormula('=SUM(' + L(s) + lay.first + ':' + L(s) + ')');
+    if (/^=SUM\(/i.test(head[1][s2])) sh.getRange(3, s2 + 1).setFormula('=SUM(' + L(3) + '3:' + L(s2 - 1) + '3)');
+    sectionTotals_(sh, lay.first, people, s2 + 1);
+  } catch (err) { Logger.log('記帳的公式沒更新：' + err.message); }
+  return { ok: true };
 }
 
 /** 行程表剛插入的列：不沿用隔壁列的合併；A 欄有標籤（天上交通、Price）才用標籤的樣式 */
@@ -398,6 +692,10 @@ function readAll_() {
       });
     }
     out.sheets[name] = { rows: rows, merges: merges };
+    if (name === '記帳') {
+      var ml = memberLog_(); // 在網頁改過成員的紀錄（見 rebase_）
+      if (ml.ver) { out.sheets[name].mver = ml.ver; out.sheets[name].mlog = ml.log; }
+    }
   });
   return out;
 }
@@ -494,25 +792,9 @@ function setupExpenseSplit() {
   if (!sh.getRange(headRow, 1).getDisplayValue()) sh.getRange(headRow, 1).setValue('日期');
   if (!sh.getRange(headRow, splitCol).getDisplayValue()) sh.getRange(headRow, splitCol).setValue('分攤');
 
-  var L = function (col) { return columnLetter_(col); };
   var first = headRow + 1;
-  var rng = function (col) { return L(col) + '$' + first + ':' + L(col); };
-  var tot = people.map(rng).join('+');
-  var sp = '","&REGEXREPLACE(LOWER(TRIM(' + rng(splitCol) + ')),"[,，、/ ]+",",")&","';
-  var has = function (nameCell) { return 'ISNUMBER(SEARCH(","&LOWER(' + nameCell + ')&",",sp))'; };
-  var cnt = people.map(function (c) { return has(L(c) + '$1'); }).join('+');
-
-  // 第 2 列先取消合併，再每人一格公式
-  sh.getRange(2, people[0], 1, people[people.length - 1] - people[0] + 1).breakApart();
-  people.forEach(function (c) {
-    var me = has(L(c) + '$1');
-    sh.getRange(2, c).setFormula(
-      '=ARRAYFORMULA(LET(tot,IFERROR(' + tot + ',0),sp,' + sp + ',cnt,' + cnt + ',' +
-      'SUM(IF(cnt=0,tot/' + people.length + ',IFERROR(' + me + '*tot/cnt,0)))))');
-    sh.getRange(4, c).setFormula('=' + L(c) + '3-' + L(c) + '2');
-  });
+  splitFormulas_(sh, people, splitCol, totalCol, first);
   sh.getRange(2, 2).setValue('應付（依分攤）');
-  sh.getRange(2, totalCol).setFormula('=SUM(' + L(people[0]) + '2:' + L(people[people.length - 1]) + '2)');
 
   sectionTotals_(sh, first, people, totalCol);
   SpreadsheetApp.flush();
@@ -535,6 +817,27 @@ function setupExpenseSplit() {
   Logger.log('公式結果：' + JSON.stringify(got));
   Logger.log('程式驗算：' + JSON.stringify(owed.map(function (x) { return Math.round(x * 100) / 100; })));
   Logger.log(ok ? '✅ 公式已更新，結果與驗算一致' : '⚠️ 公式結果與驗算不一致，請把這段執行記錄貼給 Claude');
+}
+
+/** 記帳第 2 列（應付，依分攤欄計算）和第 4 列（差額）的公式；first 是明細的第一列 */
+function splitFormulas_(sh, people, splitCol, totalCol, first) {
+  var L = columnLetter_;
+  var rng = function (col) { return L(col) + '$' + first + ':' + L(col); };
+  var tot = people.map(rng).join('+');
+  var sp = '","&REGEXREPLACE(LOWER(TRIM(' + rng(splitCol) + ')),"[,，、/ ]+",",")&","';
+  var has = function (nameCell) { return 'ISNUMBER(SEARCH(","&LOWER(' + nameCell + ')&",",sp))'; };
+  var cnt = people.map(function (c) { return has(L(c) + '$1'); }).join('+');
+
+  // 第 2 列先取消合併，再每人一格公式
+  sh.getRange(2, people[0], 1, people[people.length - 1] - people[0] + 1).breakApart();
+  people.forEach(function (c) {
+    var me = has(L(c) + '$1');
+    sh.getRange(2, c).setFormula(
+      '=ARRAYFORMULA(LET(tot,IFERROR(' + tot + ',0),sp,' + sp + ',cnt,' + cnt + ',' +
+      'SUM(IF(cnt=0,tot/' + people.length + ',IFERROR(' + me + '*tot/cnt,0)))))');
+    sh.getRange(4, c).setFormula('=' + L(c) + '3-' + L(c) + '2');
+  });
+  sh.getRange(2, totalCol).setFormula('=SUM(' + L(people[0]) + '2:' + L(people[people.length - 1]) + '2)');
 }
 
 /**
@@ -656,6 +959,7 @@ function tplLabels_(sh, rows) {
 function tplPlan_(sh, T, start) {
   var n = T.days;
   var R = { region: 2, air: 4, ground: 10, groundPrice: 13, stay: 15, hotel: 17, addr: 18, people: 19, stayPrice: 20, plan: 22 };
+  ensureCols_(sh, n + 2); // 超過 25 天，新分頁的 26 欄不夠
   var dates = [];
   for (var i = 0; i < n; i++) { var d = new Date(start); d.setDate(d.getDate() + i); dates.push(d); }
   sh.getRange(1, 2, 1, n).setValues([dates]).setNumberFormat('m/d (ddd)').setFontWeight('bold');
