@@ -7,7 +7,7 @@
  */
 
 // 回給網頁的 API 版本（網頁可以用它判斷這份試算表的程式碼新舊）
-var KIT_VERSION = 3; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）
+var KIT_VERSION = 4; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）
 
 // 網頁會讀取的分頁
 var SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
@@ -142,6 +142,8 @@ function doPost(e) {
  *  {op:'deleteRow', sheet, row, col, old}             刪除整列（col/old 用來確認刪的是同一筆）
  *  {op:'addSection', sheet:'記帳', name}              記帳新增分類，並更新各分類小計公式
  *  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?} 整列搬到另一個範圍（記帳改分類）
+ *  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, del?}  r1～r2 列，從 col 起橫向合併 nights 欄（住幾晚、租車幾天；1 是取消合併）
+ *        label：r1 那列 A 欄應該是什麼，對不上就不動；del：這段住宿要刪掉，公式一起清掉
  */
 function applyOp_(sh, op) {
   if (op.op === 'set') {
@@ -166,7 +168,9 @@ function applyOp_(sh, op) {
   }
   if (op.op === 'insert') {
     var cols = Object.keys(op.cols).map(Number);
-    var target = findTargetRow_(sh, op.startRow, op.endRow, op.checkCols && op.checkCols.length ? op.checkCols : cols).row;
+    var found = findTargetRow_(sh, op.startRow, op.endRow, op.checkCols && op.checkCols.length ? op.checkCols : cols);
+    var target = found.row;
+    if (found.inserted && sh.getName() === '行程表') planRowStyle_(sh, target, op.cols[1] && op.cols[1].v);
     cols.forEach(function (c) {
       var cell = op.cols[c];
       write_(sh.getRange(target, c), cell.v, cell.l);
@@ -206,6 +210,7 @@ function applyOp_(sh, op) {
     sh.deleteRow(src);
     return { ok: true, row: t.row > src ? t.row - 1 : t.row };
   }
+  if (op.op === 'setStay') return setStay_(sh, op);
   if (op.op === 'deleteRow') {
     var cur2 = cellJson_(sh.getRange(op.row, op.col));
     var v2 = cur2 ? cur2.v : '';
@@ -214,6 +219,96 @@ function applyOp_(sh, op) {
     return { ok: true };
   }
   return { ok: false, error: '未知的操作 ' + op.op };
+}
+
+/** 行程表剛插入的列：不沿用隔壁列的合併；A 欄有標籤（天上交通、Price）才用標籤的樣式 */
+function planRowStyle_(sh, r, label) {
+  try { sh.getRange(r, 1, 1, sh.getMaxColumns()).breakApart(); } catch (e) {} // 有直向合併跨過這列就算了
+  sh.getRange(r, 1).setFontWeight(label ? 'bold' : 'normal').setBackground(label ? '#eef4fa' : null);
+}
+
+/** 行程表：r1～r2 列，從 col 起橫向合併 nights 欄；跟別段重疊就不動（跟 worker/src/ops.js 的 setStay 一樣） */
+function setStay_(sh, op) {
+  if (sh.getName() !== '行程表') return { ok: false, error: '只有行程表可以合併' };
+  var col = Number(op.col), n = Number(op.nights), r1 = Number(op.r1), r2 = Number(op.r2);
+  var whole = [col, n, r1, r2].every(function (x) { return Math.floor(x) === x; });
+  if (!(whole && r1 >= 1 && r2 >= r1 && r2 - r1 <= 10)) return { ok: false, error: '住宿列的範圍不對' };
+  if (!(col >= 2 && n >= 1 && n <= 60)) return { ok: false, error: '住宿晚數要在 1～60 之間' };
+  var c1 = col + n - 1, rows = r2 - r1 + 1;
+  if (r2 > sh.getMaxRows() || c1 > sh.getMaxColumns()) return { ok: false, error: '超出範圍' };
+  if (op.label !== undefined && sh.getRange(r1, 1).getDisplayValue().trim() !== op.label) return { ok: false, error: '行程表剛被改過，請重新整理再試一次' };
+
+  var merges = sh.getRange(r1, 1, rows, sh.getMaxColumns()).getMergedRanges();
+  if (merges.some(function (m) { return m.getNumRows() > 1; })) return { ok: false, error: '這裡有直向合併的儲存格，請在試算表調整' };
+  var width = Math.max(sh.getLastColumn(), c1);
+  var area = sh.getRange(r1, 1, rows, width), vals = area.getDisplayValues(), fx = area.getFormulas();
+  // 自動算交通時間的公式不算「有資料」
+  var empty = function (c) {
+    if (c > width) return true;
+    for (var i = 0; i < rows; i++) if (vals[i][c - 1] !== '' && !TRAVEL_RE_.test(fx[i][c - 1])) return false;
+    return true;
+  };
+  var hit = merges.filter(function (m) { return m.getColumn() <= c1 && m.getLastColumn() >= col; });
+  var taken = hit.some(function (m) { return m.getColumn() !== col && !empty(m.getColumn()); });
+  for (var c = col + 1; c <= c1 && !taken; c++) {
+    var c0 = c;
+    if (!hit.some(function (m) { return m.getColumn() <= c0 && m.getLastColumn() >= c0; }) && !empty(c)) taken = true;
+  }
+  if (taken) return { ok: false, error: '跟其他住宿的日期重疊了' };
+
+  hit.forEach(function (m) {
+    var s = m.getColumn();
+    m.breakApart();
+    // 沒填資料的舊住宿拿掉了，它的交通時間公式也不要留著
+    if (s !== col && s <= width && TRAVEL_RE_.test(fx[m.getRow() - r1][s - 1])) sh.getRange(m.getRow(), s).clearContent();
+  });
+  if (n > 1) {
+    sh.getRange(r1, col + 1, rows, n - 1).clearContent(); // 上面確認過是空的，只可能有公式
+    sh.getRange(r1, col, rows, n).mergeAcross();
+  }
+  if (op.del) for (var i = 0; i < rows; i++) if (fx[i][col - 1]) sh.getRange(r1 + i, col).clearContent();
+  // 交通時間只是附加的：公式沒更新成功也不影響住宿
+  try { travelFormulas_(sh, r1, col, !!op.del); } catch (e) { Logger.log('交通時間公式沒更新：' + e.message); }
+  return { ok: true };
+}
+
+/**
+ * 住宿變動後，更新「從上一站約多久」的公式：第一間從抵達機場算，後面每間從上一間的地址算。
+ * 只動範本那種（有 "auto"）的公式，和剛新增那間的空格；自己改過起點的、自己打的字都不動。
+ */
+var TRAVEL_RE_ = /^=GOOGLEMAPS_DURATION\(/i;
+function travelFormulas_(sh, rStay, col, del) {
+  if (typeof GOOGLEMAPS_DURATION !== 'function' || typeof groundBlock_ !== 'function') return; // 沒有 Travel.gs，或是舊版
+  var last = sh.getLastRow(), width = sh.getLastColumn();
+  var A = sh.getRange(1, 1, last, 1).getDisplayValues().map(function (x) { return x[0].trim(); });
+  if (A[rStay - 1] !== '住宿') return; // 租車也用 setStay，跟住宿無關
+  var rAddr = A.indexOf('地址', rStay) + 1, rAir = A.indexOf('天上交通') + 1, rHotel = A.indexOf('酒店', rStay) + 1;
+  var ground = groundBlock_(sh);
+  if (!rAddr || !rAir || !ground) return;
+  var row = function (r) { return r ? sh.getRange(r, 1, 1, width).getDisplayValues()[0] : []; };
+  var days = row(1), name = row(rStay + 1), hotel = row(rHotel), addr = row(rAddr), travel = row(rStay);
+  var fx = sh.getRange(rStay, 1, 1, width).getFormulas()[0];
+  var lastDay = 1;
+  days.forEach(function (d, i) { if (i > 0 && d !== '') lastDay = i + 1; });
+  var spans = {};
+  sh.getRange(rStay, 1, 1, sh.getMaxColumns()).getMergedRanges().forEach(function (m) { spans[m.getColumn()] = m.getLastColumn(); });
+  var auto = /^=GOOGLEMAPS_DURATION\(\s*([^,]+?)\s*,[\s\S]*"auto"/i;
+  var plain = function (a) { return a.replace(/\$/g, '').toUpperCase(); };
+  var airport = '$C$' + (rAir + 3);
+  var prev = '';
+  for (var c = 2; c <= lastDay; c++) {
+    var isNew = c === col && !del, m = auto.exec(fx[c - 1] || '');
+    var stay = !(c === col && del) && (isNew || spans[c] || m || name[c - 1] || hotel[c - 1] || addr[c - 1]);
+    if (!stay) continue;
+    var from = prev || airport;
+    var old = m ? plain(m[1]) : '';
+    var ours = old === plain(airport) || new RegExp('^[A-Z]+' + rAddr + '$').test(old); // 起點是機場或別間的地址，才是自動帶的
+    if (m ? ours && old !== plain(from) && !(!prev && old === plain(airport)) : isNew && !fx[c - 1] && !travel[c - 1]) {
+      sh.getRange(rStay, c).setFormula('=GOOGLEMAPS_DURATION(' + from + ', ' + columnLetter_(c) + rAddr + ', "auto", $B$' + ground[0] + ':$' + columnLetter_(lastDay + 1) + '$' + ground[1] + ', ' + c + ')');
+    }
+    prev = columnLetter_(c) + rAddr;
+    if (spans[c]) c = spans[c];
+  }
 }
 
 /** 在 startRow ~ endRow-1 找第一個 checkCols 都空白的列；找不到就在 endRow 前插入一列（沒有 endRow 就用最後面） */

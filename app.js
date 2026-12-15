@@ -495,7 +495,7 @@ function weatherFor(d) {
 
 /* 存檔佇列：ops 是還沒送的；retry 是上次網路斷掉、不確定有沒有存到的那一批（帶同一個 batch 代號重送，
  * 伺服器看到同一個代號就知道已經存過，不會重複新增）。還沒存到的都記在手機裡，關掉 App 再打開會補送。 */
-const queue = { ops: [], timer: null, busy: false, retry: null, inflight: null, gen: 0 };
+const queue = { ops: [], timer: null, busy: false, retry: null, inflight: null, gen: 0, hold: false }; // hold：密碼不對，等使用者輸入新的
 const PENDING_KEY = NS + 'pending';
 const queuePending = () => queue.ops.length > 0 || !!queue.retry;
 const newBatchId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -533,7 +533,8 @@ function queueOps(ops, { now = false, reload = false } = {}) {
 }
 
 async function flush() {
-  if (queue.busy || !queuePending()) return;
+  if (queue.busy || queue.hold || !queuePending()) return;
+  if (!localStorage.getItem(TOKEN_KEY)) return askNewToken('還沒輸入編輯密碼'); // 例如密碼被換掉後，關掉網頁再打開
   queue.busy = true;
   // 上次沒確定存到的那批先單獨重送（同一個代號），新的修改下一次再送
   const batch = queue.retry || { id: newBatchId(), ops: queue.ops.splice(0) };
@@ -556,7 +557,8 @@ async function flush() {
         setEdit(false);
       }
       const err = new Error(j.error || '儲存失敗');
-      err.rejected = true; // 伺服器拒絕：重送也沒用
+      err.auth = j.auth === false; // 密碼不對（可能有人換過）：修改留著，輸入新密碼後補存
+      err.rejected = !err.auth; // 伺服器拒絕：重送也沒用
       throw err;
     }
     const conflicts = j.conflicts || [];
@@ -583,8 +585,12 @@ async function flush() {
     }
   } catch (e) {
     setSaveState('⚠ 儲存失敗');
-    toast('儲存失敗：' + e.message, 5000);
-    if (e.rejected) {
+    if (!e.auth) toast('儲存失敗：' + e.message, 5000);
+    if (e.auth) {
+      queue.retry = batch;
+      queue.reload = queue.reload || reload;
+      askNewToken(e.message);
+    } else if (e.rejected) {
       // 被拒絕的修改不重送，重新載入試算表，把畫面改回真正的內容
       load(true, true).catch(() => {});
     } else {
@@ -596,8 +602,25 @@ async function flush() {
     queue.busy = false;
     queue.inflight = null;
     persistQueue();
-    if (queuePending()) queue.timer = setTimeout(flush, 3000);
+    if (queuePending() && !queue.hold) queue.timer = setTimeout(flush, 3000);
   }
+}
+
+/** 密碼不對（多半是有人換過）：請使用者輸入新的，剛才的修改留著補存；不輸入就問要不要放棄 */
+async function askNewToken(msg) {
+  queue.hold = true;
+  for (;;) {
+    const t = await askText('請重新輸入編輯密碼', { text: `${msg}。如果有人換過密碼，跟揪團的人拿新的。剛才的修改還留著，輸入後會自動補存。`, type: 'password', placeholder: '編輯密碼', ok: '補存' });
+    if (t && t.trim()) { localStorage.setItem(TOKEN_KEY, t.trim()); break; }
+    if (t === null && await askOk('放棄剛才的修改？', { text: '剛才記的帳、改的內容不會存進去。', ok: '放棄', cancel: '回去輸入密碼', danger: true })) {
+      queue.retry = null; queue.ops = []; queue.reload = false;
+      persistQueue();
+      setSaveState('');
+      break;
+    }
+  }
+  queue.hold = false;
+  if (queuePending()) flush(); else load(true, true).catch(() => {});
 }
 
 function setSaveState(s) { document.getElementById('saveState').textContent = s; }
@@ -629,7 +652,7 @@ const linkTip = () => h('span', { class: 'link-tip' }, '📍 地圖要準：在 
 
 /** 回傳 Promise：有輸入框 → 輸入的文字（取消是 null）；沒有 → true / null */
 function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
-  ok = '確定', cancel = '取消', danger = false, fields = null } = {}) {
+  ok = '確定', cancel = '取消', danger = false, fields = null, body = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）
   return new Promise((resolve) => {
     // fields：[{ name, label, placeholder, type, hint }] → 回傳 { name: 值 }
     const fieldEls = fields ? fields.map((f) => {
@@ -653,7 +676,7 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
       h('div', { class: 'ui-dialog-box' },
         title ? h('h3', null, title) : null,
         text ? h('p', null, text) : null,
-        inp, fieldEls ? fieldEls.map((x) => x.wrap) : null,
+        body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null,
         h('div', { class: 'ui-dialog-btns' },
           cancel ? h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, cancel) : null, okBtn)));
     wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
@@ -1074,6 +1097,8 @@ const tripTheme = () => {
 const myTheme = () => { try { const v = localStorage.getItem(THEME_KEY) || ''; return THEMES.includes(v) ? v : ''; } catch { return ''; } };
 /** 後端看得懂「設定」：Cloudflare 版，或更新過 WebApi.gs 的 Google 版 */
 const canTripTheme = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 3;
+/** 後端能在網頁上合併儲存格、加列（住幾晚、租車幾天、加交通和航班）：Cloudflare 版，或更新過 WebApi.gs 的 Google 版 */
+const canShape = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 4;
 let lastPage = '';
 function applyTheme() {
   let t = myTheme();
@@ -1750,10 +1775,18 @@ const driverBtn = (target, label = '🚕') => h('button', { class: 'btn driver-b
 // 住宿：民宿名稱司機通常不認得，重點是當地語言的地址
 const stayTarget = (s) => s && { name: s.hotel?.v || s.name.v, local: '', addr: s.addr?.v || '', q: mapQ(s.name.l, s.hotel?.l) || s.addr?.v || s.name.v };
 
-/* ---------- 住宿：新增、設定住幾晚、刪除（Cloudflare 版；Google 版在試算表合併儲存格） ---------- */
+/* ---------- 住宿：新增、設定住幾晚、刪除（還沒更新 WebApi.gs 的 Google 版在試算表合併儲存格） ---------- */
 
-const canEditStays = (P) => CFG.BACKEND === 'cf' && state.edit && P.stayRows;
-const stayOp = (P, col, nights) => ({ op: 'setStay', sheet: '行程表', col: col + 1, nights, r1: P.stayRows[0] + 1, r2: P.stayRows[1] + 1 });
+const canEditStays = (P) => canShape() && state.edit && P.stayRows;
+const stayOp = (P, col, nights) => ({ op: 'setStay', sheet: '行程表', col: col + 1, nights, r1: P.stayRows[0] + 1, r2: P.stayRows[1] + 1, label: '住宿' });
+/** 改之前先拿最新的：別人可能剛加了一段交通或航班，列會往下移；這段住宿變了就請使用者再試一次 */
+async function freshStay(s) {
+  await load(true, true).catch(() => {});
+  const P = parsePlan(), now = P.stays.find((x) => x.s === s.s);
+  if (now && now.e === s.e && now.name.v === s.name.v && P.stayRows) return [P, now];
+  render(); toast('這段住宿剛被別人改過，請再試一次');
+  return null;
+}
 
 /** 這段住宿最多可以住幾晚：到下一段住宿前，或到回程日前一晚 */
 function maxNights(s0, P) {
@@ -1771,20 +1804,24 @@ function stayNightsEditor(s, P) {
     return h('option', { value: i + 1 }, `${i + 1} 晚${out ? `（${md(out)} 退房）` : ''}`);
   }));
   sel.value = String(Math.min(n, max));
-  sel.addEventListener('change', () => {
-    if (!ensureToken()) return;
-    queueOps([stayOp(P, s.s, +sel.value)], { now: true, reload: true });
-    toast(`改成住 ${sel.value} 晚…`);
+  sel.addEventListener('change', async () => {
+    const nights = +sel.value;
+    if (!ensureToken()) { sel.value = String(Math.min(n, max)); return; }
+    toast(`改成住 ${nights} 晚…`);
+    const f = await freshStay(s);
+    if (f) queueOps([stayOp(f[0], s.s, nights)], { now: true, reload: true });
   });
   const del = h('button', { class: 'link danger', onclick: async () => {
     if (!(await askOk(`刪除「${s.name.v || s.hotel?.v || '這段住宿'}」？`, { ok: '刪除', danger: true }))) return;
     if (!ensureToken()) return;
-    const clears = [];
-    for (let r = P.stayRows[0]; r <= P.stayRows[1]; r++) {
+    const f = await freshStay(s);
+    if (!f) return;
+    const [P2] = f, clears = [];
+    for (let r = P2.stayRows[0]; r <= P2.stayRows[1]; r++) {
       const x = cell('行程表', r, s.s);
-      if (x?.v) clears.push({ op: 'set', sheet: '行程表', row: r + 1, col: s.s + 1, v: '', old: x.v });
+      if (x?.v && !x.f) clears.push({ op: 'set', sheet: '行程表', row: r + 1, col: s.s + 1, v: '', old: x.v }); // 公式由後端清（del）
     }
-    queueOps([stayOp(P, s.s, 1), ...clears], { now: true, reload: true });
+    queueOps([{ ...stayOp(P2, s.s, 1), del: true }, ...clears], { now: true, reload: true });
   } }, '刪除這段住宿');
   return h('div', { class: 'stay-nights' }, h('span', null, '住'), sel, del);
 }
@@ -1801,18 +1838,21 @@ function addStayButton(d, P) {
     if (!name) return;
     const addr = (r.addr || '').trim();
     const isLink = /^https?:\/\//i.test(addr);
-    const R0 = P.stayRows[0];
-    const rAddr = P.rAddr ?? -1;
-    const ops = [stayOp(P, d.c, 1), { op: 'set', sheet: '行程表', row: R0 + 2, col: d.c + 1, v: name, old: cell('行程表', R0 + 1, d.c)?.v || '', ...(isLink ? { l: addr } : {}) }];
+    toast('新增住宿中…');
+    await load(true, true).catch(() => {}); // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
+    const P2 = parsePlan();
+    if (!P2.stayRows || P2.days.find((x) => x.c === d.c)?.stay) { render(); return toast('這晚剛被別人填了住宿'); }
+    const R0 = P2.stayRows[0];
+    const rAddr = P2.rAddr ?? -1;
+    const ops = [stayOp(P2, d.c, 1), { op: 'set', sheet: '行程表', row: R0 + 2, col: d.c + 1, v: name, old: cell('行程表', R0 + 1, d.c)?.v || '', ...(isLink ? { l: addr } : {}) }];
     if (addr && !isLink && rAddr >= 0) ops.push({ op: 'set', sheet: '行程表', row: rAddr + 1, col: d.c + 1, v: addr, old: cell('行程表', rAddr, d.c)?.v || '' });
     queueOps(ops, { now: true, reload: true });
-    toast('新增住宿中…');
   } }, '＋ 新增住宿（從今晚開始）');
 }
 
-/* ---------- 路上交通：一天加第二段、第三段（Cloudflare 版；Google 版在試算表插入列） ---------- */
+/* ---------- 路上交通：一天加第二段、第三段（還沒更新 WebApi.gs 的 Google 版在試算表插入列） ---------- */
 
-const canEditLegs = (P) => CFG.BACKEND === 'cf' && state.edit && P.groundLegs.length > 0;
+const canEditLegs = (P) => canShape() && state.edit && P.groundLegs.length > 0;
 const legEmpty = (l) => !l.price?.v && l.ground.every((g) => !g.v);
 
 /** 在這天加一段交通：有現成的空段落（別天加過的）就填進去，沒有才在最後一段下面插入 4 列（3 列內容＋Price） */
@@ -2009,6 +2049,16 @@ function renderPlan() {
     }, h('b', null, md(d.date)), h('small', null, `${themeIcon(d.theme?.v)}D${i + 1} ${WEEK[d.date.getDay()]}`),
       d.region?.v ? h('small', { class: 'chip-city' }, chipCity(d.region.v)) : null)));
 
+  // 重畫後日期列會回到最左邊：換了一天就把選中的那天捲到中間，同一天（例如自動更新）就留在原本的位置
+  const old = document.querySelector('.day-chips');
+  const keep = old && renderPlan.chipDay === state.day ? old.scrollLeft : null;
+  renderPlan.chipDay = state.day;
+  state.afterRender.push(() => {
+    const a = chips.querySelector('.chip.active');
+    if (keep !== null) chips.scrollLeft = keep;
+    else if (a) chips.scrollLeft += a.getBoundingClientRect().left + a.offsetWidth / 2 - chips.getBoundingClientRect().left - chips.clientWidth / 2;
+  });
+
   if (state.day === 'all') return [chips, renderOverview(P)];
   const d = days.find((x) => x.c === state.day) || days[0];
   const idx = days.indexOf(d);
@@ -2169,9 +2219,9 @@ function addFlightButton(days) {
     if (!sel.value) return;
     startFlight(+sel.value);
   });
-  return h('div', { class: 'add-row' }, sel, h('small', { class: 'muted' }, say('會寫在行程表「天上交通」那天和下一欄', '同一天或前後兩天有好幾班也可以')));
+  return h('div', { class: 'add-row' }, sel, h('small', { class: 'muted' }, canShape() ? '同一天或前後兩天有好幾班也可以' : '會寫在行程表「天上交通」那天和下一欄'));
 }
-/** 新增航班：找這天和下一欄都空著的那組「天上交通」；都有航班了就加一組（Google 版請使用者在試算表加） */
+/** 新增航班：找這天和下一欄都空著的那組「天上交通」；都有航班了就加一組（還沒更新 WebApi.gs 的 Google 版請使用者在試算表加） */
 async function startFlight(c) {
   if (!ensureToken()) return render();
   const pick = () => {
@@ -2181,9 +2231,9 @@ async function startFlight(c) {
   };
   let [P, k] = pick();
   if (k < 0 && P.airBlocks.length) {
-    if (CFG.BACKEND !== 'cf') {
+    if (!canShape()) {
       render();
-      return uiDialog({ title: '這天放不下第二班', cancel: '', text: '一班飛機佔兩欄，這天或隔天已經有航班了。\n請在試算表「路上交通」上面插入 6 列：第 2 列的 A 欄寫「天上交通」，下面 4 列留給航班。再回來重新整理、新增一次。' });
+      return uiDialog({ title: '這天放不下第二班', cancel: '', text: '一班飛機佔兩欄，這天或隔天已經有航班了。\n請在試算表「路上交通」上面插入 6 列：第 2 列的 A 欄寫「天上交通」，下面 4 列留給航班。再回來重新整理、新增一次。\n\n或是先更新試算表的 WebApi.gs（見使用說明），之後網頁會自動加。' });
     }
     await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛好也加了一組
     [P, k] = pick();
@@ -2391,7 +2441,7 @@ function renderDay(d, idx, P) {
         s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => money(num(v)), empty: '—' }), stayExpenseBtn(s))] : null,
         s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `${carSpan(d) ? '🚗' : '🚆'} 從上一站約 ${travelText(s.travel.v)}`)] : null),
       stayNightsEditor(s, P),
-    ) : h('p', { class: 'muted' }, state.edit ? say('這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數）', '這天還沒有住宿資料') : '這天沒有住宿資料'),
+    ) : h('p', { class: 'muted' }, state.edit ? (canShape() ? '這天還沒有住宿資料' : '這天還沒有住宿資料（請在試算表合併儲存格設定住宿天數，或先更新 WebApi.gs，見使用說明）') : '這天沒有住宿資料'),
     !s ? addStayButton(d, P) : null);
 
   const legFilled = (l) => l.ground.some((g) => g.v && !isBlankEnd(g.v)) || l.price?.v;
@@ -3176,41 +3226,77 @@ function addPrep() {
   toast('加入出發前檢查清單中…');
 }
 
-/** 依目的地和季節補上建議行李（清單在 worker/src/packlist.js，跟建立新旅行同一份）：只補清單裡還沒有的 */
+/* 建議行李跟自己寫的清單比對：寫法不一樣、意思一樣的也算有了 */
+const PACK_ALIAS = { 駕照日文譯本: /日文譯本/, 國際駕照: /國際駕照/, 手機充電線: /充電線/, 行動電源: /行動電源|行充/, 轉接頭: /轉接頭/, 萬用轉接頭: /轉接頭/,
+  腸胃藥: /胃藥/, '面紙／濕紙巾': /面紙|紙巾|衛生紙/ };
+// 兩樣都要帶的：只有其中一樣時，建議另外那樣（「機票／電子機票」這種則是有一樣就好）
+const PACK_BOTH = { 牙刷牙膏: ['牙刷', '牙膏'], '帽子／墨鏡': ['帽子', '墨鏡'], '毛帽／圍巾': ['毛帽', '圍巾'] };
+// 「當地貨幣」：清單裡寫了這個國家的錢（例如出發前要辦的「換日圓」）就算有
+const CASH_NAMES = { JPY: '日圓|日幣|日元', KRW: '韓元|韓圓|韓幣', USD: '美元|美金', THB: '泰銖|泰幣', EUR: '歐元', CNY: '人民幣' };
+const cashRe = () => { const L = localCur(); return new RegExp(['現金', '外幣', ...(L ? [CASH_NAMES[L.code] || L.name] : [])].join('|')); };
+
+/** 依目的地和季節補上建議行李（清單在 worker/src/packlist.js，跟建立新旅行同一份）：只列清單裡還沒有的，勾選要補哪些 */
 async function suggestPack() {
-  if (!ensureToken(suggestPack)) return;
+  // 防止連按：送出後到畫面更新前再按，不會重複補
+  if (suggestPack.busy || !ensureToken(suggestPack)) return;
+  suggestPack.busy = true;
+  let sent = false;
+  try { sent = await suggestPackRun(); } finally { setTimeout(() => { suggestPack.busy = false; }, sent ? 15000 : 0); }
+}
+async function suggestPackRun() {
   let mod;
-  try { mod = await import('./worker/src/packlist.js'); } catch { return toast('建議清單載入失敗，請檢查網路'); }
+  try { mod = await import('./worker/src/packlist.js'); } catch { toast('建議清單載入失敗，請檢查網路'); return false; }
   const { packList, packKey, seasonOf } = mod;
+  const days = parsePlan().days, cc = tripCountry(), start = days[0]?.date ? todayIso(days[0].date) : '';
+  // 還沒有的建議物品（用目前的清單算；分類名稱也算，有「保養品」這一類就不用再補保養品）
+  const missing = () => {
+    const parts = (v) => [packKey(v), ...packKey(v).split(/[／/]/)].filter(Boolean);
+    const texts = sheet('物品').rows.flatMap((row) => (row || []).map((x) => packKey(x?.v))).filter(Boolean);
+    const have = new Set(texts.flatMap(parts));
+    const out = [];
+    for (const [cat, ...items] of packList({ cc, start, days: days.length })) for (const v of items) {
+      const k = packKey(v), both = PACK_BOTH[k], alias = k === '當地貨幣' ? cashRe() : PACK_ALIAS[k];
+      if (have.has(k) || (alias && texts.some((x) => alias.test(x)))) continue;
+      if (both) { const need = both.filter((x) => !have.has(x)); if (need.length) out.push({ cat, v: need.length === both.length ? v : need[0] }); } else if (!parts(v).some((x) => have.has(x))) out.push({ cat, v });
+    }
+    return out;
+  };
+  const picks = missing().map((p) => ({ ...p, on: true }));
+  if (!picks.length) { toast('建議的東西都已經在清單裡了 👍'); return false; }
+  const season = { cold: '冬天', hot: '夏天', mild: '春秋' }[seasonOf(cc, start)];
+  const [country] = PREP[cc] || PREP._;
+  const boxes = picks.map((p) => h('input', { type: 'checkbox', checked: true, onchange: (e) => { p.on = e.target.checked; sync(); } }));
+  const all = h('button', { type: 'button', class: 'link', onclick: () => { const on = !picks.every((p) => p.on); picks.forEach((p, i) => { p.on = boxes[i].checked = on; }); sync(); } });
+  const sync = () => { all.textContent = picks.every((p) => p.on) ? '全部取消' : '全選'; };
+  sync();
+  const body = h('div', null, all, h('div', { class: 'pack-picks' }, picks.map((p, i) => h('label', { class: 'check' }, boxes[i], p.v))));
+  if (!(await askOk('補上建議的行李？', { text: `依${country || '目的地'}、${season}，清單裡還沒有這些。不用帶的取消勾選：`, body, ok: '補上' }))) return false;
+  // 對話框開著的時候清單可能更新過：剛被別人加上的不重複，位置也用最新的算
+  const still = new Set(missing().map((p) => p.v));
+  const chosen = picks.filter((p) => p.on && still.has(p.v));
+  if (!chosen.length) { toast(picks.some((p) => p.on) ? '這些剛剛已經有人加上了' : '沒有勾選，清單沒有改'); return false; }
   const rows = sheet('物品').rows;
   const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
-  const days = parsePlan().days;
-  const cc = tripCountry(), start = days[0]?.date ? todayIso(days[0].date) : '';
-  const have = new Set(rows.flatMap((row) => (row || []).slice(1).map((x) => packKey(x?.v))).filter(Boolean));
-  const ops = [], added = [];
-  for (const [cat, ...items] of packList({ cc, start, days: days.length })) {
-    const need = items.filter((v) => !have.has(packKey(v)));
-    if (!need.length) continue;
-    const r = rows.findIndex((row) => String(row?.[0]?.v || '').trim() === cat);
+  const name = (row) => String(row?.[0]?.v || '').trim();
+  const ops = [];
+  for (const cat of new Set(chosen.map((p) => p.cat))) {
+    const need = chosen.filter((p) => p.cat === cat).map((p) => p.v);
+    let r = rows.findIndex((row) => name(row) === cat);
+    if (r < 0) r = rows.findIndex((row) => name(row) === cat + '類'); // 「藥品」補進自己取名的「藥品類」
     if (r >= 0) {
       // 已經有這個分類：接在後面的空格（跳過「須採購」那欄）
-      const row = rows[r];
       let c = 1;
-      for (const v of need) { while (row[c] || c === buyCol) c++; ops.push({ op: 'set', sheet: '物品', row: r + 1, col: c + 1, v, old: '' }); c++; }
+      for (const v of need) { while (rows[r][c] || c === buyCol) c++; ops.push({ op: 'set', sheet: '物品', row: r + 1, col: c + 1, v, old: '' }); c++; }
     } else {
       const cols = { 1: { v: cat } };
       let c = 1;
       for (const v of need) { c++; if (c - 1 === buyCol) c++; cols[c] = { v }; }
       ops.push({ op: 'insert', sheet: '物品', startRow: 1, cols, checkCols: Object.keys(cols).map(Number) });
     }
-    added.push(...need);
   }
-  if (!added.length) return toast('建議的東西都已經在清單裡了 👍');
-  const season = { cold: '冬天', hot: '夏天', mild: '春秋' }[seasonOf(cc, start)];
-  const [country] = PREP[cc] || PREP._;
-  if (!(await askOk(`補上 ${added.length} 樣建議的行李？`, { text: `依${country || '目的地'}、${season}：` + added.join('、'), ok: '補上' }))) return;
   queueOps(ops, { now: true, reload: true });
-  toast(`補上 ${added.length} 樣行李中…`);
+  toast(`補上 ${chosen.length} 樣行李中…`);
+  return true;
 }
 
 function renderPack() {
@@ -3341,6 +3427,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
       sheetLinkBtn(),
       window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
+      CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),
   ];
@@ -3624,6 +3711,25 @@ function downloadBackup() {
   const a = h('a', { href: URL.createObjectURL(blob), download: `${(state.data.title || 'trip').replace(/[\\/:*?"<>|]/g, '')}-${todayIso()}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** 換編輯密碼（Cloudflare 版；Google 版在試算表選單「🧳 旅行網頁 → 更改編輯密碼」） */
+async function changePassword() {
+  const r = await uiDialog({ title: '更改編輯密碼', ok: '更改', text: '改了之後，朋友下次記帳或修改時要輸入新密碼。', fields: [
+    { name: 'old', label: '現在的密碼', type: 'password' },
+    { name: 'pw', label: '新密碼', type: 'password', hint: '4～40 個字' },
+    { name: 'again', label: '再輸入一次新密碼', type: 'password' }] });
+  if (!r) return;
+  const old = r.old.trim(), pw = r.pw.trim();
+  if (!old) return toast('請輸入現在的密碼');
+  if (pw.length < 4 || pw.length > 40) return toast('新密碼要 4～40 個字，沒有更改');
+  if (pw !== r.again.trim()) return toast('兩次輸入的新密碼不一樣，沒有更改');
+  try {
+    const j = await (await fetch(CFG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: old, action: 'password', password: pw }) })).json();
+    if (!j.changed) return toast(j.auth === false && /錯誤/.test(j.error) ? '現在的密碼不對，沒有更改' : j.error || '更改失敗', 4000);
+    localStorage.setItem(TOKEN_KEY, pw);
+    toast('✅ 編輯密碼改好了，記得告訴朋友', 4000);
+  } catch (e) { toast('不確定有沒有改成功，請用新密碼試試看（' + e.message + '）', 6000); }
 }
 
 async function deleteTrip() {

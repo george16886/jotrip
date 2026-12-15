@@ -101,7 +101,7 @@
 ## Cloudflare 版後端（`worker/`）
 
 - Worker + D1，入口是 `worker/src/index.js`，資料表在 `worker/schema.sql`。
-- 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。
+- 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。「更多」頁可以換（要舊密碼，`action:'password'`）；忘記就救不回來。其他手機的舊密碼失效後，網頁會留著沒存到的修改，請使用者輸入新密碼再補存。
 - 地理編碼：先問 `geocoder/Geocoder.gs`（Apps Script 的免費 Google 地圖服務，Worker secret `GOOGLE_GEO_URL`、`GOOGLE_GEO_KEY`）；查不到或額度用完才用 OpenStreetMap Nominatim（限定旅行的國家、地址逐步放寬，每秒 1 次）。結果存 D1 共用。
 - 讀取副本：打開旅行、查地點從最近的 D1 副本讀（歐美比較快），修改和建立一律在主資料庫。回應附 bookmark，網頁下次帶 `?b=`，保證讀得到自己剛改的。要到 Cloudflare 後台 D1 → tripkit → Settings 開 Read Replication；沒開就全部走主資料庫，一樣能用。
 - 自動刪除：每次存檔記下行程表最後一天（`end_date`，沒有日期就用最後修改日），每天台灣時間 03:00 的排程刪掉過了 30 天的旅行，也清掉半年沒用到的地點快取。網頁在旅程結束後會提醒下載備份。
@@ -128,6 +128,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 - 「建立旅行網頁」建好分頁後，同一個對話框會帶著使用者到 Apps Script 按一次「部署」，把 `/exec` 網址貼回來（部署預設值來自 `appsscript.json` 的 `webapp`）。
 - 為什麼不自動部署：用 Apps Script API 從試算表裡部署，需要在程式的 Google Cloud 專案啟用 API。複製試算表時 Google 自動建立的預設專案，一般使用者沒辦法啟用（實測錯誤：`Apps Script API has not been used in project … or it is disabled`）。
 - 整趟旅行的外觀預設和記帳貨幣存在試算表的「設定」分頁。
+- 網頁上設定住幾晚、租車幾天、加交通和航班，用的是 `WebApi.gs` 的 `setStay`、`insert`（`kit` 4 以上）；舊的試算表不會出現這些按鈕。住宿變動時，`setStay_` 會一起更新範本那種「從上一站約多久」公式，自己改過起點的不動。
 - 以前複製的試算表要自己更新程式，步驟在網站的 `help.html#update-sheet`。
 
 ### 「行程表」分頁的格式

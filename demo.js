@@ -64,6 +64,7 @@
     let body = {};
     try { body = JSON.parse(init.body || '{}'); } catch (e) {}
     if (body.action === 'delete') return reply({ ok: false, error: '範例旅行不能刪除，重新整理就會恢復原狀' });
+    if (body.action === 'password') return reply({ ok: false, error: '範例旅行不能改密碼' });
     const results = [], conflicts = [];
     (Array.isArray(body.ops) ? body.ops : []).forEach((op, i) => {
       let r;

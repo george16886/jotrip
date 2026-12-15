@@ -9,6 +9,7 @@
 //  GET  /api/t/:id?geocode=[…] 地名 → 座標（OpenStreetMap Nominatim，結果存在 D1）
 //  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
 //                              刪除整趟旅行 {token, action:'delete'}
+//                              換編輯密碼 {token: 舊密碼, action:'password', password: 新密碼} → {ok, changed}
 //  排程（每天）                 旅程最後一天過後 KEEP_DAYS 天自動刪除
 import { buildTrip, SHEETS } from './template.js';
 import { applyOp, SETTINGS } from './ops.js';
@@ -301,10 +302,24 @@ async function checkPassword(req, env, id, token) {
   return null;
 }
 
+/** 換編輯密碼（舊密碼已經檢查過）。條件帶上舊的 salt：兩個人同時換，只有先到的算數 */
+async function changePassword(env, id, old, password) {
+  if (password.length < 4 || password.length > 40) return fail('編輯密碼要 4～40 個字');
+  const db = env.DB.withSession('first-primary');
+  const row = await db.prepare('SELECT salt, pw FROM trips WHERE id = ?').bind(id).first();
+  if (!row) return fail('找不到這趟旅行', 404);
+  if (!sameString(await hashPassword(row.salt, old), row.pw)) return fail('編輯密碼錯誤', 403, { auth: false });
+  const salt = newId();
+  const upd = await db.prepare('UPDATE trips SET salt = ?, pw = ? WHERE id = ? AND salt = ?').bind(salt, await hashPassword(salt, password), id, row.salt).run();
+  if (!upd.meta.changes) return fail('剛剛有人也在換密碼，請再試一次', 409);
+  return json({ ok: true, changed: true });
+}
+
 async function editTrip(req, env, id) {
   const body = await readBody(req);
   const denied = await checkPassword(req, env, id, body.token);
   if (denied) return denied;
+  if (body.action === 'password') return changePassword(env, id, String(body.token || ''), String(body.password || '').trim());
   const ops = Array.isArray(body.ops) ? body.ops.slice(0, 200) : [];
   const batch = typeof body.batch === 'string' && /^[\w-]{1,40}$/.test(body.batch) ? body.batch : '';
   for (let attempt = 0; attempt < 4; attempt++) {
