@@ -12,6 +12,8 @@
 //  {op:'setting', sheet:'設定', key, v}                      整趟旅行的設定（例如 主題=繪本風）：A 欄找 key，寫在 B 欄；沒有「設定」分頁就建一個
 //  {op:'member', sheet:'記帳', act:'rename'|'add'|'remove', names, i?, name?, share?, cells?}  改成員（只有 Cloudflare 版）
 //        names：畫面上看到的成員，跟現在的不同就不動；cells：改名時一起改的航班格子 [{row, col, old, v}]
+//  {op:'days', sheet:'行程表', dates, start, days}            改出發日、天數（只有 Cloudflare 版）：第一天是 start，天數從最後面加減
+//        dates：畫面上看到的日期（yyyy-MM-dd），跟現在的不同就不動；要拿掉的那幾天還有內容也不動
 //  記帳的操作可以帶 mv（畫面上那份資料是第幾版成員）：之後有人加減成員、欄位移動了，會先換算再套用（見 rebase）
 
 const MAX_ROWS = 2000;
@@ -223,6 +225,77 @@ function memberOp(sheets, sh, op) {
   return { ok: true };
 }
 
+/* ---------- 行程表的日期（第 1 列 B 欄開始，一天一欄） ---------- */
+
+const MAX_DAYS = 60;
+const isoOf = (v) => { const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(v || ''); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+const rowOf = (sh, label, from = 1) => { for (let r = from; r <= lastRow(sh); r++) if (cellV(sh, r, 1).trim() === label) return r; return 0; };
+
+/** 航班的格子屬於從哪一欄出發的那班（一班佔兩欄，抵達在右邊那欄）；不是航班的格子回 0。配對規則跟 app.js 的 parsePlan 一樣 */
+function flightStart(sh, r, c) {
+  const air = rowOf(sh, '天上交通'), ground = rowOf(sh, '路上交通', air || 1);
+  if (!air || r < air || (ground && r >= ground)) return 0;
+  let head = air;
+  for (let k = air; k <= r; k++) if (cellV(sh, k, 1).trim() === '天上交通') head = k;
+  if (r > head + 4) return 0;
+  const used = new Set();
+  for (let k = head + 1; k <= head + 4 && (!ground || k < ground) && (k === head + 1 || cellV(sh, k, 1).trim() !== '天上交通'); k++) (sh.rows[k - 1] || []).forEach((x, i) => { if (x && i > 0) used.add(i + 1); });
+  const cols = [...used].sort((a, b) => a - b);
+  for (let i = 0; i < cols.length; i++) {
+    const a = cols[i];
+    if (cols[i + 1] === a + 1) i++;
+    if (c === a || c === a + 1) return a;
+  }
+  return 0;
+}
+
+function daysOp(sh, op) {
+  const now = [];
+  while (isoOf(cellV(sh, 1, 2 + now.length))) now.push(isoOf(cellV(sh, 1, 2 + now.length)));
+  if (!now.length) return { ok: false, error: '行程表第 1 列找不到日期' };
+  if (JSON.stringify(op.dates) !== JSON.stringify(now)) return { ok: false, error: '日期剛被別人改過，請再試一次' };
+  const n = op.days, t0 = /^20\d{2}-\d{2}-\d{2}$/.test(op.start || '') ? Date.parse(op.start + 'T00:00:00Z') : NaN;
+  if (isNaN(t0) || new Date(t0).toISOString().slice(0, 10) !== op.start) return { ok: false, error: '出發日格式不對' };
+  if (!(Number.isInteger(n) && n >= 1 && n <= MAX_DAYS)) return { ok: false, error: `天數要在 1～${MAX_DAYS} 之間` };
+
+  const last = n + 1, was = now.length + 1; // 改完、現在的最後一天在哪一欄
+  const region = rowOf(sh, '區域');
+  for (let c = last + 1; c <= was; c++) {
+    for (let r = 2; r <= lastRow(sh); r++) {
+      if (r === region || cellV(sh, r, c) === '') continue;
+      const a = flightStart(sh, r, c);
+      if (a && a <= last) continue; // 前一天出發的航班，抵達寫在這一欄
+      return { ok: false, error: `${now[c - 2].slice(5).replace('-', '/')} 還有「${cellV(sh, r, c).slice(0, 20)}」，請先移走或刪掉` };
+    }
+  }
+  for (let i = 0; i < n; i++) write(sh, 1, i + 2, new Date(t0 + i * 864e5).toISOString().slice(0, 10));
+  for (let c = last + 1; c <= was; c++) { write(sh, 1, c, ''); if (region) write(sh, region, c, ''); }
+  // 加的那幾天先沿用最後一天的區域（天氣、地圖靠它）
+  if (region) for (let c = was + 1; c <= last; c++) if (cellV(sh, region, c) === '') write(sh, region, c, cellV(sh, region, was));
+  if (last < was) {
+    // 橫跨到拿掉那幾天的住宿、租車縮短；住宿最多住到最後一天的前一晚
+    const stay = rowOf(sh, '住宿'), end = stay ? rowOf(sh, 'Price (NT$)', stay) || stay + 5 : 0;
+    sh.merges = sh.merges.flatMap(([r0, c0, r1, c1]) => {
+      const inStay = stay && r0 + 1 >= stay && r0 + 1 <= end;
+      const lim = inStay ? Math.max(c0, last - 2) : last - 1; // 從 0 開始的欄
+      if (c1 <= lim) return [[r0, c0, r1, c1]];
+      if (c0 > last - 1) return [];
+      return lim > c0 || r1 > r0 ? [[r0, c0, r1, Math.max(c0, lim)]] : [];
+    });
+  }
+  return { ok: true };
+}
+
+/** 離線的手機晚一點才送出、但那天已經被拿掉了：寫進去會看不到，所以不寫（航班的抵達本來就會多用一欄） */
+function dayGone(sh, op) {
+  const c = Number(op.col);
+  if (!(c >= 2) || !isoOf(cellV(sh, 1, 2)) || isoOf(cellV(sh, 1, c))) return false;
+  if (op.op === 'append' || op.op === 'setStay') return true;
+  if (op.op !== 'set' || !op.v) return false;
+  const air = rowOf(sh, '天上交通'), ground = rowOf(sh, '路上交通', air || 1), r = Number(op.row);
+  return !(air && r >= air && (!ground || r < ground) && isoOf(cellV(sh, 1, c - 1)));
+}
+
 export function applyOp(sheets, op) {
   if (op.op === 'setting') {
     const key = String(op.key || ''), v = String(op.v ?? '');
@@ -238,6 +311,8 @@ export function applyOp(sheets, op) {
   if (!sh) return { ok: false, error: '找不到分頁 ' + op.sheet };
   sh.merges = sh.merges || [];
   if (op.op === 'member') return op.sheet === '記帳' ? memberOp(sheets, sh, op) : { ok: false, error: '不允許修改這個分頁' };
+  if (op.op === 'days') return op.sheet === '行程表' ? daysOp(sh, op) : { ok: false, error: '不允許修改這個分頁' };
+  if (op.sheet === '行程表' && dayGone(sh, op)) return { ok: false, error: '這天已經不在行程裡了，剛才的修改沒有存' };
   if (op.sheet === '記帳') {
     op = rebase(sh, op);
     if (op.error) return { ok: false, error: op.error };

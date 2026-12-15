@@ -60,6 +60,20 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(!go({ op: 'member', act: 'add', names: ['甲', '乙'], name: '戊' }).ok, '成員被別人改過就不動');
   }
 
+  // 改日期、加減天數（Cloudflare 版）
+  if (mods.ops && mods.template) {
+    const s = mods.template.buildTrip({ title: '測試', start: '2027-02-26', days: 3, people: ['甲'], region: '首爾', cc: 'KR' });
+    const P = s['行程表'], dates = () => P.rows[0].slice(1).map((x) => x.v);
+    const go = (start, days, d = dates()) => mods.ops.applyOp(s, { op: 'days', sheet: '行程表', dates: d, start, days });
+    const add = (col) => mods.ops.applyOp(s, { op: 'append', sheet: '行程表', col, startRow: 23, v: '景福宮' });
+    check(go('2027-02-27', 4).ok && dates().join() === '2027-02-27,2027-02-28,2027-03-01,2027-03-02' && P.rows[1][4].v === '首爾', '改出發日、加一天：日期接得上，區域照最後一天');
+    add(5);
+    check(!go('2027-02-27', 3).ok && dates().length === 4, '最後一天還有行程就不能拿掉');
+    check(mods.ops.applyOp(s, { op: 'set', sheet: '行程表', row: 23, col: 5, v: '', old: '景福宮' }).ok && go('2027-02-27', 3).ok && dates().length === 3, '清空後可以拿掉最後一天');
+    check(!add(5).ok, '那天拿掉了，晚到的修改不會寫到看不見的地方');
+    check(!go('2027-02-27', 5, ['2027-01-01']).ok && !go('2027-02-30', 3).ok && !go('2027-02-27', 61).ok, '日期被別人改過、格式不對、超過 60 天都不動');
+  }
+
   // 記帳貨幣：網頁的選單（app.js HOME_CODES）、Worker（ops.js）、Apps Script（WebApi.gs）三邊要一樣
   if (mods.ops) {
     const app = read('app.js');

@@ -92,7 +92,7 @@
 | 新旅行的範本 | `worker/src/template.js` | Cloudflare 建立旅行、範例旅行；`WebApi.gs` 的 `setupTemplate` 是同樣版面（手動維持） |
 | 建議行李清單 | `worker/src/packlist.js` | 上面兩個、行李頁「補上建議」、`WebApi.gs` 的 `TPL_PACK`（`tools/sync_packlist.js` 產生） |
 | 日常用語 | `worker/src/phrases.js` | 上面兩個、更多頁「帶入常用語」、`WebApi.gs` 的 `TPL_PHRASES`（`tools/sync_phrases.js` 產生） |
-| 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；行為照 `WebApi.gs` 的 `applyOp_`（`member` 改成員只有這邊有） |
+| 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；行為照 `WebApi.gs` 的 `applyOp_`（`member` 改成員、`days` 改日期和天數只有這邊有） |
 | 建立旅行的外觀、記帳貨幣選單 | `app.js` 的 `createTripForm` | `Setup.gs` 的 `TK_THEMES`、`TK_CURRENCIES`、`TK_TZ_CUR`（手動維持，`tools/test.js` 會檢查） |
 | 出發前要辦 | `app.js` 和 `worker/src/template.js` 的 `PREP` | 兩邊要一起改 |
 
@@ -103,6 +103,7 @@
 - Worker + D1，入口是 `worker/src/index.js`，資料表在 `worker/schema.sql`。
 - 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。「更多」頁可以換（要舊密碼，`action:'password'`）；忘記就救不回來。其他手機的舊密碼失效後，網頁會留著沒存到的修改，請使用者輸入新密碼再補存。
 - 改成員（`op:'member'`，一次改完名字列、分攤欄、航班的 👤）：加減成員會移動「記帳」後面的欄位，所以每次都記在 `記帳` 的 `mlog`（最近 50 次）和 `mver`（總次數）。網頁寫記帳時帶 `mv`（照第幾版成員寫的），版本舊的由 `ops.js` 的 `rebase` 換算成現在的欄位，離線時記的帳才不會記到別人頭上。
+- 改日期（`op:'days'`）：只改「行程表」第 1 列，每天的內容留在原本的欄，所以整趟一起移動；天數從最後面加減，拿掉的那幾天還有內容就不動。自動刪除日照新的最後一天重算。離線的手機晚送來、那天已經拿掉的修改會被擋下。
 - 地理編碼：先問 `geocoder/Geocoder.gs`（Apps Script 的免費 Google 地圖服務，Worker secret `GOOGLE_GEO_URL`、`GOOGLE_GEO_KEY`）；查不到或額度用完才用 OpenStreetMap Nominatim（限定旅行的國家、地址逐步放寬，每秒 1 次）。結果存 D1 共用。
 - 讀取副本：打開旅行、查地點從最近的 D1 副本讀（歐美比較快），修改和建立一律在主資料庫。回應附 bookmark，網頁下次帶 `?b=`，保證讀得到自己剛改的。要到 Cloudflare 後台 D1 → tripkit → Settings 開 Read Replication；沒開就全部走主資料庫，一樣能用。
 - 自動刪除：每次存檔記下行程表最後一天（`end_date`，沒有日期就用最後修改日），每天台灣時間 03:00 的排程刪掉過了 30 天的旅行，也清掉半年沒用到的地點快取。網頁在旅程結束後會提醒下載備份。

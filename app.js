@@ -585,6 +585,7 @@ async function flush() {
       try { localStorage.setItem(CACHE_KEY, JSON.stringify(j)); } catch {}
       renderHeader();
       if (reload || conflicts.length || errs.length || changed) safeRender();
+      if (ops.some((op) => op.op === 'days')) locateCities().then(loadWeather).catch(() => {}); // 日期變了，天氣可能要重查
     }
   } catch (e) {
     setSaveState('⚠ 儲存失敗');
@@ -671,6 +672,7 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
     const close = (v) => { if (done) return; done = true; wrap.remove(); document.removeEventListener('keydown', key); resolve(v); };
     const submit = () => close(fieldEls ? Object.fromEntries(fieldEls.map((x) => [x.f.name, x.el.value])) : inp && !readonly ? inp.value : true);
     const key = (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 輸入法選字中的 Enter、Esc（Safari 選完字那下只有 229）
       if (e.key === 'Escape') close(null);
       else if (e.key === 'Enter' && !multiline && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); } // 停在按鈕上就按那顆按鈕
     };
@@ -2055,6 +2057,7 @@ function renderPlan() {
     const t = days.find((d) => sameDay(d.date, today));
     state.day = t ? t.c : 'all';
   }
+  if (state.day !== 'all' && !days.some((d) => d.c === state.day)) state.day = 'all'; // 那天剛被拿掉
   const chips = h('div', { class: 'day-chips', role: 'tablist' },
     h('button', { class: 'chip' + (state.day === 'all' ? ' active' : ''), onclick: () => { state.day = 'all'; render(); } }, h('b', null, '總覽'), h('small', null, `${days.length} 天`)),
     days.map((d, i) => h('button', {
@@ -2073,7 +2076,7 @@ function renderPlan() {
     else if (a) chips.scrollLeft += a.getBoundingClientRect().left + a.offsetWidth / 2 - chips.getBoundingClientRect().left - chips.clientWidth / 2;
   });
 
-  if (state.day === 'all') return [chips, renderOverview(P)];
+  if (state.day === 'all') return [chips, canDays() && state.edit ? h('button', { class: 'add-sec', onclick: editDays }, '📅 改日期、加減天數') : null, renderOverview(P)];
   const d = days.find((x) => x.c === state.day) || days[0];
   const idx = days.indexOf(d);
   return [chips, renderDay(d, idx, P)];
@@ -3452,6 +3455,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
       sheetLinkBtn(),
       window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
+      canDays() ? h('button', { class: 'link', onclick: editDays }, '📅 改日期、加減天數') : null,
       canMembers() ? h('button', { class: 'link', onclick: editMembers }, '👥 改成員名字、加減成員') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
@@ -3714,7 +3718,7 @@ function expiryInfo() {
 function expiryNote() {
   const e = expiryInfo();
   if (!e) return null;
-  return h('p', { class: 'expiry-note muted' }, `🗓️ 這趟旅行會在 ${e.del.getFullYear()}/${md(e.del)} 自動刪除（旅程最後一天過後 ${e.keep} 天）。改行程表的日期，刪除日也會跟著延後。`);
+  return h('p', { class: 'expiry-note muted' }, `🗓️ 這趟旅行會在 ${e.del.getFullYear()}/${md(e.del)} 自動刪除（旅程最後一天過後 ${e.keep} 天）。改了旅行日期，刪除日也會跟著改。`);
 }
 /** 旅程結束後：每一頁最上面提醒下載備份 */
 function expiryCard() {
@@ -3737,6 +3741,61 @@ function downloadBackup() {
   const a = h('a', { href: URL.createObjectURL(blob), download: `${(state.data.title || 'trip').replace(/[\\/:*?"<>|]/g, '')}-${todayIso()}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------- 改日期、加減天數（Cloudflare 版；Google 版直接改試算表第 1 列） ---------- */
+
+const canDays = () => CFG.BACKEND === 'cf';
+
+/** 這天還有什麼（拿掉之前要先清空）；區域不算。伺服器也會檢查一次（ops.js 的 daysOp） */
+function dayLeft(P, d) {
+  const out = [];
+  P.flights.filter((f) => f.a === d.c).forEach((f) => out.push('航班 ' + (f.dep[0]?.v || '')));
+  d.legs.forEach((l) => [...l.ground, l.price].forEach((x) => { if (x?.v && x.c === d.c) out.push('交通 ' + x.v); }));
+  if (d.stay?.s === d.c) out.push('住宿 ' + (d.stay.name.v || ''));
+  if (d.theme?.v) out.push('主題 ' + d.theme.v);
+  d.items.forEach((x) => out.push(stripDone(x.v)));
+  return out;
+}
+
+async function editDays() {
+  if (!ensureToken(editDays)) return;
+  await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛改過
+  const P = parsePlan();
+  if (!P.days.length) return toast('行程表第 1 列找不到日期');
+  const n0 = P.days.length, s0 = todayIso(P.days[0].date);
+  const start = h('input', { type: 'date', class: 'in', 'aria-label': '出發日', min: '2000-01-01', max: '2099-12-31' });
+  start.value = s0;
+  const days = h('select', { class: 'in', 'aria-label': '天數' }, Array.from({ length: 60 }, (_, i) => h('option', { value: i + 1 }, `${i + 1} 天${i ? ` ${i} 夜` : ''}`)));
+  days.value = String(n0);
+  const info = h('p', { class: 'days-info' });
+  const label = (d) => `${d.getFullYear()}/${md(d)}（${WEEK[d.getDay()]}）`;
+  const upd = () => {
+    const a = ymd(start.value), n = +days.value;
+    if (isNaN(a)) return info.replaceChildren('請選出發日');
+    const notes = [];
+    if (start.value !== s0) notes.push('每天的行程、住宿、航班會跟著整趟一起移動。航班時間、訂房日期記得自己確認；記帳的日期不會動。');
+    if (n > n0) notes.push(`最後面加 ${n - n0} 天。` + (P.flights.some((f) => f.a === P.days.at(-1).c) ? '回程航班會留在原本那天，要自己改到新的最後一天。' : ''));
+    if (n < n0) {
+      const cut = P.days[n].c, last = P.days[n - 1].c;
+      notes.push(`拿掉最後 ${n0 - n} 天。`);
+      P.stays.filter((s) => s.s < cut && s.e >= last && s.e > s.s).forEach((s) => notes.push(`「${s.name.v || '住宿'}」會改成住 ${Math.max(1, last - s.s)} 晚。`));
+    }
+    info.replaceChildren(h('b', null, `${label(a)} ～ ${label(addDay(a, n - 1))}`), ...notes.flatMap((x) => [h('br'), x]));
+  };
+  start.addEventListener('input', upd); days.addEventListener('change', upd); upd();
+  const ok = await uiDialog({ title: '改日期、加減天數', ok: '更改', body: h('div', { class: 'members' },
+    h('label', { class: 'ui-field' }, h('span', null, '出發日'), start), h('label', { class: 'ui-field' }, h('span', null, '天數', h('small', null, '從最後面加減')), days), info) });
+  if (ok !== true) return;
+  const n = +days.value;
+  if (isNaN(ymd(start.value))) return toast('請選出發日，沒有更改');
+  if (start.value === s0 && n === n0) return;
+  const left = P.days.slice(n).map((d) => [d, dayLeft(P, d)]).filter(([, l]) => l.length);
+  if (left.length) {
+    return askOk('還不能減天數', { ok: '知道了', cancel: '', text: '要拿掉的日子還有內容，請先移走或刪掉：\n' + left.slice(0, 5).map(([d, l]) => `・${md(d.date)}：${l.slice(0, 3).join('、')}${l.length > 3 ? `…共 ${l.length} 項` : ''}`).join('\n') + (left.length > 5 ? `\n…共 ${left.length} 天` : '') });
+  }
+  queueOps([{ op: 'days', sheet: '行程表', dates: P.days.map((d) => todayIso(d.date)), start: start.value, days: n }], { now: true, reload: true });
+  toast('更改日期中…');
 }
 
 /* ---------- 改成員名字、加減成員（Cloudflare 版；Google 版直接在試算表的「記帳」分頁改） ---------- */
