@@ -1959,6 +1959,7 @@ function renderOverview(P) {
   if (flights.length || state.edit) cards.push(sortCard('overview', 'flights', h('section', { class: 'card' },
     h('h2', null, ico('plane'), '航班'),
     flights.map((f) => flightCard(f, days)),
+    homeHint(P),
     state.edit ? addFlightButton(days) : null)));
   if (stays.length) cards.push(sortCard('overview', 'stays', h('section', { class: 'card' },
     h('h2', null, ico('house'), '住宿'),
@@ -2005,6 +2006,82 @@ function flightCard(f, days) {
         ? h('span', { class: 'fl-no' }, field(f.dep[0], { placeholder: '航空公司', noLink: true }), field(f.arr[0], { placeholder: '航班號碼', noLink: true }))
         : h('b', { class: 'fl-no' }, [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' '))),
     h('div', { class: 'fl-body' }, side(f.dep, '出發'), h('div', { class: 'fl-arrow' }, '✈'), side(f.arr, '抵達')));
+}
+
+/* ---------- 誰先回家：大家搭不同天的飛機回家 ---------- */
+/** 航空公司、航班號碼那兩格的括號裡寫了哪些成員（例如「AirAsia (Dolly、小明)」）。
+ * 一定要括號：名字可能跟航空公司一樣（Eva 和 EVA Air）。長的名字先比，短名字不會對到長名字裡面 */
+function namesIn(text, names) {
+  let t = [...String(text || '').matchAll(/[（(]([^（()）]*)[)）]/g)].map((m) => m[1]).join(' / ');
+  const edge = '[\\p{Script=Latin}\\d]';
+  return names.map((n, i) => [String(n || '').trim(), i]).filter(([n]) => n).sort((a, b) => b[0].length - a[0].length).filter(([n]) => {
+    const body = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // 英文名字前後不能還有英文字母或數字（中文名字旁邊沒有空格也可以）
+    const re = new RegExp((/^[\p{Script=Latin}\d]/u.test(n) ? `(^|(?!${edge}).)` : '()') + body + (/[\p{Script=Latin}\d]$/u.test(n) ? `(?!${edge})` : ''), 'giu');
+    const next = t.replace(re, '$1 / ');
+    const hit = next !== t;
+    t = next;
+    return hit;
+  }).map(([, i]) => i).sort((a, b) => a - b);
+}
+/** 兩格機場是不是同一個：有代碼比代碼，沒有就比名字；台灣的機場互通（桃園出發、松山或高雄回來都算回家） */
+function sameAirport(a, b) {
+  const TW = /\b(TPE|TSA|KHH|RMQ)\b|台北|臺北|桃園|松山機場|高雄|台中|臺中/i;
+  if (TW.test(a) && TW.test(b)) return true;
+  const code = (s) => /(?:^|[^A-Za-z])([A-Z]{3})(?![A-Za-z])/.exec(s)?.[1];
+  const ca = code(a), cb = code(b);
+  if (ca && cb) return ca === cb;
+  const name = (s) => s.replace(/[（(][^）)]*[）)]/g, '').replace(/國際|国際|機場|空港|airport|international|\s/gi, '').toLowerCase();
+  return !!name(a) && name(a) === name(b);
+}
+/** 每個人哪一天飛回家。回程＝抵達「第一天的出發機場」的航班（第一天轉機經過的機場不算）。
+ * 只剩一班沒寫名字，其他人就算搭那一班。leave[i] 是行程表的欄，不知道是 null；全部知道（ok）才判斷誰還在。
+ * 回程少於兩班就回 null：大家一起回家，不用分 */
+function homeFlights(P) {
+  const fl = P.flights.filter((f) => f.dayCol != null);
+  const at = (side) => side[2]?.v || '';
+  const day1 = Math.min(...fl.map((f) => f.dayCol));
+  const first = fl.filter((f) => f.dayCol === day1);
+  const from = first.map((f) => at(f.dep)).filter((x) => x && !first.some((f) => at(f.arr) && sameAirport(x, at(f.arr))));
+  const homes = fl.filter((f) => f.dayCol !== day1 && at(f.arr) && from.some((x) => sameAirport(x, at(f.arr))));
+  if (homes.length < 2) return null;
+  const { names } = parseMoney();
+  if (names.length < 2) return null;
+  const leave = names.map(() => null);
+  const unnamed = homes.filter((f) => {
+    const who = namesIn([f.dep[0]?.v, f.arr[0]?.v].join(' / '), names);
+    who.forEach((i) => (leave[i] = f.dayCol));
+    return !who.length;
+  });
+  if (unnamed.length === 1) leave.forEach((v, i) => { if (v == null) leave[i] = unnamed[0].dayCol; });
+  return { names, leave, ok: leave.every((v) => v != null) };
+}
+/** 這天誰回家、誰還在（每天最上面的卡片） */
+function homeNote(d, P) {
+  const H = homeFlights(P);
+  if (!H) return null;
+  const list = (f) => H.names.filter((_, i) => H.leave[i] != null && f(H.leave[i])).join('、');
+  const going = list((c) => c === d.c), still = H.ok ? list((c) => c > d.c) : '';
+  const started = H.leave.some((c) => c != null && c <= d.c);
+  if (!going && !(started && H.ok)) return null;
+  return h('div', { class: 'home-note' },
+    going ? h('div', null, '🛫 今天回家：', h('b', null, going)) : null,
+    still ? h('div', null, '🧳 還在旅行：', h('b', null, still)) : !going ? h('div', null, '🏠 大家都回家了') : null);
+}
+/** 一鍵記帳預設分給誰：from 那天還在的人；大家都在（或不知道誰搭哪班）就不設，照平常大家平分。
+ * night：住宿算晚上，當天回家的人不住那一晚 */
+function partsFor(from, night) {
+  const H = homeFlights(parsePlan());
+  if (!H?.ok) return undefined;
+  const parts = H.names.map((_, i) => i).filter((i) => (night ? H.leave[i] > from : H.leave[i] >= from));
+  return parts.length && parts.length < H.names.length ? parts : undefined;
+}
+/** 總覽航班卡片的提醒：有兩班以上回程，還看不出誰搭哪一班 */
+function homeHint(P) {
+  const H = homeFlights(P);
+  if (!H || H.ok) return null;
+  const miss = H.names.filter((_, i) => H.leave[i] == null).join('、');
+  return h('p', { class: 'muted home-hint' }, `✏️ 還不知道${miss}搭哪一班回家：在回程的航空公司那格用括號加上名字就好，例如「AirAsia (${H.names[0]})」`);
 }
 
 function addFlightButton(days) {
@@ -2083,7 +2160,7 @@ function groundExpense(d, leg) {
   const { price } = leg;
   const day = price.span ? parsePlan().days.find((x) => x.c === price.span[0]) || d : d;
   // 交通那一行有超連結（訂票、時刻表）就一起帶到記帳；沒有就用交通費那格的
-  openExpenseDraft({ date: todayIso(day.date), item: groundItem(leg), link: webLink(groundCell(leg)?.l, price.l), amt: String(num(price.v)), cur: 'HOME', sec: '交通' });
+  openExpenseDraft({ date: todayIso(day.date), item: groundItem(leg), link: webLink(groundCell(leg)?.l, price.l), parts: partsFor(day.c), amt: String(num(price.v)), cur: 'HOME', sec: '交通' });
 }
 /* 住宿：項目寫「住宿淺草」（住宿的簡稱；沒有就用入住那天的區域），備註放住宿全名和幾晚，之後靠名字或金額認出已經記過 */
 function stayPlace(s) {
@@ -2098,7 +2175,7 @@ function stayExpense(s) {
   // 住宿名稱的連結（訂房、Airbnb）優先，沒有再用簡稱、地址、價格那格的（常是 Google 地圖）
   // 跟手動記的一樣：項目「住宿＋地名・幾晚」，備註放住宿全名，訂房連結掛在備註
   openExpenseDraft({ date: d ? todayIso(d.date) : undefined, item: `住宿${stayPlace(s)}・${s.e - s.s + 1} 晚`, link: webLink(s.name.l, s.hotel?.l, s.addr?.l, s.price?.l), linkTo: 'note',
-    amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿', note: s.name.v || '' });
+    parts: partsFor(s.s, true), amt: String(num(s.price.v)), cur: 'HOME', sec: '住宿', note: s.name.v || '' });
 }
 const stayExpenseBtn = (s) => (s.price?.v && num(s.price.v) && !state.edit && !stayLogged(s)
   ? h('button', { class: 'link ground-expense', onclick: () => stayExpense(s) }, '💰 記到帳上') : null);
@@ -2187,6 +2264,7 @@ function renderDay(d, idx, P) {
       h('div', { class: 'big-date' }, h('b', null, md(d.date)), h('span', null, `星期${WEEK[d.date.getDay()]}・Day ${idx + 1}`)),
       w ? h('div', { class: 'weather', title: `${w.place} 天氣預報` }, h('span', { class: 'w-icon' }, wIco(w.code)),
         h('div', null, h('b', null, `${Math.round(w.min)}° / ${Math.round(w.max)}°`), h('small', null, wMeta(w)))) : null),
+    homeNote(d, P),
     sunChips(sunFor(d)),
     h('div', { class: 'day-meta' },
       h('div', null, h('small', { class: 'muted' }, '主題'), field(d.theme, { placeholder: '例如：滑雪day', cls: 'theme', empty: h('span', { class: 'muted' }, '—') })),
