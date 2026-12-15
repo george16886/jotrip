@@ -93,6 +93,7 @@
 | 建議行李清單 | `worker/src/packlist.js` | 上面兩個、行李頁「補上建議」、`WebApi.gs` 的 `TPL_PACK`（`tools/sync_packlist.js` 產生） |
 | 日常用語 | `worker/src/phrases.js` | 上面兩個、更多頁「帶入常用語」、`WebApi.gs` 的 `TPL_PHRASES`（`tools/sync_phrases.js` 產生） |
 | 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；行為照 `WebApi.gs` 的 `applyOp_` |
+| 建立旅行的外觀、記帳貨幣選單 | `app.js` 的 `createTripForm` | `Setup.gs` 的 `TK_THEMES`、`TK_CURRENCIES`、`TK_TZ_CUR`（手動維持，`tools/test.js` 會檢查） |
 | 出發前要辦 | `app.js` 和 `worker/src/template.js` 的 `PREP` | 兩邊要一起改 |
 
 `worker/src` 的這些模組網頁也會載入，所以 `deploy.yml` 和 `sw.js` 的檔案清單都要有它們。

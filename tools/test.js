@@ -60,6 +60,23 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(mods.ops.applyOp(t, { op: 'setting', sheet: '設定', key: '記帳貨幣', v: 'XXX' }).ok === false, '記帳貨幣只收認得的');
   }
 
+  // 建立旅行的選單：Google 試算表版（Setup.gs）要跟網站（app.js 的 createTripForm）一樣
+  {
+    const app = read('app.js').replace(/\r\n/g, '\n');
+    const cut = (a, b) => { const i = app.indexOf(a); return app.slice(i, app.indexOf(b, i) + b.length); };
+    let A = {}, G = {}, err = '';
+    try {
+      A = vm.runInNewContext(cut('const CURRENCIES = {', "'MXN'];") + '\n' + cut('const TZ_CUR = [', '\n];') + '\n({ CUR_BY_CODE, HOME_CODES, TZ_CUR })');
+      vm.createContext(G);
+      vm.runInContext(api + '\n' + read('apps-script/Setup.gs'), G);
+    } catch (e) { err = e.message; }
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    check(!err && same(G.TK_CURRENCIES, A.HOME_CODES.map((c) => [c, A.CUR_BY_CODE[c].sym, A.CUR_BY_CODE[c].name])), 'Setup.gs 的記帳貨幣選單跟網站一樣' + (err ? '：' + err : ''));
+    check(!err && same(G.TK_TZ_CUR.map(([re, c]) => [new RegExp(re).source, c]), A.TZ_CUR.map(([re, c]) => [re.source, c])), 'Setup.gs 依時區預設的貨幣跟網站一樣');
+    const form = cut("name: 'theme' }", '記帳貨幣');
+    check(!err && same(G.TK_THEMES, [...form.matchAll(/value: '([^']+)' \}, '([^']+)'/g)].map((m) => [m[1], m[2]])) && same(G.TK_THEMES.map((x) => x[0]), G.SETTINGS.主題.filter(Boolean)), 'Setup.gs 的外觀選單跟網站一樣');
+  }
+
   // 日常用語：Apps Script 版（WebApi.gs 的 TPL_PHRASES，tools/sync_phrases.js 產生）要跟 phrases.js 一樣
   if (mods.phrases) {
     const ctx = {};

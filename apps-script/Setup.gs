@@ -31,7 +31,7 @@ function tkDialog_(body, title, height, data) {
   var html = '<!DOCTYPE html><html><head><base target="_blank"><meta charset="utf-8"><style>' +
     'body{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#1c2b3a;font-size:14px;line-height:1.6;margin:0;padding:4px 2px}' +
     'label{display:block;font-weight:700;margin:10px 0 3px}label small{font-weight:400;color:#6b7c8f}' +
-    'input,textarea{width:100%;box-sizing:border-box;border:1px solid #c9d6e3;border-radius:8px;padding:7px 9px;font:inherit}' +
+    'input,textarea,select{width:100%;box-sizing:border-box;border:1px solid #c9d6e3;border-radius:8px;padding:7px 9px;font:inherit}' +
     'textarea{height:52px;resize:vertical}.row{display:flex;gap:10px}.row>div{flex:1}' +
     '.btn{display:inline-block;background:#16324f;color:#fff;border:0;border-radius:999px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}' +
     '.btn.red{background:#e2574c}.btn.ghost{background:#eef4fa;color:#16324f}.btn:disabled{opacity:.5}' +
@@ -54,6 +54,7 @@ function tkDialog_(body, title, height, data) {
     '.cal-day{height:32px;border:0;background:none;font:inherit;color:#1c2b3a;cursor:pointer;border-radius:8px}.cal-day:hover{background:#eef4fa}' +
     '.cal-day.today{font-weight:800;text-decoration:underline}.cal-day.in-range{background:#e3f0fb;border-radius:0}' +
     '.cal-day.sel-start,.cal-day.sel-end{background:#16324f;color:#fff;font-weight:700}.cal-day.sel-start{border-radius:8px 0 0 8px}.cal-day.sel-end{border-radius:0 8px 8px 0}.cal-day.sel-start.sel-end{border-radius:8px}' +
+    '.more{margin-top:12px;border:1px solid #dde6ef;border-radius:12px;padding:8px 12px}.more summary{cursor:pointer;font-weight:700;color:#16324f}.more select{background:#fff}' +
     '</style></head><body>' + body +
     '<script>window.TK=' + JSON.stringify(data || {}).replace(/</g, '\\u003c') + ';(' + tkClient_.toString() + ')();</script></body></html>';
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(470).setHeight(height || 520), title);
@@ -176,6 +177,11 @@ function tkClient_() {
   }
   function fillTitle() { if (f && !f.title.dataset.dirty) f.title.value = autoTitle(f.region.value, f.start.value); }
   if (f) {
+    // 記帳貨幣預設：看電腦的時區（跟網站一樣）
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (x) {}
+    var hit = (TK.tzCur || []).filter(function (x) { return new RegExp(x[0]).test(tz); })[0];
+    f.currency.value = hit ? hit[1] : 'TWD';
     f.title.addEventListener('input', function () { if (f.title.value.trim()) f.title.dataset.dirty = '1'; else { delete f.title.dataset.dirty; fillTitle(); } });
     f.region.addEventListener('input', fillTitle);
     document.querySelectorAll('.cf-date').forEach(function (b) {
@@ -194,7 +200,8 @@ function tkClient_() {
     e.preventDefault();
     var n = daysOf();
     if (!(n >= 1 && n <= 60)) { err(n > 60 ? '旅行最多 60 天' : '回程日要在出發日之後'); return; }
-    var d = { title: f.title.value, start: f.start.value, days: n, region: f.region.value, people: f.people.value, password: f.password.value, sample: f.sample.checked };
+    var d = { title: f.title.value, start: f.start.value, days: n, region: f.region.value, people: f.people.value, password: f.password.value, sample: f.sample.checked,
+      theme: f.theme.value, currency: f.currency.value, pack: f.pack.value };
     $('b').disabled = true;
     $('w').textContent = '建立中，大約 20 秒…';
     $('m').className = 'msg';
@@ -205,6 +212,54 @@ function tkClient_() {
 }
 
 /* ---------- 🚀 建立旅行網頁 ---------- */
+
+// 「更多選項」的選單，跟網站的建立表單（app.js 的 createTripForm）一樣；tools/test.js 會檢查兩邊有沒有對上
+var TK_THEMES = [['經典', '經典（藍色）'], ['繪本風', '繪本風（粉彩、圓體字）'], ['像素風', '像素風（深藍夜空、像素字）'],
+  ['素描風', '素描風（鉛筆線條、黑白、麥克筆字）'], ['手繪風', '手繪風（藍天白雲、水彩、圓體字）'], ['梵谷風', '梵谷風（星空漩渦、鈷藍和鉻黃）']];
+// 記帳貨幣：[代碼, 符號, 名稱]
+var TK_CURRENCIES = [
+  ['TWD', 'NT$', '台幣'], ['HKD', 'HK$', '港幣'], ['MOP', 'MOP$', '澳門幣'], ['CNY', '¥', '人民幣'], ['SGD', 'S$', '新幣'],
+  ['MYR', 'RM', '令吉'], ['JPY', '¥', '日圓'], ['KRW', '₩', '韓元'], ['THB', '฿', '泰銖'], ['PHP', '₱', '披索'],
+  ['IDR', 'Rp', '印尼盾'], ['VND', '₫', '越南盾'], ['INR', '₹', '盧比'], ['AUD', 'A$', '澳幣'], ['NZD', 'NZ$', '紐幣'],
+  ['USD', 'US$', '美元'], ['CAD', 'C$', '加幣'], ['GBP', '£', '英鎊'], ['EUR', '€', '歐元'], ['CHF', 'CHF', '瑞士法郎'],
+  ['SEK', 'kr', '瑞典克朗'], ['NOK', 'kr', '挪威克朗'], ['DKK', 'kr', '丹麥克朗'], ['ISK', 'kr', '冰島克朗'], ['CZK', 'Kč', '克朗'],
+  ['HUF', 'Ft', '福林'], ['PLN', 'zł', '茲羅提'], ['TRY', '₺', '里拉'], ['AED', 'AED', '迪拉姆'], ['MXN', 'MX$', '披索']];
+// 記帳貨幣的預設：看電腦的時區，認不出來就是台幣
+var TK_TZ_CUR = [
+  ['^Asia/(Taipei)$', 'TWD'],
+  ['^Asia/Hong_Kong$', 'HKD'],
+  ['^Asia/Macau$', 'MOP'],
+  ['^Asia/(Shanghai|Chongqing|Harbin|Urumqi)$', 'CNY'],
+  ['^Asia/Singapore$', 'SGD'],
+  ['^Asia/(Kuala_Lumpur|Kuching)$', 'MYR'],
+  ['^Asia/Tokyo$', 'JPY'],
+  ['^Asia/Seoul$', 'KRW'],
+  ['^Asia/Bangkok$', 'THB'],
+  ['^Asia/Manila$', 'PHP'],
+  ['^Asia/(Jakarta|Makassar|Jayapura|Pontianak)$', 'IDR'],
+  ['^Asia/(Ho_Chi_Minh|Saigon)$', 'VND'],
+  ['^Asia/(Kolkata|Calcutta)$', 'INR'],
+  ['^Australia/', 'AUD'],
+  ['^Pacific/(Auckland|Chatham)$', 'NZD'],
+  ['^America/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Montreal)$', 'CAD'],
+  ['^America/(Mexico_City|Cancun|Tijuana|Monterrey)$', 'MXN'],
+  ['^(America/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana/.*|Kentucky/.*)|Pacific/Honolulu)$', 'USD'],
+  ['^Europe/(London|Belfast)$', 'GBP'],
+  ['^Europe/(Zurich)$', 'CHF'],
+  ['^Europe/Stockholm$', 'SEK'],
+  ['^Europe/Oslo$', 'NOK'],
+  ['^Europe/Copenhagen$', 'DKK'],
+  ['^Atlantic/Reykjavik$', 'ISK'],
+  ['^Europe/Prague$', 'CZK'],
+  ['^Europe/Budapest$', 'HUF'],
+  ['^Europe/Warsaw$', 'PLN'],
+  ['^Europe/Istanbul$', 'TRY'],
+  ['^Asia/Dubai$', 'AED'],
+  ['^Europe/(Paris|Berlin|Madrid|Rome|Amsterdam|Brussels|Vienna|Dublin|Lisbon|Athens|Helsinki|Luxembourg|Bratislava|Ljubljana|Tallinn|Riga|Vilnius|Valletta|Zagreb)$', 'EUR']];
+
+function tkOptions_(list) {
+  return list.map(function (x) { return '<option value="' + tkEsc_(x[0]) + '">' + tkEsc_(x[1]) + '</option>'; }).join('');
+}
 
 function tkDeployData_(mode) {
   return { mode: mode, editor: 'https://script.google.com/home/projects/' + ScriptApp.getScriptId() + '/edit', guess: tkGuessUrl_() };
@@ -223,6 +278,8 @@ function tkShowSetup() {
   var endIso = Utilities.formatDate(new Date(start.getTime() + 4 * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var name = ss.getName().replace(/^(的)?副本\s*[-–]?\s*|^Copy of\s*|\s*的副本$/gi, '');
   if (/範本|TripKit|JoTrip/i.test(name)) name = '';
+  var data = tkDeployData_('form');
+  data.tzCur = TK_TZ_CUR;
   tkDialog_(
     '<div id="main"><form id="f">' +
     '<label>要去哪裡 <small>（城市名稱，查天氣、地圖、匯率用）</small></label><input name="region" required placeholder="例如：京都市、首爾、曼谷">' +
@@ -235,9 +292,15 @@ function tkShowSetup() {
     '<label>成員 <small>（記帳用，用逗號或空白隔開，最多 8 人）</small></label><textarea name="people" required placeholder="例如：小明, 小華, 小美"></textarea>' +
     '<label>編輯密碼 <small>（朋友在網頁上記帳、修改時要輸入）</small></label><input name="password" required minlength="4" maxlength="40" placeholder="至少 4 個字">' +
     '<label style="font-weight:400"><input name="sample" type="checkbox" checked style="width:auto"> 放一些範例資料（看懂格式後可以刪掉）</label>' +
+    '<details class="more"><summary>更多選項：外觀、記帳貨幣、行李清單</summary>' +
+    '<label>外觀 <small>（之後在網頁的「更多」頁可以改，每個人也能自己選）</small></label><select name="theme">' + tkOptions_(TK_THEMES) + '</select>' +
+    '<label>記帳貨幣 <small>（總花費、結算用這個；付當地貨幣時會自動換算）</small></label><select name="currency">' +
+    tkOptions_(TK_CURRENCIES.map(function (c) { return [c[0], c[1] + ' ' + c[2] + '（' + c[0] + '）']; })) + '</select>' +
+    '<label>行李清單 <small>（建議清單會依目的地和季節調整，之後可以自己增刪）</small></label><select name="pack">' +
+    tkOptions_([['suggest', '帶一份建議清單（證件、電器、衣服…）'], ['none', '空白，自己填']]) + '</select></details>' +
     '<div class="actions"><button class="btn red" id="b">🚀 建立我的旅行網頁</button><span id="w"></span></div></form></div>' +
     '<div class="msg" id="m"></div>',
-    '🚀 建立旅行網頁', 650, tkDeployData_('form'));
+    '🚀 建立旅行網頁', 650, data);
 }
 
 /** 由設定表單呼叫 */
@@ -255,8 +318,15 @@ function tkSetup(d) {
   if (people.length < 1 || people.length > 8) throw new Error('成員要有 1～8 個人');
   if (new Set(people).size !== people.length) throw new Error('成員名字不能重複');
   if (password.length < 4) throw new Error('編輯密碼至少 4 個字');
-  setupTemplate({ title: title, start: start, days: days, people: people, region: region, sample: !!d.sample });
+  setupTemplate({ title: title, start: start, days: days, people: people, region: region, sample: !!d.sample, pack: d.pack !== 'none' });
   PropertiesService.getScriptProperties().setProperty('EDIT_TOKEN', password);
+  // 外觀、記帳貨幣寫進「設定」分頁（預設值不用寫）；沒寫成也不擋，之後在網頁的「更多」頁可以改
+  try {
+    var ss = SpreadsheetApp.getActive();
+    if (d.theme && d.theme !== '經典') setting_(ss, { key: '主題', v: d.theme });
+    if (d.currency && d.currency !== 'TWD') setting_(ss, { key: '記帳貨幣', v: d.currency });
+    ss.setActiveSheet(ss.getSheetByName('行程表'));
+  } catch (e) { Logger.log('設定沒寫成：' + e.message); }
   return true;
 }
 
