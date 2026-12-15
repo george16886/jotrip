@@ -10,6 +10,9 @@
 //  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?}  住宿從 col 那天開始住 nights 晚：r1～r2 列（住宿那幾列）合併 col～col+nights-1
 //        label：r1 那列 A 欄應該是什麼，對不上（剛有人插入列）就不動
 //  {op:'setting', sheet:'設定', key, v}                      整趟旅行的設定（例如 主題=繪本風）：A 欄找 key，寫在 B 欄；沒有「設定」分頁就建一個
+//  {op:'member', sheet:'記帳', act:'rename'|'add'|'remove', names, i?, name?, share?, cells?}  改成員（只有 Cloudflare 版）
+//        names：畫面上看到的成員，跟現在的不同就不動；cells：改名時一起改的航班格子 [{row, col, old, v}]
+//  記帳的操作可以帶 mv（畫面上那份資料是第幾版成員）：之後有人加減成員、欄位移動了，會先換算再套用（見 rebase）
 
 const MAX_ROWS = 2000;
 const MAX_COLS = 120;
@@ -90,6 +93,136 @@ export const SETTINGS = { 主題: ['', '經典', '繪本風', '像素風', '素�
   記帳貨幣: ['', 'TWD', 'HKD', 'MOP', 'CNY', 'SGD', 'MYR', 'JPY', 'KRW', 'THB', 'PHP', 'IDR', 'VND', 'INR', 'AUD', 'NZD', 'USD', 'CAD',
   'GBP', 'EUR', 'CHF', 'SEK', 'NOK', 'DKK', 'ISK', 'CZK', 'HUF', 'PLN', 'TRY', 'AED', 'MXN'] };
 
+/* ---------- 記帳的成員（第 1 列 C 欄開始：成員…、分攤（空的）、TOTAL） ----------
+ * 加減成員會移動後面的欄位。離線的手機可能晚一點才送出照舊欄位寫的帳，
+ * 所以每次改成員都記在 sh.mlog（改之前的名字、做了什麼），sh.mver 是總次數，用來把舊的操作換算成現在的欄位。 */
+const P0 = 3; // 第一位成員的欄
+const MAX_PEOPLE = 8;
+const KEEP_LOG = 50;
+const splitColOf = (names) => P0 + names.length;
+
+function moneyNames(sh) {
+  const names = [];
+  while (cellV(sh, 1, P0 + names.length) !== '' && names.length < MAX_COLS) names.push(cellV(sh, 1, P0 + names.length));
+  const s = splitColOf(names), head = expenseFirstRow(sh) - 1;
+  return names.length && cellV(sh, 1, s + 1).toUpperCase() === 'TOTAL' && cellV(sh, head, s).trim() === '分攤' ? names : null;
+}
+
+/** 分攤寫了誰（成員的編號），一個都對不到是空的；規則跟 app.js 的 parseSplit 一樣 */
+function splitIdx(v, names) {
+  const low = names.map((n) => n.toLowerCase());
+  const toks = String(v || '').split(/[,，、/]+/).map((s) => s.trim().toLowerCase()).filter(Boolean)
+    .flatMap((t) => (low.includes(t) ? [t] : t.split(/\s+/)));
+  return [...new Set(toks.map((t) => low.indexOf(t)).filter((i) => i >= 0))].sort((a, b) => a - b);
+}
+
+/** 分攤那格換成改成員之後的寫法。空白是「大家平分」：加了不分攤舊帳的人，就要寫出原本的名字 */
+function splitAfter(v, e) {
+  const idx = splitIdx(v, e.names);
+  const all = !idx.length || idx.length === e.names.length;
+  if (e.act === 'rename') return idx.map((i) => (i === e.i ? e.name : e.names[i])).join(',');
+  if (e.act === 'add') return all ? (e.share ? '' : e.names.join(',')) : idx.map((i) => e.names[i]).join(',');
+  return all ? '' : idx.filter((i) => i !== e.i).map((i) => e.names[i]).join(',');
+}
+
+/** 照舊成員欄位寫的操作 → 現在的欄位。回傳新的操作，或 { error } */
+function rebase(sh, op) {
+  const ver = sh.mver || 0, log = sh.mlog || [];
+  const from = Number.isInteger(op.mv) && op.mv >= 0 && op.mv < ver ? op.mv : ver;
+  if (from === ver || (op.op !== 'set' && op.op !== 'insert')) return op;
+  if (ver - from > log.length) return { error: '成員改過很多次了，這筆沒有存，請重新記一次' };
+  for (const e of log.slice(log.length - (ver - from))) {
+    const s = splitColOf(e.names), gone = { error: `「${e.names[e.i]}」已經不在成員裡，這筆沒有存，請重新記一次` };
+    const col = (c) => (e.act === 'add' ? (c >= s ? c + 1 : c) : e.act === 'remove' && c > P0 + e.i ? c - 1 : c);
+    const isGone = (c) => e.act === 'remove' && c === P0 + e.i;
+    // 只分給被移除的那個人：沒有人可以分
+    const lost = (v) => { const x = splitIdx(v, e.names); return e.act === 'remove' && x.length === 1 && x[0] === e.i && e.names.length > 1; };
+    if (op.op === 'set') {
+      const c = Number(op.col);
+      if (isGone(c)) return gone;
+      if (c === s) {
+        if (lost(op.v)) return gone;
+        op = { ...op, v: splitAfter(op.v, e), ...(op.old != null ? { old: splitAfter(op.old, e) } : {}) };
+      }
+      op = { ...op, col: col(c) };
+    } else {
+      const cols = {};
+      for (const [k, x] of Object.entries(op.cols || {})) {
+        if (isGone(Number(k))) return gone;
+        cols[col(Number(k))] = x;
+      }
+      if (cols[2]) { // 一筆支出
+        const v = op.cols[s]?.v || '';
+        if (lost(v)) return gone;
+        const now = splitAfter(v, e);
+        if (now) cols[col(s)] = { v: now }; else delete cols[col(s)];
+      }
+      op = { ...op, cols };
+    }
+  }
+  return op;
+}
+
+function memberOp(sheets, sh, op) {
+  const names = moneyNames(sh);
+  if (!names) return { ok: false, error: '記帳分頁的欄位跟預期不一樣，不能改成員' };
+  if (JSON.stringify(op.names) !== JSON.stringify(names)) return { ok: false, error: '成員剛被別人改過，請再試一次' };
+  if (!['rename', 'add', 'remove'].includes(op.act)) return { ok: false, error: '未知的操作 member ' + op.act };
+  const i = op.act === 'add' ? -1 : op.i;
+  if (op.act !== 'add' && !(Number.isInteger(i) && i >= 0 && i < names.length)) return { ok: false, error: '找不到這位成員' };
+  const name = String(op.name ?? '').trim().replace(/\s+/g, ' ');
+  if (op.act !== 'remove') {
+    if (!name || name.length > 20) return { ok: false, error: '名字要 1～20 個字' };
+    if (/[,，、/;；()（）]/.test(name)) return { ok: false, error: '名字不能有逗號、頓號、斜線、分號、括號' };
+    if (/^(total|分攤)$/i.test(name)) return { ok: false, error: '不能用「' + name + '」當名字' };
+    if (names.some((n, k) => k !== i && n.toLowerCase() === name.toLowerCase())) return { ok: false, error: '已經有「' + name + '」了' };
+  }
+  if (op.act === 'add' && names.length >= MAX_PEOPLE) return { ok: false, error: `最多 ${MAX_PEOPLE} 位成員` };
+  if (op.act === 'remove' && names.length < 2) return { ok: false, error: '至少要有一位成員' };
+
+  const s = splitColOf(names), rows = [];
+  for (let r = expenseFirstRow(sh); r <= lastRow(sh); r++) {
+    const b = cellV(sh, r, 2);
+    if (b !== '' && b !== 'Clear') rows.push(r);
+  }
+  if (op.act === 'remove') {
+    for (const r of rows) {
+      const paid = cellV(sh, r, P0 + i).trim(), idx = splitIdx(cellV(sh, r, s), names);
+      if ((paid !== '' && Number(paid) !== 0) || (idx.includes(i) && idx.length < names.length)) {
+        return { ok: false, error: `「${cellV(sh, r, 2)}」是「${names[i]}」付的或有分攤，請先改那筆` };
+      }
+    }
+  }
+  // 先檢查全部的格子，沒問題才開始改（要嘛全改，要嘛都不改）
+  const cells = op.act === 'rename' && Array.isArray(op.cells) ? op.cells.slice(0, 200) : [];
+  const plan = sheets['行程表'];
+  for (const x of cells) {
+    if (!plan || !Number.isInteger(x?.row) || !Number.isInteger(x?.col) || x.row < 1 || x.col < 2 || x.row > MAX_ROWS || x.col > MAX_COLS
+      || !x.old || cellV(plan, x.row, x.col) !== x.old || typeof x.v !== 'string' || x.v.length > MAX_TEXT) return { ok: false, error: '航班剛被別人改過，請再試一次' };
+  }
+
+  const e = { act: op.act, names, ...(op.act !== 'add' ? { i } : {}), ...(op.act !== 'remove' ? { name } : {}), ...(op.act === 'add' && op.share === true ? { share: true } : {}) };
+  for (const r of rows) {
+    const v = splitAfter(cellV(sh, r, s), e);
+    if (v !== cellV(sh, r, s)) write(sh, r, s, v);
+  }
+  if (op.act === 'add') {
+    sh.rows.forEach((row) => { if (row && row.length >= s) row.splice(s - 1, 0, null); });
+    sh.merges = sh.merges.map(([r0, c0, r1, c1]) => [r0, c0 >= s - 1 ? c0 + 1 : c0, r1, c1 >= s - 1 ? c1 + 1 : c1]);
+  }
+  if (op.act === 'remove') {
+    const c = P0 + i - 1;
+    sh.rows.forEach((row) => { if (row && row.length > c) { row.splice(c, 1); while (row.length && row[row.length - 1] === null) row.pop(); } });
+    sh.merges = sh.merges.filter((m) => !(m[1] === c && m[3] === c)).map(([r0, c0, r1, c1]) => [r0, c0 > c ? c0 - 1 : c0, r1, c1 >= c ? c1 - 1 : c1]);
+  } else {
+    sh.rows[0][(op.act === 'add' ? s : P0 + i) - 1] = { v: name }; // 不經過 write：名字是數字也照原樣留著
+  }
+  for (const x of cells) write(plan, x.row, x.col, x.v, plan.rows[x.row - 1][x.col - 1]?.l);
+  sh.mver = (sh.mver || 0) + 1;
+  sh.mlog = [...(sh.mlog || []), e].slice(-KEEP_LOG);
+  return { ok: true };
+}
+
 export function applyOp(sheets, op) {
   if (op.op === 'setting') {
     const key = String(op.key || ''), v = String(op.v ?? '');
@@ -104,6 +237,11 @@ export function applyOp(sheets, op) {
   const sh = sheets[op.sheet];
   if (!sh) return { ok: false, error: '找不到分頁 ' + op.sheet };
   sh.merges = sh.merges || [];
+  if (op.op === 'member') return op.sheet === '記帳' ? memberOp(sheets, sh, op) : { ok: false, error: '不允許修改這個分頁' };
+  if (op.sheet === '記帳') {
+    op = rebase(sh, op);
+    if (op.error) return { ok: false, error: op.error };
+  }
   const row = Number(op.row), col = Number(op.col);
   // 列、欄號碼一律要是範圍內的整數（不然一個操作就能塞出幾十萬列）
   const bad = (x, max) => x !== undefined && x !== null && x !== '' && !(Number.isInteger(Number(x)) && Number(x) >= 1 && Number(x) <= max);

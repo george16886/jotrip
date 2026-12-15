@@ -45,6 +45,21 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(mods.ops.applyOp(s, { op: 'setting', sheet: '設定', key: '主題', v: '亂填' }).ok === false, '設定只收認得的值');
   }
 
+  // 改成員（Cloudflare 版）：欄位移動、分攤跟著改、晚到的舊帳換算到現在的欄位
+  if (mods.ops && mods.template) {
+    const s = mods.template.buildTrip({ title: '測試', start: '2027-01-20', days: 3, people: ['甲', '乙'], region: '首爾', cc: 'KR' });
+    const M = s['記帳'], go = (op) => mods.ops.applyOp(s, { sheet: '記帳', ...op });
+    const spend = (item, split, mv) => go({ op: 'insert', startRow: 8, endRow: 9, checkCols: [2], mv, cols: { 2: { v: item }, 3: { v: '100' }, ...(split ? { 5: { v: split } } : {}), 6: { v: '註' } } });
+    const row = (item) => (M.rows.find((r) => r?.[1]?.v === item) || []).map((x) => x?.v || '').join('|');
+    spend('早餐', '', 0);
+    check(go({ op: 'member', act: 'add', names: ['甲', '乙'], name: '丙' }).ok && row('早餐') === '|早餐|100|||甲,乙|註', '加成員：舊帳維持原本的人平分');
+    check(go({ op: 'member', act: 'rename', names: ['甲', '乙', '丙'], i: 0, name: '丁' }).ok && row('早餐') === '|早餐|100|||丁,乙|註', '改名字：分攤一起改');
+    check(spend('午餐', '甲', 0).ok && row('午餐') === '|午餐|100|||丁|註', '改成員之前記的帳晚到，也會記到對的欄位');
+    check(!go({ op: 'member', act: 'remove', names: ['丁', '乙', '丙'], i: 0 }).ok, '有帳的人不能移除');
+    check(go({ op: 'member', act: 'remove', names: ['丁', '乙', '丙'], i: 2 }).ok && M.rows[0].map((x) => x?.v || '').join('|') === '||丁|乙||TOTAL', '移除成員：欄位收回來');
+    check(!go({ op: 'member', act: 'add', names: ['甲', '乙'], name: '戊' }).ok, '成員被別人改過就不動');
+  }
+
   // 記帳貨幣：網頁的選單（app.js HOME_CODES）、Worker（ops.js）、Apps Script（WebApi.gs）三邊要一樣
   if (mods.ops) {
     const app = read('app.js');

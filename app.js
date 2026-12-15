@@ -120,7 +120,9 @@ function findRow(name, label, from = 0) {
   return -1;
 }
 /** 一個可編輯的欄位參照 */
-function ref(name, r, c) { const x = cell(name, r, c); return { sheet: name, r, c, v: x?.v || '', l: x?.l || '', f: !!x?.f }; }
+function ref(name, r, c) { const x = cell(name, r, c); return { sheet: name, r, c, v: x?.v || '', l: x?.l || '', f: !!x?.f, ...(name === '記帳' ? memberVer() : {}) }; }
+/** 這份資料是第幾版成員（Cloudflare 版）：記帳的修改都帶著，送出前有人加減成員、欄位移動了，伺服器會換算（ops.js 的 rebase） */
+const memberVer = () => (CFG.BACKEND === 'cf' ? { mv: state.data?.sheets?.['記帳']?.mver || 0 } : {});
 
 /* ---------- 解析：行程表 ---------- */
 
@@ -345,7 +347,7 @@ function parseMoney() {
   const owed = people.map(() => 0);
   items.forEach((it) => it.parts.forEach((i) => (owed[i] += it.total / it.parts.length)));
   const total = paid.reduce((a, b) => a + b, 0);
-  return { people, names, items, sections, paid, owed, total, noteCol, splitCol, start, needHeaders };
+  return { ...memberVer(), people, names, items, sections, paid, owed, total, noteCol, splitCol, start, needHeaders };
 }
 
 /** 「Yong,Sophia」→ 成員的索引；空白或對不到人 = 所有人平分 */
@@ -523,6 +525,7 @@ function restoreQueue() {
 function canEdit() { return !!CFG.APPS_SCRIPT_URL; }
 
 function queueOps(ops, { now = false, reload = false } = {}) {
+  ops.forEach((op) => { if (op.sheet === '記帳' && op.op !== 'member' && op.mv === undefined) Object.assign(op, memberVer()); });
   queue.ops.push(...ops);
   queue.gen++;
   persistQueue();
@@ -632,7 +635,7 @@ function saveCell(rf, v, l) {
   if (v === rf.v && link === rf.l) return;
   const pre = rf.prefix || '';
   const full = v ? pre + v : '';
-  const op = { op: 'set', sheet: rf.sheet, row: rf.r + 1, col: rf.c + 1, v: full, old: pre + rf.v };
+  const op = { op: 'set', sheet: rf.sheet, row: rf.r + 1, col: rf.c + 1, v: full, old: pre + rf.v, ...(rf.mv !== undefined ? { mv: rf.mv } : {}) };
   if (link && v) op.l = link;
   setLocal(rf.sheet, rf.r, rf.c, full, link || undefined);
   rf.v = v; rf.l = link;
@@ -652,7 +655,7 @@ const linkTip = () => h('span', { class: 'link-tip' }, '📍 地圖要準：在 
 
 /** 回傳 Promise：有輸入框 → 輸入的文字（取消是 null）；沒有 → true / null */
 function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
-  ok = '確定', cancel = '取消', danger = false, fields = null, body = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）
+  ok = '確定', cancel = '取消', danger = false, fields = null, body = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）；給函式的話會拿到 close(值)，裡面的按鈕可以直接結束對話框
   return new Promise((resolve) => {
     // fields：[{ name, label, placeholder, type, hint }] → 回傳 { name: 值 }
     const fieldEls = fields ? fields.map((f) => {
@@ -669,14 +672,14 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
     const submit = () => close(fieldEls ? Object.fromEntries(fieldEls.map((x) => [x.f.name, x.el.value])) : inp && !readonly ? inp.value : true);
     const key = (e) => {
       if (e.key === 'Escape') close(null);
-      else if (e.key === 'Enter' && !multiline) { e.preventDefault(); submit(); }
+      else if (e.key === 'Enter' && !multiline && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); } // 停在按鈕上就按那顆按鈕
     };
     const okBtn = h('button', { type: 'button', class: 'btn primary-btn' + (danger ? ' danger' : ''), onclick: submit }, ok);
     const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true' },
       h('div', { class: 'ui-dialog-box' },
         title ? h('h3', null, title) : null,
         text ? h('p', null, text) : null,
-        body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null,
+        typeof body === 'function' ? body(close) : body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null,
         h('div', { class: 'ui-dialog-btns' },
           cancel ? h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, cancel) : null, okBtn)));
     wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
@@ -1699,7 +1702,18 @@ function sunChips(s, extra) {
 /* ---------- 我是誰（存在這支手機上） ---------- */
 
 const ME_KEY = NS + 'me';
-const getMe = () => localStorage.getItem(ME_KEY) || '';
+/** 我是誰。名字被改過的話（別人在自己手機上改的也算）照成員的修改紀錄換成新名字 */
+function getMe() {
+  const me = localStorage.getItem(ME_KEY) || '';
+  const log = state.data?.sheets?.['記帳']?.mlog;
+  if (!me || !log?.length || cellRowHas(me)) return me;
+  let now = me;
+  for (const e of log) if (e.act === 'rename' && e.names[e.i] === now) now = e.name;
+  if (now === me || !cellRowHas(now)) return me;
+  localStorage.setItem(ME_KEY, now);
+  return now;
+}
+const cellRowHas = (name) => (sheet('記帳').rows[0] || []).some((x, c) => c > 1 && x?.v === name);
 function meSelect(names) {
   const sel = h('select', { class: 'mini me-select', 'aria-label': '我是誰' },
     h('option', { value: '' }, '我是…'), names.map((n) => h('option', { value: n }, `🙋 ${n}`)));
@@ -2834,6 +2848,7 @@ function renderMoney() {
     h('b', null, Math.abs(bal[me]) < (centsOf(homeCur().code) ? 0.01 : 1) ? '剛好打平' : bal[me] > 0 ? `要收 ${money(bal[me])}` : `要付 ${money(-bal[me])}`)) : null;
   const summary = h('section', { class: 'card money-summary' },
     h('div', { class: 'summary-top' }, meSelect(names),
+      canMembers() && state.edit ? h('button', { class: 'btn', onclick: editMembers }, '👥 改成員') : null,
       h('button', { class: 'btn', onclick: () => shareSettlement(M, bal, plan) }, '📤 分享結算')),
     myLine,
     h('div', { class: 'stat-row' },
@@ -2946,6 +2961,15 @@ function addExpenseForm(M, secs) {
   const { names } = M;
   // 草稿：表單開著時畫面重畫（例如新增分類後重新載入），已經填的內容不會不見
   const D = (state.expenseDraft ||= {});
+  // 草稿裡的付款人、分攤是成員的編號：表單開著時有人被移除，編號就對不上，重選；加了人不影響
+  if (D.mv !== undefined && D.mv !== M.mv) {
+    const log = sheet('記帳').mlog || [];
+    if (M.mv - D.mv > log.length || log.slice(log.length - (M.mv - D.mv)).some((e) => e.act === 'remove')) {
+      if (D.payer !== undefined || D.parts) toast('成員剛改過，請再確認一次誰付的、分給誰', 4000);
+      delete D.payer; delete D.parts;
+    }
+  }
+  D.mv = M.mv;
   const sec = h('select', null, secs.map((s, i) => h('option', { value: i }, s.name || '支出')), h('option', { value: 'new' }, '＋ 新增分類…'));
   let si = secs.findIndex((s) => s.name === D.sec);
   if (si < 0 && D.sec) si = secs.findIndex((s) => sameSec(s.name, D.sec)); // 一鍵記帳：新舊分類名稱（交通／行、住宿／住）都可以
@@ -3017,10 +3041,10 @@ function addExpenseForm(M, secs) {
     if (link) Object.assign(D.linkTo === 'note' && memo ? cols[M.noteCol + 1] : cols[2], { l: link });
     const st = splitText(parts, names);
     if (st) cols[M.splitCol + 1] = { v: st };
-    queueOps([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2] }], { now: true, reload: true });
+    queueOps([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2], ...(M.mv !== undefined ? { mv: M.mv } : {}) }], { now: true, reload: true });
     toast(`新增中…（${money(twd())}）`);
     state.expenseOpen = false; document.body.classList.remove('sheet-open');
-    state.expenseDraft = { sec: D.sec, payer: D.payer, date: D.date }; // 下一筆沿用分類、付款人、日期
+    state.expenseDraft = { sec: D.sec, payer: D.payer, date: D.date, mv: D.mv }; // 下一筆沿用分類、付款人、日期
   };
   if (!item.value) state.afterRender.push(() => item.focus());
   return h('section', { class: 'add-form' },
@@ -3428,6 +3452,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
       sheetLinkBtn(),
       window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
+      canMembers() ? h('button', { class: 'link', onclick: editMembers }, '👥 改成員名字、加減成員') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),
@@ -3712,6 +3737,104 @@ function downloadBackup() {
   const a = h('a', { href: URL.createObjectURL(blob), download: `${(state.data.title || 'trip').replace(/[\\/:*?"<>|]/g, '')}-${todayIso()}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------- 改成員名字、加減成員（Cloudflare 版；Google 版直接在試算表的「記帳」分頁改） ---------- */
+
+const canMembers = () => CFG.BACKEND === 'cf';
+
+/** 把文字裡的某位成員換成新名字（航班的 👤）。比對規則跟 namesIn 一樣，長的名字先比 */
+function renameIn(text, names, i, to) {
+  const edge = '[\\p{Script=Latin}\\d]';
+  const order = names.map((n, k) => [String(n).trim(), k]).filter(([n]) => n).sort((a, b) => b[0].length - a[0].length);
+  const re = new RegExp(order.map(([n]) => (/^[\p{Script=Latin}\d]/u.test(n) ? `(^|(?!${edge}).)` : '()')
+    + '(' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')' + (/[\p{Script=Latin}\d]$/u.test(n) ? `(?!${edge})` : '')).join('|'), 'giu');
+  return String(text).replace(re, (m, ...g) => {
+    const k = order.findIndex((_, j) => g[j * 2 + 1] !== undefined);
+    return order[k][1] === i ? g[k * 2] + to : m;
+  });
+}
+/** 航班裡寫了這個人的格子：👤 那格，和舊寫法（航空公司、航班號碼的括號裡） */
+function flightCells(names, i) {
+  const out = new Map();
+  for (const f of parsePlan().flights) {
+    if (f.who?.v && namesIn(f.who.v, names).includes(i)) out.set(f.who.r + ',' + f.who.c, [f.who, (to) => renameIn(f.who.v, names, i, to)]);
+    for (const x of [f.dep[0], f.arr[0]]) {
+      const IN = /([（(])([^（()）]*)([)）])/g;
+      if (x?.v && [...x.v.matchAll(IN)].some((m) => namesIn(m[2], names).includes(i))) {
+        out.set(x.r + ',' + x.c, [x, (to) => x.v.replace(IN, (_, a, b, c) => a + renameIn(b, names, i, to) + c)]);
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+async function editMembers() {
+  if (!ensureToken(editMembers)) return;
+  await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛改過成員
+  const { names } = parseMoney();
+  const pick = await uiDialog({ title: '成員', ok: '關閉', cancel: '', text: '有人換成別人的話，直接改名字就好，記過的帳會跟著換。',
+    body: (close) => h('div', { class: 'members' },
+      names.map((n, i) => h('div', { class: 'member' }, h('b', { translate: 'no' }, n),
+        h('button', { type: 'button', class: 'btn', 'aria-label': `改「${n}」的名字`, onclick: () => close({ act: 'rename', i }) }, '改名字'),
+        names.length > 1 ? h('button', { type: 'button', class: 'btn', 'aria-label': `移除「${n}」`, onclick: () => close({ act: 'remove', i }) }, '移除') : null)),
+      names.length < 8 ? h('button', { type: 'button', class: 'add-sec', onclick: () => close({ act: 'add' }) }, '＋ 加一位成員') : h('small', { class: 'muted' }, '最多 8 位成員')) });
+  if (pick?.act === 'rename') return renameMember(names, pick.i);
+  if (pick?.act === 'remove') return removeMember(names, pick.i);
+  if (pick?.act === 'add') return addMember(names);
+}
+
+const memberOp = (op) => {
+  queueOps([{ op: 'member', sheet: '記帳', ...op }], { now: true, reload: true });
+  toast('更新成員中…');
+};
+/** 名字可不可以用（伺服器也會檢查一次，規則在 ops.js 的 memberOp） */
+function memberNameError(name, names, i = -1) {
+  if (!name) return '請填名字';
+  if (name.length > 20) return '名字最多 20 個字';
+  if (/[,，、/;；()（）]/.test(name)) return '名字不能有逗號、頓號、斜線、分號、括號';
+  if (/^(total|分攤)$/i.test(name)) return `不能用「${name}」當名字`;
+  if (names.some((n, k) => k !== i && n.toLowerCase() === name.toLowerCase())) return `已經有「${name}」了`;
+  return '';
+}
+const cleanName = (v) => v.trim().replace(/\s+/g, ' ');
+
+async function renameMember(names, i) {
+  const v = await askText(`「${names[i]}」改成`, { value: names[i], ok: '改名字', text: '記過的帳、分攤、航班的 👤 會一起改。' });
+  if (v === null) return;
+  const name = cleanName(v);
+  if (name === names[i]) return;
+  const err = memberNameError(name, names, i);
+  if (err) return toast(err + '，沒有更改', 4000);
+  memberOp({ act: 'rename', names, i, name, cells: flightCells(names, i).map(([x, to]) => ({ row: x.r + 1, col: x.c + 1, old: x.v, v: to(name) })) });
+}
+
+async function addMember(names) {
+  const inp = h('input', { class: 'in', placeholder: '名字', 'aria-label': '新成員的名字', autocomplete: 'off' });
+  const M = parseMoney();
+  const old = M.items.filter((it) => it.parts.length === names.length);
+  const radio = (v, label, small) => h('label', { class: 'member-opt' }, h('input', { type: 'radio', name: 'member-share', value: v, checked: v === 'no' || null }), h('span', null, label, h('small', null, small)));
+  const body = h('div', { class: 'members' }, inp, old.length ? [h('p', null, `之前有 ${old.length} 筆大家平分的帳，新成員要分攤嗎？`),
+    radio('no', '不用', '維持原本的人平分，從現在開始記的帳才分'), radio('yes', '一起分', '每個人要付的會重新算')] : null);
+  const done = uiDialog({ title: '加一位成員', ok: '加入', body });
+  inp.focus();
+  if ((await done) !== true) return;
+  const name = cleanName(inp.value), err = memberNameError(name, names);
+  if (err) return toast(err + '，沒有加入', 4000);
+  memberOp({ act: 'add', names, name, share: body.querySelector('[name=member-share]:checked')?.value === 'yes' });
+}
+
+async function removeMember(names, i) {
+  const n = names[i], M = parseMoney();
+  const used = M.items.filter((it) => it.paid[i].v.trim() && num(it.paid[i].v) !== 0 || (it.parts.length < names.length && it.parts.includes(i)));
+  const fl = flightCells(names, i);
+  if (used.length || fl.length) {
+    const list = [...used.slice(0, 5).map((it) => '・' + it.item.v), used.length > 5 ? `…共 ${used.length} 筆` : '', fl.length ? '・航班的 👤' : ''].filter(Boolean).join('\n');
+    return askOk(`還不能移除「${n}」`, { ok: '知道了', cancel: '', text: `這些還寫著「${n}」，要先改掉或刪除：\n${list}\n\n如果是換別人去，用「改名字」就好。` });
+  }
+  const all = M.items.filter((it) => it.parts.length === names.length && it.total);
+  if (!(await askOk(`移除「${n}」？`, { ok: '移除', danger: true, text: all.length ? `有 ${all.length} 筆大家平分的帳，會改成剩下的 ${names.length - 1} 個人平分。` : '沒有任何帳寫到這個人。' }))) return;
+  memberOp({ act: 'remove', names, i });
 }
 
 /** 換編輯密碼（Cloudflare 版；Google 版在試算表選單「🧳 旅行網頁 → 更改編輯密碼」） */
