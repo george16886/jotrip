@@ -3460,6 +3460,7 @@ function renderNotes() {
       h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
       sheetLinkBtn(),
       window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
+      canRename() ? h('button', { class: 'link', onclick: renameTrip }, '🏷️ 改旅行名稱') : null,
       canDays() ? h('button', { class: 'link', onclick: editDays }, '📅 改日期、加減天數') : null,
       canMembers() ? h('button', { class: 'link', onclick: editMembers }, '👥 改成員名字、加減成員') : null,
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
@@ -3748,6 +3749,21 @@ function downloadBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+/** 改旅行名稱（Google 版是改試算表的檔名；舊的 WebApi.gs 不支援，kit 5 才有） */
+const canRename = () => CFG.BACKEND === 'cf' || (state.data?.kit || 0) >= 5;
+async function renameTrip() {
+  if (!ensureToken(renameTrip)) return;
+  await load(true, true).catch(() => {}); // 先拿最新的：別人可能剛改過
+  const old = state.data?.title || '';
+  const v = await askText('改旅行名稱', { value: old, ok: '更改', text: '大家打開都會看到新的名稱，網址不會變。' + say('試算表的檔名也會一起改。', '') });
+  if (v === null) return;
+  const name = v.trim().replace(/\s+/g, ' ');
+  if (name === old) return;
+  if (!name || name.length > 60) return toast('旅行名稱要 1～60 個字，沒有更改', 4000);
+  queueOps([{ op: 'title', v: name, old }], { now: true, reload: true });
+  toast('更改名稱中…');
+}
+
 /* ---------- 改日期、加減天數（Cloudflare 版；Google 版直接改試算表第 1 列） ---------- */
 
 const canDays = () => CFG.BACKEND === 'cf';
@@ -3780,6 +3796,8 @@ async function editDays() {
     if (isNaN(a)) return info.replaceChildren('請選出發日');
     const notes = [];
     if (start.value !== s0) notes.push('每天的行程、住宿、航班會跟著整趟一起移動。航班時間、訂房日期記得自己確認；記帳的日期不會動。');
+    const y0 = String(P.days[0].date.getFullYear());
+    if (String(a.getFullYear()) !== y0 && (state.data.title || '').includes(y0)) notes.push(`旅行名稱裡的「${y0}」不會跟著改，要自己改。`);
     if (n > n0) notes.push(`最後面加 ${n - n0} 天。` + (P.flights.some((f) => f.a === P.days.at(-1).c) ? '回程航班會留在原本那天，要自己改到新的最後一天。' : ''));
     if (n < n0) {
       const cut = P.days[n].c, last = P.days[n - 1].c;

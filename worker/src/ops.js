@@ -296,6 +296,14 @@ function dayGone(sh, op) {
   return !(air && r >= air && (!ground || r < ground) && isoOf(cellV(sh, 1, c - 1)));
 }
 
+/** 改旅行名稱 {op:'title', v, old}：名稱不在分頁裡，由 index.js（和 demo.js）自己存。成功時 title 是整理過的新名稱 */
+export function titleOp(now, op) {
+  const v = String(op.v ?? '').trim().replace(/\s+/g, ' ');
+  if (!v || v.length > 60) return { ok: false, error: '旅行名稱要 1～60 個字' };
+  if (op.old !== undefined && op.old !== now) return { ok: false, error: '旅行名稱剛被別人改過，請再試一次' };
+  return { ok: true, title: v };
+}
+
 export function applyOp(sheets, op) {
   if (op.op === 'setting') {
     const key = String(op.key || ''), v = String(op.v ?? '');

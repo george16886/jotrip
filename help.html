@@ -41,6 +41,10 @@
     .tip { background: #fff8e1; border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; font-size: 0.93rem; }
     .warn { background: #fdeceb; }
     code { background: var(--ice); border-radius: 6px; padding: 0 5px; font-size: 0.88em; word-break: break-all; }
+    .cmp { width: 100%; border-collapse: collapse; font-size: 0.9rem; line-height: 1.5; margin: 8px 0; table-layout: fixed; }
+    .cmp th, .cmp td { text-align: left; vertical-align: top; padding: 7px 6px; border-bottom: 1px solid var(--ice-2); overflow-wrap: anywhere; }
+    .cmp thead th { background: var(--ice); color: var(--navy); }
+    .cmp th:first-child { width: 24%; color: var(--navy); }
     .key { display: inline-block; background: var(--ice); border: 1px solid var(--ice-2); border-radius: 8px; padding: 0 7px; font-size: 0.9em; white-space: nowrap; }
     .toc { display: flex; flex-wrap: wrap; gap: 6px; }
     .toc a { background: var(--ice); color: var(--navy); text-decoration: none; border-radius: 999px; padding: 3px 12px; font-size: 0.9rem; }
@@ -96,7 +100,7 @@
       <h2>📖 目錄</h2>
       <nav class="toc">
         <a href="#money">記帳</a><a href="#today">今天卡片</a><a href="#plan">行程</a><a href="#transport">交通</a><a href="#flight">航班、誰先回家</a><a href="#stay">住宿</a><a href="#places">美食景點</a>
-        <a href="#pack">行李</a><a href="#notes">更多</a><a href="#edit">修改資料</a><a href="#faq">常見問題</a><a href="#faq-free">贊助</a><a href="#own">做自己的旅行網頁</a><a href="#sheet">試算表怎麼填</a>
+        <a href="#pack">行李</a><a href="#notes">更多</a><a href="#edit">修改資料</a><a href="#faq">常見問題</a><a href="#faq-free">贊助</a><a href="#own">做自己的旅行網頁</a><a href="#compare">兩種做法比較</a><a href="#sheet">試算表怎麼填</a>
       </nav>
     </section>
 
@@ -251,6 +255,8 @@
       <p>先存的人算數。晚存的人會看到「有 1 格已被別人改過」的提示，那一格換成對方的內容，自己剛改的不會存進去；看一下，需要的話再改一次就好。各自記帳、新增行程不會互相蓋掉。</p>
       <h3>記錯帳了怎麼辦？</h3>
       <p>按右上角 ✏️ 進入編輯模式，直接改金額，或按紅色 ✕ 刪掉那筆。</p>
+      <h3 id="rename">想改旅行名稱？</h3>
+      <p>「更多」頁最下面按 <span class="key">🏷️ 改旅行名稱</span>，要輸入編輯密碼。網址不會變，不用重新分享。Google 試算表版會連試算表的檔名一起改，直接改檔名也可以；以前建的試算表沒有這個按鈕，改檔名就好，或<a href="#update-sheet">先更新 WebApi.gs</a>。</p>
       <h3 id="dates">改出發日，或多玩一天、少一天？</h3>
       <p>用網站建立的旅行：「更多」頁最下面按 <span class="key">📅 改日期、加減天數</span>（或在行程的「總覽」按 ✏️，再按上面的同一個按鈕），要輸入編輯密碼。</p>
       <ul>
@@ -288,6 +294,26 @@
     <section class="card" id="own">
       <h2><span class="ico" data-ico="suitcase"></span>想幫自己的旅行也做一個？</h2>
       <p>還沒決定？先 <a href="./?demo">👀 打開範例旅行</a> 玩玩看：東京 5 天的範例，記帳、打勾、改行程、換外觀都可以，改了不會存，重新整理就恢復原狀。</p>
+      <h3 id="compare">有兩種做法，選哪一種？</h3>
+      <p><b>不確定就用網站建立</b>，最快，也不用帳號。想把資料放在自己的雲端硬碟、一直留著，或習慣直接用試算表編輯，再選 Google 試算表。</p>
+      <p>記帳、行程、住宿、交通、航班、美食景點、行李、地圖、天氣、外觀、沒網路時記帳、分享圖和列印，兩種都有。不一樣的是這些：</p>
+      <table class="cmp">
+        <thead><tr><th></th><th>用網站建立</th><th>Google 試算表</th></tr></thead>
+        <tbody>
+          <tr><th>建立</th><td>約 30 秒，不用帳號，手機也行</td><td>約 3 分鐘，要 Google 帳號，建議用電腦</td></tr>
+          <tr><th>資料放哪</th><td>JoTrip 的伺服器</td><td>你自己的雲端硬碟</td></tr>
+          <tr><th>保留多久</th><td>旅程結束 30 天後<b>自動刪除</b>，之前可以下載備份</td><td>不會自動刪除</td></tr>
+          <tr><th>在哪裡編輯</th><td>網頁</td><td>網頁，或直接改試算表</td></tr>
+          <tr><th>改日期、天數</th><td>網頁上改（<a href="#dates">怎麼改</a>）</td><td>在試算表改</td></tr>
+          <tr><th>改成員</th><td>網頁上改，記過的帳一起換（<a href="#members">怎麼改</a>）</td><td>在試算表改，分攤和航班的名字要自己跟著改</td></tr>
+          <tr><th>改旅行名稱</th><td>網頁上改（<a href="#rename">怎麼改</a>）</td><td>網頁上改，或直接改試算表的檔名</td></tr>
+          <tr><th>編輯密碼</th><td>網頁上改，要舊密碼；<b>忘記就救不回來</b></td><td>試算表選單改，不用舊密碼</td></tr>
+          <tr><th>從上一站約多久</th><td>沒有</td><td>有，自動算</td></tr>
+          <tr><th>新功能</th><td>自動更新</td><td>大部分自動更新，少數要<a href="#update-sheet">自己換程式</a></td></tr>
+        </tbody>
+      </table>
+      <p class="tip">💡 兩種不能互換：建好之後想換另一種，要重新建立一趟。</p>
+
       <h3>最快：在 JoTrip 首頁直接建立（30 秒）</h3>
       <p>不用註冊、不用 Google 帳號，手機也能做。填要去哪裡、點選出發和回程日期（旅行名稱會自動產生，可以改），再填成員（最多 8 人）和編輯密碼，按建立就拿到分享網址。外觀、記帳貨幣、要不要帶建議行李清單也可以一起選，不選就用預設的。</p>
       <a class="go" href="./?new" id="cfBtn">🚀 建立新旅行</a>
@@ -350,7 +376,7 @@
       <h3 id="update-sheet">🔄 以前建的試算表，怎麼用到新功能</h3>
       <p>網頁會自動更新，但試算表裡的程式不會。大部分新功能不用更新程式就能用，下面這些要自己換：</p>
       <ul>
-        <li><b>在網頁上新增住宿、設定住幾晚、加一段交通、租車用幾天、同一天加好幾班飛機</b>（2026/12/15 以前建的，包含當天），還有<b>整趟旅行的外觀預設、記帳貨幣、用 Google 地圖連結定位、「打開 Google 試算表」按鈕</b>（不能用的話才需要）：試算表上方 <span class="key">擴充功能</span> → <span class="key">Apps Script</span>，把 WebApi.gs 的內容全部換成<a href="https://github.com/george16886/jotrip/blob/main/apps-script/WebApi.gs" target="_blank" rel="noopener">最新的 WebApi.gs</a>，存檔後按 <span class="key">部署</span> → <span class="key">管理部署作業</span> → 鉛筆 → 版本選 <span class="key">新版本</span> → <span class="key">部署</span>。網址不會變</li>
+        <li><b>在網頁上新增住宿、設定住幾晚、加一段交通、租車用幾天、同一天加好幾班飛機</b>（2026/12/15 以前建的，包含當天），還有<b>整趟旅行的外觀預設、記帳貨幣、用 Google 地圖連結定位、「打開 Google 試算表」和「改旅行名稱」按鈕</b>（不能用的話才需要）：試算表上方 <span class="key">擴充功能</span> → <span class="key">Apps Script</span>，把 WebApi.gs 的內容全部換成<a href="https://github.com/george16886/jotrip/blob/main/apps-script/WebApi.gs" target="_blank" rel="noopener">最新的 WebApi.gs</a>，存檔後按 <span class="key">部署</span> → <span class="key">管理部署作業</span> → 鉛筆 → 版本選 <span class="key">新版本</span> → <span class="key">部署</span>。網址不會變</li>
         <li><b>自動算「從上一站約多久」</b>（2026/12/15 以前建的，包含當天）：在 Apps Script 新增一個叫 Travel 的指令碼檔案（已經有就整個換掉），貼上<a href="https://github.com/george16886/jotrip/blob/main/apps-script/Travel.gs" target="_blank" rel="noopener">最新的 Travel.gs</a> 後存檔，不用重新部署。那一列還沒有公式的話，填 <code>=GOOGLEMAPS_DURATION(起點地址, 這間的地址, "transit")</code>，開車改成 <code>"driving"</code>（地址可以直接點儲存格）</li>
       </ul>
 

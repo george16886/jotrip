@@ -19,14 +19,14 @@
   // 出發日：兩週後（天氣預報看得到最後幾天）
   const start = new Date(); start.setDate(start.getDate() + 14);
 
-  let sheetsP = null, applyOp = null;
+  let sheetsP = null, applyOp = null, titleOp = null, title = '範例：東京 5 天';
   const ready = () => (sheetsP ||= Promise.all([import('./worker/src/template.js'), import('./worker/src/ops.js')]).then(([T, O]) => {
-    applyOp = O.applyOp;
+    applyOp = O.applyOp; titleOp = O.titleOp;
     return T.buildTrip({ title: '範例：東京 5 天', start: isoDay(start), days: 5, people: ['小明', '小華', '阿美', '阿強'], region: '東京', sample: true, cc: 'JP' });
   }));
 
   let updated = Date.now();
-  const payload = (sheets) => ({ title: '範例：東京 5 天', updated: new Date(updated).toISOString(), source: 'live', backend: 'cf', kit: 2, demo: true, sheets });
+  const payload = (sheets) => ({ title, updated: new Date(updated).toISOString(), source: 'live', backend: 'cf', kit: 2, demo: true, sheets });
   const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
   // 範例會查到的地名（區域、地址、地圖連結）：直接給座標，不用連地理編碼服務
@@ -68,7 +68,7 @@
     const results = [], conflicts = [];
     (Array.isArray(body.ops) ? body.ops : []).forEach((op, i) => {
       let r;
-      try { r = applyOp(sheets, op); } catch (e) { r = { ok: false, error: e.message }; }
+      try { r = op.op === 'title' ? titleOp(title, op) : applyOp(sheets, op); if (op.op === 'title' && r.ok) title = r.title; } catch (e) { r = { ok: false, error: e.message }; }
       if (r.conflict) conflicts.push({ i, current: r.current });
       results.push({ i, ...r });
     });

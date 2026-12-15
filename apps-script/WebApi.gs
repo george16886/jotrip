@@ -7,7 +7,7 @@
  */
 
 // 回給網頁的 API 版本（網頁可以用它判斷這份試算表的程式碼新舊）
-var KIT_VERSION = 4; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）
+var KIT_VERSION = 5; // 2：地理編碼看得懂 Google 地圖連結；3：有「設定」分頁（整趟旅行的主題）；4：有 setStay（網頁上設定住幾晚、租車幾天，加交通、航班）；5：可以改旅行名稱（試算表檔名）
 
 // 網頁會讀取的分頁
 var SHEETS = ['行程表', '記帳', '吃', '景點', '物品', '日常用語', '備註'];
@@ -110,6 +110,7 @@ function doPost(e) {
     var results = [];
     var conflicts = [];
     (Array.isArray(body.ops) ? body.ops.slice(0, 200) : []).forEach(function (op, i) {
+      if (op.op === 'title') { results.push(Object.assign({ i: i }, title_(ss, op))); return; }
       if (op.op === 'setting') { results.push(Object.assign({ i: i }, setting_(ss, op))); return; }
       var sh = ss.getSheetByName(op.sheet);
       if (!sh) { results.push({ i: i, ok: false, error: '找不到分頁 ' + op.sheet }); return; }
@@ -130,6 +131,15 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** 改旅行名稱 {op:'title', v, old}：旅行名稱就是試算表的檔名。規則跟 worker/src/ops.js 的 titleOp 一樣 */
+function title_(ss, op) {
+  var v = String(op.v === undefined || op.v === null ? '' : op.v).trim().replace(/\s+/g, ' ');
+  if (!v || v.length > 60) return { ok: false, error: '旅行名稱要 1～60 個字' };
+  if (op.old !== undefined && op.old !== ss.getName()) return { ok: false, error: '旅行名稱剛被別人改過，請再試一次' };
+  ss.rename(v);
+  return { ok: true, title: v };
 }
 
 /**

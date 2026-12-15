@@ -60,6 +60,11 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(!go({ op: 'member', act: 'add', names: ['甲', '乙'], name: '戊' }).ok, '成員被別人改過就不動');
   }
 
+  if (mods.ops) {
+    const t = mods.ops.titleOp;
+    check(t('舊', { v: ' 新  名稱 ', old: '舊' }).title === '新 名稱' && !t('舊', { v: ' ', old: '舊' }).ok && !t('舊', { v: 'x'.repeat(61), old: '舊' }).ok && !t('別人改的', { v: '新', old: '舊' }).ok, '改旅行名稱：空白、太長、別人剛改過都不動');
+  }
+
   // 改日期、加減天數（Cloudflare 版）
   if (mods.ops && mods.template) {
     const s = mods.template.buildTrip({ title: '測試', start: '2027-02-26', days: 3, people: ['甲'], region: '首爾', cc: 'KR' });

@@ -12,7 +12,7 @@
 //                              換編輯密碼 {token: 舊密碼, action:'password', password: 新密碼} → {ok, changed}
 //  排程（每天）                 旅程最後一天過後 KEEP_DAYS 天自動刪除
 import { buildTrip, SHEETS } from './template.js';
-import { applyOp, SETTINGS } from './ops.js';
+import { applyOp, SETTINGS, titleOp } from './ops.js';
 
 const KIT_VERSION = 2; // 2：有「設定」分頁（整趟旅行的主題）
 const MAX_DATA = 1800 * 1000; // 位元組（UTF-8）：D1 一格最多 2 MB
@@ -338,7 +338,9 @@ async function editTrip(req, env, id) {
     }
     const sheets = JSON.parse(row.data);
     const results = [], conflicts = [];
+    let title = row.title;
     ops.forEach((op, i) => {
+      if (op?.op === 'title') { const r = titleOp(title, op); if (r.ok) title = r.title; results.push({ i, ...r }); return; }
       // 「設定」分頁只能用 setting 改（只收認得的項目和值）
       if (op?.op === 'setting' ? op.sheet !== '設定' : !SHEETS.includes(op?.sheet)) { results.push({ i, ok: false, error: '不允許修改這個分頁' }); return; }
       let r;
@@ -349,12 +351,12 @@ async function editTrip(req, env, id) {
     const data = JSON.stringify(sheets);
     if (new TextEncoder().encode(data).length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
     // 樂觀鎖：別人剛好同時存檔的話重來一次
-    const upd = await db.prepare('UPDATE trips SET data = ?, version = version + 1, updated = ?, end_date = ?, last_batch = ? WHERE id = ? AND version = ?')
-      .bind(data, now, endDateOf(sheets, now), batch, id, row.version).run();
+    const upd = await db.prepare('UPDATE trips SET title = ?, data = ?, version = version + 1, updated = ?, end_date = ?, last_batch = ? WHERE id = ? AND version = ?')
+      .bind(title, data, now, endDateOf(sheets, now), batch, id, row.version).run();
     if (!upd.meta.changes) continue;
     await stat(env, 'save');
     await stat(env, 'expense', ops.filter((op, i) => op?.sheet === '記帳' && (op.op === 'append' || op.op === 'insert') && results[i]?.ok).length);
-    return json({ ...payload({ title: row.title, updated: now }, sheets), ok: true, results, conflicts, bookmark: db.getBookmark() || '' });
+    return json({ ...payload({ title, updated: now }, sheets), ok: true, results, conflicts, bookmark: db.getBookmark() || '' });
   }
   return fail('太多人同時在存檔，請再試一次', 409);
 }
