@@ -3018,7 +3018,7 @@ function sectionNameInput(sec, M) {
 /** 新增記帳分類：寫進試算表最後面，Apps Script 會一併更新各分類的小計公式 */
 async function addSectionPrompt(sections) {
   if (!ensureToken()) return null;
-  const name = ((await askText('新增記帳分類', { placeholder: '例如：門票、交通、伴手禮' })) || '').trim();
+  const name = ((await askText('新增記帳分類', { placeholder: '例如：門票、伴手禮、保險' })) || '').trim();
   if (!name) return null;
   if (sections.some((s) => s.name === name)) { toast(`已經有「${name}」這個分類`); return name; }
   queueOps([{ op: 'addSection', sheet: '記帳', name }], { now: true, reload: true });
@@ -3581,7 +3581,7 @@ function newTripCard() {
   return h('section', { class: 'card new-trip' },
     h('h2', null, '🎉 旅行建好了！'),
     h('p', null, '把網址傳到 LINE 群組，大家就能一起看行程、記帳。編輯密碼記得私下告訴朋友。'),
-    h('p', { class: 'muted' }, '按右上角 ✏️ 就能開始填行程、住宿、美食景點；記帳直接按「＋ 記一筆」。'),
+    h('p', { class: 'muted' }, '按右上角 ✏️ 就能開始填行程、住宿、美食景點、交通方式；記帳直接按「＋ 記一筆」。'),
     h('div', { class: 'land-row' },
       h('button', { class: 'btn primary-btn', onclick: shareTripLink }, '🔗 分享網址'),
       h('button', { class: 'btn', onclick: close }, '知道了')));
@@ -3855,6 +3855,8 @@ function showLanding() {
       h('ul', { class: 'land-feat' },
         h('li', null, '💰 記帳、自動換匯、算好誰該給誰多少'),
         h('li', null, '🗓️ 每天行程、地圖路線、天氣、日出日落'),
+        h('li', null, '🚆 交通、航班、租車：一鍵查路線，誰先回家也看得到'),
+        h('li', null, '🏠 住宿和交通費一鍵記到帳上'),
         h('li', null, '🍙 美食景點清單，一鍵排進行程或導航'),
         h('li', null, '🚕 給司機看：當地語言大字地址'),
         h('li', null, '🧳 行李清單，每個人勾自己的'),
