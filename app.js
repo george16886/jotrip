@@ -654,6 +654,12 @@ const stripDone = (v) => (v || '').replace(DONE_RE, '');
 /** 表單裡的小提示：貼 Google 地圖連結，地圖位置最準 */
 const linkTip = () => h('span', { class: 'link-tip' }, '📍 地圖要準：在 Google 地圖找到地點 →「分享」→ 複製連結貼上（短網址也可以），會精準到門牌；只打店名，小店常常只查到鄉鎮。');
 
+/* 注音等輸入法選字中的 Enter、Esc 不算：整個網頁的視窗、表單都不會收到，不會誤送出或關掉（輸入法本身照常）。
+   Safari 選完字的那下 Enter，isComposing 已經是 false，只能看 keyCode 229 */
+window.addEventListener('keydown', (e) => {
+  if ((e.isComposing || e.keyCode === 229) && (e.key === 'Enter' || e.key === 'Escape')) e.stopImmediatePropagation();
+}, true);
+
 /** 回傳 Promise：有輸入框 → 輸入的文字（取消是 null）；沒有 → true / null */
 function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
   ok = '確定', cancel = '取消', danger = false, fields = null, body = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）；給函式的話會拿到 close(值)，裡面的按鈕可以直接結束對話框
@@ -672,7 +678,6 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
     const close = (v) => { if (done) return; done = true; wrap.remove(); document.removeEventListener('keydown', key); resolve(v); };
     const submit = () => close(fieldEls ? Object.fromEntries(fieldEls.map((x) => [x.f.name, x.el.value])) : inp && !readonly ? inp.value : true);
     const key = (e) => {
-      if (e.isComposing || e.keyCode === 229) return; // 輸入法選字中的 Enter、Esc（Safari 選完字那下只有 229）
       if (e.key === 'Escape') close(null);
       else if (e.key === 'Enter' && !multiline && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); } // 停在按鈕上就按那顆按鈕
     };
@@ -2586,7 +2591,7 @@ function addItemForm(onAdd, placeholder = '新增行程，例如：14:00 小樽�
     if (onAdd(l && v !== l ? v.replace(l, '').trim() : v, l) === false) return; // 例如沒輸入密碼：保留文字
     input.value = '';
   };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   return h('div', { class: 'add-row' }, input, h('button', { class: 'primary', onclick: submit }, '＋ 新增'));
 }
 
@@ -3162,7 +3167,7 @@ function addPlanItemForm(close) {
     toast(`已加到 ${md(P.days.find((d) => d.c === c).date)}`);
     close();
   };
-  text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); });
+  text.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   return h('div', { class: 'add-form plan-add' },
     h('label', { class: 'cf-field' }, h('span', null, '哪一天'), day),
     h('label', { class: 'cf-field' }, h('span', null, '要做什麼'), text),
