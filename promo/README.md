@@ -8,6 +8,7 @@
 | `features.md` | 特色表：七大特色（含記帳分帳）和使用限制，可以當宣傳文案或介紹頁的底稿 |
 | `record/` | 操作教學片的錄影腳本（重錄才會產生 `threads.mp4`，沒有放在 repo）；`common.js` 廣告片也有用 |
 | `ad.mp4` | 廣告片：直式 1080×1920、約 65 秒、輕快爵士配樂、有配樂和音效（見下面「廣告片」） |
+| `update.mp4` | 更新短片：直式 1080×1920、約 35 秒，主打日常用語「唸給你聽」和 AI 自動帶入（見下面「更新短片」） |
 | `ad/` | 廣告片的拍攝、合成、配樂腳本 |
 
 這個資料夾不會部署到網站（`deploy.yml` 只複製網站要用的檔案）。
@@ -75,3 +76,16 @@ node render.js           # 合成配樂、一幀一幀畫出來，輸出 ../ad.m
 - 拍攝沿用 `record/common.js`（要先在 `record/` 裝好 Playwright）；同樣只操作範例旅行和不送出的建立表單。
 - `LOCAL_SITE=<資料夾>`：網站的檔案改從本機讀，還沒部署的改動也錄得到（不設就錄線上網站）。匯率、地點這些服務照樣連線上。
 - 字型用 Windows 內建的 Noto Sans TC；ffmpeg 一樣用環境變數 `FFMPEG` 指定。
+
+## 更新短片（`update.mp4`）
+
+跟廣告片用同一套程式，只換分鏡表和鏡頭：
+
+```sh
+cd promo/ad
+LOCAL_SITE=../.. node shoot-update.js    # 錄到 shots/u-*；會真的呼叫一次線上的「✨ 自動帶入」
+node render.js --tl timeline-update.json --out update.mp4
+```
+
+- 錄影用的瀏覽器沒有日文語音，喇叭的動畫是假的語音觸發的，影片裡只有配樂，沒有唸出來的聲音；改用對話泡泡表示正在唸（`timeline-update.json` 的 `say`）。
+- 要加真的語音：用手機錄下唸的聲音，轉成 44.1 kHz 16-bit 的 wav 放在 `promo/ad/`，在 `timeline-update.json` 填 `"voices": [{ "file": "say.wav", "at": 14.0, "vol": 0.8 }]`（按喇叭大約在第 14 秒），再跑一次 `render.js`。唸的時候配樂會自動變小聲。

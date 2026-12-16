@@ -1,14 +1,18 @@
 // 把 compose.html 一幀一幀畫出來，配上 music.py 的配樂，輸出 ../ad.mp4。
 //   node render.js                 整支
 //   node render.js --still 5 12.3  只輸出這幾秒的截圖到 stills/（檢查畫面用）
+//   node render.js --tl timeline-update.json --out update.mp4  另一支影片（也可以接 --still，要放最後）
 // 需要先 node shoot.js 錄好素材；ffmpeg 用環境變數 FFMPEG 指定（預設 PATH 裡的 ffmpeg），python 要有 numpy。
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const { chromium } = require('../record/common');
 
-const TL = JSON.parse(fs.readFileSync(path.join(__dirname, 'timeline.json'), 'utf8'));
 const args = process.argv.slice(2);
+const opt = (name, def) => { const i = args.indexOf(name); return i < 0 ? def : args.splice(i, 2)[1]; };
+const TL_FILE = path.join(__dirname, opt('--tl', 'timeline.json'));
+const OUT_FILE = path.join(__dirname, '..', opt('--out', 'ad.mp4'));
+const TL = JSON.parse(fs.readFileSync(TL_FILE, 'utf8'));
 const stills = args[0] === '--still' ? args.slice(1).map(Number) : null;
 
 // 每個鏡頭：幀的檔名和從開始算的秒數
@@ -42,9 +46,9 @@ for (const name of fs.readdirSync(path.join(__dirname, 'shots'))) {
   }
 
   const music = path.join(__dirname, 'music.wav');
-  execFileSync(process.env.PYTHON || 'python', [path.join(__dirname, 'music.py'), path.join(__dirname, 'timeline.json'), music], { stdio: 'inherit' });
+  execFileSync(process.env.PYTHON || 'python', [path.join(__dirname, 'music.py'), TL_FILE, music], { stdio: 'inherit' });
 
-  const out = path.join(__dirname, '..', 'ad.mp4');
+  const out = OUT_FILE;
   const ff = spawn(process.env.FFMPEG || 'ffmpeg', [
     '-y', '-loglevel', 'error',
     '-f', 'image2pipe', '-framerate', String(TL.fps), '-c:v', 'mjpeg', '-i', '-',

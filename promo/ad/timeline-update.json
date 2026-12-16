@@ -1,0 +1,36 @@
+{
+  "fps": 30,
+  "bpm": 90,
+  "duration": 35.4,
+  "voices": [],
+  "scenes": [
+    { "id": "hook", "kind": "hook", "start": 0.0, "end": 5.333 },
+    { "id": "ai", "kind": "phone", "start": 5.333, "end": 12.0, "shot": "u-ai", "off": 0.1, "speed": 0.9,
+      "cut": { "at": 2.6, "shot": "u-ai2", "off": 0, "speed": 0.8 },
+      "bg": "#6c5ce7", "emoji": "✨", "h1": "打中文，AI 幫你翻", "h2": "日文、拼音、英文一次填好" },
+    { "id": "say", "kind": "phone", "start": 12.0, "end": 17.333, "shot": "u-say", "off": 0.3, "speed": 0.9,
+      "bg": "#e2574c", "emoji": "🔊", "h1": "按喇叭，唸給店員聽", "h2": "用手機內建的語音唸",
+      "say": { "at": 2.15, "dur": 2.4, "text": "パクチーは入れないでください", "note": "想聽聽看？打開範例旅行按喇叭" } },
+    { "id": "cards", "kind": "phone", "start": 17.333, "end": 20.667, "shot": "u-swipe", "off": 0.1, "speed": 1,
+      "bg": "#2a9d8f", "emoji": "💬", "h1": "常用句，都先準備好", "h2": "日、韓、泰、越、法…共 10 種語言" },
+    { "id": "route", "kind": "phone", "start": 20.667, "end": 24.667, "shot": "u-route", "off": 0.1, "speed": 1,
+      "bg": "#e08a1e", "emoji": "🚗", "h1": "租車自駕，也有提醒", "h2": "取車、還車、一鍵查路線" },
+    { "id": "book", "kind": "phone", "start": 24.667, "end": 27.333, "shot": "u-book", "off": 0.1, "speed": 1,
+      "bg": "#2f6fb0", "emoji": "💰", "h1": "交通費，一鍵記帳", "h2": "日期、項目、金額都填好了" },
+    { "id": "stamps", "kind": "stamps", "start": 27.333, "end": 30.0,
+      "gap": 0.5, "words": ["免費", "沒有廣告", "不用下載", "不用註冊"] },
+    { "id": "cta", "kind": "cta", "start": 30.0, "end": 35.4 }
+  ],
+  "hook": {
+    "msgs": [
+      ["美", "這碗好多香菜 😭", 0.2],
+      ["強", "「不要香菜」日文是？", 0.8],
+      ["華", "比手畫腳看看？", 1.4],
+      ["明", "我查一下…", 2.0]
+    ],
+    "line1": "不會說日文，",
+    "line2": "讓手機幫你說",
+    "slam1": 2.8,
+    "slam2": 3.4
+  }
+}

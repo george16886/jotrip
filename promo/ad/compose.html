@@ -60,6 +60,14 @@
   #h1 span { display: inline-block; }
   #h2 { display: inline-block; margin-top: 26px; background: #fff; color: #22344a; font-size: 46px; font-weight: 800; padding: 12px 36px; border-radius: 999px; box-shadow: 0 8px 0 rgba(0,0,0,.15); }
 
+  /* 「正在唸」的對話泡泡（timeline 的 say：{at, dur, text, note}） */
+  #say { position: absolute; left: 60px; right: 60px; top: 1560px; background: #fff; color: #22344a; border-radius: 56px; padding: 34px 30px 32px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.4); transform-origin: 50% 0; }
+  #say::before { content: ''; position: absolute; left: 50%; top: -34px; margin-left: -34px; border: 34px solid transparent; border-top: 0; border-bottom-color: #fff; }
+  #sayBars { display: flex; justify-content: center; align-items: center; gap: 12px; height: 70px; }
+  #sayBars i { width: 12px; height: 60px; border-radius: 6px; background: #e2574c; }
+  #sayText { font-size: 58px; font-weight: 900; white-space: nowrap; margin-top: 8px; }
+  #sayNote { font-size: 38px; font-weight: 700; opacity: .65; margin-top: 8px; }
+
   /* ---------- 六種外觀 ---------- */
   #themes { perspective: 1800px; }
   #thHead { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-size: 120px; font-weight: 900; line-height: 1.2; text-shadow: 0 10px 0 rgba(0,0,0,.25); }
@@ -117,6 +125,7 @@
   <div id="phoneScene" class="layer">
     <div id="head"><div id="hEmo" class="emo"></div><div id="h1"></div><div id="h2"></div></div>
     <div class="phone" id="phone"><div class="screen"><img id="scrOld"><img id="scrNew"></div></div>
+    <div id="say"><div id="sayBars"></div><div id="sayText"></div><div id="sayNote"></div></div>
   </div>
 
   <!-- 六種外觀 -->
@@ -288,7 +297,7 @@ function drawReveal(t, local, dur) {
 function drawPhone(t, local, dur, sc, prev, next) {
   const prevPhone = prev && prev.kind === 'phone';
   const nextPhone = next && next.kind === 'phone';
-  const base = prev ? (prev.kind === 'phone' ? prev.bg : prev.kind === 'reveal' ? SKY : prev.kind === 'themes' ? THEME_BG : '#22344a') : sc.bg;
+  const base = prev ? (prev.kind === 'phone' ? prev.bg : prev.kind === 'reveal' ? SKY : prev.kind === 'themes' ? THEME_BG : prev.kind === 'hook' ? '#0f1b2d' : '#22344a') : sc.bg;
   bg(base, sc.bg, seg(local, 0, .42), 540, 1200);
   deco(t, sc.emoji, .16);
 
@@ -314,6 +323,8 @@ function drawPhone(t, local, dur, sc, prev, next) {
     $('scrOld').style.transformOrigin = '50% 45%';
   } else $('scrOld').classList.add('hide');
 
+  drawSay(t, local, dur, sc.say);
+
   // 標題
   const hOut = seg(local, dur - .2, dur);
   $('head').style.opacity = 1 - hOut;
@@ -329,6 +340,25 @@ function drawPhone(t, local, dur, sc, prev, next) {
   $('h2').textContent = sc.h2;
   $('h2').style.opacity = k2;
   $('h2').style.transform = `translateY(${(1 - outBack(k2, 2)) * 50}px)`;
+}
+
+// 按下喇叭後：泡泡彈出來，聲波跳動，字照唸的進度一個一個變色
+function drawSay(t, local, dur, y) {
+  $('say').classList.toggle('hide', !y || local < y.at);
+  if (!y || local < y.at) return;
+  const u = local - y.at, k = seg(u, 0, .35), out = seg(local, dur - .25, dur);
+  $('say').style.opacity = clamp(k * 3) * (1 - out);
+  $('say').style.transform = `scale(${outBack(k, 2)})`;
+  const bars = $('sayBars');
+  if (!bars.children.length) for (let i = 0; i < 21; i++) bars.append(document.createElement('i'));
+  const on = seg(u, .1, .3) * (1 - seg(u, y.dur - .15, y.dur + .1));
+  [...bars.children].forEach((b, i) => {
+    const w = Math.abs(Math.sin(t * 11 + i * 1.7) * Math.sin(t * 6.3 + i * .6)) * (1 - Math.abs(i - 10) / 14);
+    b.style.transform = `scaleY(${.14 + on * w})`;
+  });
+  const ch = spans($('sayText'), y.text, y.text);
+  ch.forEach((s, i) => { s.style.color = u / y.dur * ch.length > i ? '#e2574c' : '#b9c2cc'; });
+  $('sayNote').textContent = y.note || '';
 }
 
 const THEME_BG = 'linear-gradient(180deg,#2b2360 0%,#22344a 100%)';

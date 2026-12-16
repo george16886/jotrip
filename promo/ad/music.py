@@ -10,6 +10,7 @@ walking bass、短促的 Rhodes 和弦、ride 鈸、彈指，鐵琴主旋律。
 - 結尾：一小節之後停在 Cmaj9，延長、淡出
 """
 import json
+import os
 import sys
 import wave
 
@@ -31,7 +32,7 @@ L = np.zeros(N)
 R = np.zeros(N)
 rng = np.random.default_rng(5)
 SC = {s['id']: s for s in TL['scenes']}
-REV = SC['reveal']['start']
+REV = SC['reveal']['start'] if 'reveal' in SC else SC['hook']['end']  # 沒有品牌亮相的影片：開場一結束樂團就進來
 CTA = SC['cta']['start']
 
 
@@ -251,16 +252,16 @@ add(REV - 1.2, swell(1.2), .1, .3)
 
 # ---------- 主段落 ----------
 # 主旋律從第一個功能開始（品牌亮相之後那段）
-band(REV, CTA, melody_from=SC['reveal']['end'])
+band(REV, CTA, melody_from=SC['reveal']['end'] if 'reveal' in SC else REV)
 add(REV, ride(1.2), .07)
 # 換功能：鼓刷輕掃
 for s in TL['scenes']:
     if s['kind'] in ('phone', 'themes') and s['start'] > REV:
         add(s['start'] - .2, brush(.5, .2), .1, .3)
 # 六種外觀：鐵琴往上刷
-th = SC['themes']['start']
-for k, m in enumerate([72, 76, 79, 83, 86, 88]):
-    add(th + k * .06, vibes(m, .5), .05)
+if 'themes' in SC:
+    for k, m in enumerate([72, 76, 79, 83, 86, 88]):
+        add(SC['themes']['start'] + k * .06, vibes(m, .5), .05)
 # 「免費…」清單：每一行一個鐵琴音
 stamps = SC['stamps']
 for i, m in enumerate([79, 81, 84, 88]):
@@ -284,6 +285,16 @@ for d, g in ((.023, .2), (.041, .17), (.067, .14), (.103, .11), (.149, .08), (.2
     wet[k:, 0] += mix[:-k, 1] * g
     wet[k:, 1] += mix[:-k, 0] * g
 mix = mix + wet
+# 人聲（timeline 的 voices：[{file, at, vol}]，44.1 kHz 16-bit wav，路徑從 timeline 的資料夾算）：唸的時候配樂壓低
+for v in TL.get('voices', []):
+    with wave.open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), v['file']), 'rb') as w:
+        assert w.getframerate() == SR and w.getsampwidth() == 2, v['file'] + ' 要先轉成 44.1 kHz 16-bit'
+        x = np.frombuffer(w.readframes(w.getnframes()), '<i2').reshape(-1, w.getnchannels()).mean(1) / 32768
+    i = int(v['at'] * SR)
+    x = x[: max(0, len(mix) - i)]
+    t = np.arange(len(mix)) / SR
+    mix *= np.interp(t, [v['at'] - .25, v['at'], v['at'] + len(x) / SR, v['at'] + len(x) / SR + .4], [1, .25, .25, 1])[:, None]
+    mix[i:i + len(x)] += (x / max(1e-9, np.abs(x).max()) * v.get('vol', .8))[:, None]
 fo = int(2.0 * SR)
 mix[-fo:] *= np.linspace(1, 0, fo)[:, None] ** 1.5
 mix = np.tanh(mix * 1.1)
