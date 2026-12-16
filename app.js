@@ -3458,11 +3458,12 @@ function renderNotes() {
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
       state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
-      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }) => h('tr', null,
+      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => h('tr', state.edit ? null : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
         h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true }),
           state.edit ? h('div', { class: 'phrase-roman-edit' }, field(ref('日常用語', r, 3), { noLink: true, placeholder: '拼音' }))
             : cell('日常用語', r, 3)?.v ? h('small', { class: 'phrase-roman' }, cell('日常用語', r, 3).v) : null),
         [1, 2].map((c) => h('td', null, field(ref('日常用語', r, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
+      ph.length && !state.edit ? h('button', { class: 'link phrase-more', onclick: () => openPhraseCard(ph.map((x) => x.r), 0) }, '🃏 用單字卡看', h('small', null, '（點句子也可以打開）')) : null,
       ['TW', 'CN'].includes(tripCountry()) ? null
         : !ph.length ? h('button', { class: 'add-sec phrase-add', onclick: suggestPhrases }, '＋ 依目的地帶入常用語', h('small', null, '打招呼、點餐、結帳、廁所、給司機看的地址…'))
           : state.edit ? h('button', { class: 'link phrase-more', onclick: suggestPhrases }, '✨ 補上常用語／拼音') : null,
@@ -3481,6 +3482,46 @@ function renderNotes() {
       CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
     expiryNote(),
   ];
+}
+
+/** 日常用語的單字卡：一次一句大字，給店員看或照著唸；左右滑、← → 鍵換句子。list：日常用語分頁的列 */
+function openPhraseCard(list, at) {
+  const cards = list.map((r) => [0, 3, 1, 2].map((c) => val('日常用語', r, c))); // 當地語言、拼音、英文、中文
+  const before = document.activeElement;
+  let i = at;
+  const body = h('div', { class: 'pcard-body', 'aria-live': 'polite' }), count = h('span', { class: 'pcard-count' });
+  const show = () => {
+    const [local, roman, en, zh] = cards[i];
+    const big = local || en || zh; // 不認得的國家沒有當地語言，先用英文
+    body.replaceChildren(...[
+      h('p', { class: 'pcard-big' + (big.length > 24 ? ' long' : ''), translate: 'no' }, big),
+      roman ? h('p', { class: 'pcard-roman', translate: 'no' }, roman) : null,
+      zh && zh !== big ? h('p', { class: 'pcard-zh' }, zh) : null,
+      en && en !== big ? h('p', { class: 'pcard-en', translate: 'no' }, en) : null].filter(Boolean));
+    count.textContent = `${i + 1} / ${cards.length}`;
+  };
+  const go = (d) => { i = (i + d + cards.length) % cards.length; show(); };
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', key); if (before?.isConnected) before.focus(); };
+  const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
+  const next = h('button', { type: 'button', class: 'btn primary-btn', onclick: () => go(1) }, '下一句 →');
+  const box = h('div', { class: 'ui-dialog-box pcard' },
+    h('div', { class: 'sheet-head' }, count, h('button', { type: 'button', class: 'icon-close', onclick: () => close(), 'aria-label': '關閉' }, '✕')),
+    body,
+    cards.length > 1 ? h('div', { class: 'pcard-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => go(-1) }, '← 上一句'), next) : null);
+  const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '日常用語單字卡' }, box);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  let from = null; // 左右滑換句子；兩指縮放不算
+  box.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    if (!from || cards.length < 2) return;
+    const dx = e.changedTouches[0].clientX - from.clientX, dy = e.changedTouches[0].clientY - from.clientY;
+    from = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+  });
+  show();
+  document.body.append(wrap);
+  document.addEventListener('keydown', key);
+  (cards.length > 1 ? next : box.querySelector('.icon-close')).focus();
 }
 
 /** 依目的地帶入常用的日常用語（句子在 worker/src/phrases.js，跟建立新旅行同一份）：只補還沒有的（用中文那欄比對） */

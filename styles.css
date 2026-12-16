@@ -360,6 +360,22 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 /* 中文意思那欄至少放得下 4 個字（窄手機上不會一字一行） */
 .phrases td:last-child { min-width: 4.5em; }
 .phrase-roman { display: block; margin-top: 2px; font-size: 0.8em; color: var(--muted); }
+.phrases tr.tap { cursor: pointer; }
+.phrase-more small { font-weight: 400; color: var(--muted); }
+/* 日常用語單字卡：卡片高度固定，換句子時按鈕不會跑位 */
+.pcard { width: min(460px, 100%); touch-action: pan-y; }
+.pcard .sheet-head { margin: 0; }
+.pcard-count { color: var(--muted); font-size: 0.9rem; }
+.pcard-body { min-height: min(46vh, 300px); max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
+.pcard-body > :first-child { margin-top: auto; }
+.pcard-body > :last-child { margin-bottom: auto; }
+.ui-dialog-box .pcard-big { text-wrap: balance; font-size: clamp(1.9rem, 9vw, 2.8rem); line-height: 1.35; font-weight: 700; color: var(--navy); }
+.ui-dialog-box .pcard-big.long { font-size: clamp(1.5rem, 7vw, 2.1rem); }
+.ui-dialog-box .pcard-roman { font-size: 1.1rem; margin-top: 8px; }
+.ui-dialog-box .pcard-zh { font-size: 1.25rem; color: var(--text); margin-top: 18px; }
+.ui-dialog-box .pcard-en { font-size: 1rem; margin-top: 4px; }
+.pcard-btns { display: flex; gap: 8px; }
+.pcard-btns .btn { flex: 1; padding: 11px 8px; font-size: 1rem; }
 .phrase-roman-edit { margin-top: 4px; }
 
 /* ---------- 編輯模式 ---------- */
