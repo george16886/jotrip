@@ -394,19 +394,62 @@ const GOOGLE_PER_REQUEST = 15;
 const PER_REQUEST = 4; // 每個地點最多試幾種寫法，Cloudflare 免費版每個請求最多 50 次對外連線
 
 async function geocodeRoute(req, env, id, raw, bm) {
-  const { row } = await readRow(env, bm, 'SELECT cc FROM trips WHERE id = ?', id);
+  const { row } = await readRow(env, bm, 'SELECT cc, data FROM trips WHERE id = ?', id);
   if (!row) return fail('找不到這趟旅行', 404);
   if (!(await bump(env, 'geo:' + (await ipKey(req)), GEOCODE_PER_IP_PER_DAY))) return fail('今天查地點太多次了，請明天再試', 429);
   let qs;
   try { qs = JSON.parse(raw); } catch { return fail('geocode 格式不對'); }
   if (!Array.isArray(qs)) return fail('geocode 格式不對');
-  const geo = await geocode(env, qs.slice(0, 25), row.cc);
+  const geo = await geocodeTrip(env, qs.slice(0, 25), row);
   const more = qs.slice(0, 25).some((q) => String(q || '').trim() && !(String(q).trim() in geo));
   return json({ geo, more, busy: !!geo.busy });
 }
 
+/** 行程表寫的區域（「東京都 -> 首爾特別市」拆成兩個） */
+function regionsOf(sheets) {
+  const row = (sheets?.['行程表']?.rows || []).find((r) => String(r?.[0]?.v || '').trim() === '區域') || [];
+  return [...new Set(row.slice(1).flatMap((x) => String(x?.v || '').split(/->|→|➡️?|⇒|➝/)).map((x) => x.trim()).filter(Boolean))].slice(0, 12);
+}
+
+/**
+ * 先在旅行的國家（建立時的目的地）找。找不到的，再看是不是跨國行程，或後來改了目的地：
+ * 區域、機場不限國家；其他地點只找區域所在的那幾國，免得店名查不到時跑到不相干的國家。
+ */
+async function geocodeTrip(env, queries, row) {
+  const cc = row.cc || '';
+  const out = await geocode(env, queries, cc);
+  let miss = Object.keys(out).filter((q) => out[q] === null);
+  if (!cc || !miss.length) return out;
+  const regions = regionsOf(JSON.parse(row.data));
+  const opt = { googleOnly: !!(env.GOOGLE_GEO_URL && env.GOOGLE_GEO_KEY) }; // 備用的 OpenStreetMap 每秒只能查一次，這裡不再排隊
+  const fill = async (qs, c) => {
+    const g = await geocode(env, qs, c, opt);
+    // 沒查成（不是查不到）的拿掉，網頁等一下再問
+    for (const q of qs) if (g[q]) out[q] = g[q]; else if (g[q] === undefined) { delete out[q]; busy = true; } // busy：網頁隔幾秒再問，問幾次就停
+    if (g.busy) busy = true;
+    return g;
+  };
+  let busy = !!out.busy;
+  const wide = (q) => regions.some((r) => r.includes(q)) || /機場|机场|空港|공항|airport/i.test(q);
+  if (miss.some(wide)) await fill(miss.filter(wide), '');
+  miss = miss.filter((q) => !wide(q));
+  if (miss.length) {
+    const at = await geocode(env, regions, cc, opt);
+    const far = regions.filter((r) => !at[r]);
+    if (far.length) Object.assign(at, await geocode(env, far, '', opt));
+    const ccs = [...new Set(regions.map((r) => at[r]?.cc).filter((c) => c && c !== cc))].slice(0, 3);
+    for (const c of ccs) {
+      if (!miss.length) break;
+      const g = await fill(miss, c);
+      miss = miss.filter((q) => g[q] === null);
+    }
+  }
+  if (busy && !out.busy) Object.defineProperty(out, 'busy', { value: true });
+  return out;
+}
+
 /** 回傳 {q: {lat, lng, addr, cc} | null}；沒查到的（超過每次上限）不會出現在結果裡，網頁下次再問 */
-async function geocode(env, queries, tripCc) {
+async function geocode(env, queries, tripCc, { googleOnly = false } = {}) {
   const lang = LANG[tripCc] || (tripCc ? 'en' : 'zh-TW');
   const out = {};
   const gate = osmGate(env);
@@ -437,7 +480,7 @@ async function geocode(env, queries, tripCc) {
         let refined = 0;
         for (const q of batch) {
           let g = j.geo?.[q];
-          if (!g) continue;
+          if (!g) { if (googleOnly) out[q] = null; continue; } // 只問了 Google：不記成「查不到」
           // Google 只給到城市／鄉鎮（店名常這樣）：在附近幾公里內用 OpenStreetMap 找這家店，找到就用它
           if (!precise(g) && !/^https?:\/\//i.test(q) && refined < 3 && !busy) {
             refined++;
@@ -451,6 +494,7 @@ async function geocode(env, queries, tripCc) {
     todo = todo.filter((q) => !(q in out));
   }
   // 2. Google 查不到（或額度用完）的，改用 OpenStreetMap
+  if (googleOnly) todo = [];
   for (const q of todo.slice(0, PER_REQUEST)) {
     if (busy) break;
     let res = null;
@@ -530,9 +574,9 @@ async function geocodeLink(gate, url, lang, cc = '') {
   }
   let full = u;
   try { full = decodeURIComponent(u); } catch {}
-  const num = '(-?\d{1,3}(?:\.\d+)?)';
+  const num = '(-?\\d{1,3}(?:\\.\\d+)?)'; // 字串裡的反斜線要寫兩次
   const m = new RegExp(`!3d${num}!4d${num}`).exec(full)
-    || new RegExp(`[?&](?:q|query|ll|center|destination|daddr|sll)=${num},\s*${num}`).exec(full)
+    || new RegExp(`[?&](?:q|query|ll|center|destination|daddr|sll)=${num},\\s*${num}`).exec(full)
     || new RegExp(`@${num},${num}`).exec(full);
   const place = /\/place\/([^/@?]+)/.exec(full)?.[1]?.replace(/\+/g, ' ')
     || (() => { try { const p = new URL(u).searchParams; return p.get('q') || p.get('query') || p.get('destination') || ''; } catch { return ''; } })();

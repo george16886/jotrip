@@ -41,24 +41,54 @@ var GEO_LANG = { JP: 'ja', KR: 'ko', TW: 'zh-TW', HK: 'zh-HK', MO: 'zh-HK', CN: 
 
 function geocode_(queries) {
   var props = PropertiesService.getScriptProperties();
-  var out = {};
+  var out = {}, cc = null;
   (queries || []).slice(0, 25).forEach(function (q) {
     q = String(q || '').trim();
     if (!q || out.hasOwnProperty(q)) return;
-    var key = 'geo2:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q, Utilities.Charset.UTF_8));
+    var hash = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q, Utilities.Charset.UTF_8));
+    var isLink = /^https?:\/\//i.test(q), key = (isLink ? 'geo2:' : 'geo3:') + hash; // geo3：查的時候會偏向旅行的國家
     var cached = props.getProperty(key);
     if (cached) { out[q] = JSON.parse(cached); return; }
-    var res = geocodeOne_(q);
-    if (res) try { props.setProperty(key, JSON.stringify(res)); } catch (err) {} // 指令碼屬性滿了就不存，照樣回傳
+    if (cc === null) cc = tripCountry_(props);
+    var res = geocodeOne_(q, cc);
+    if (res) try {
+      if (!isLink) props.deleteProperty('geo2:' + hash); // 舊的查詢結果，換成新的
+      props.setProperty(key, JSON.stringify(res));
+    } catch (err) {} // 指令碼屬性滿了就不存，照樣回傳
     out[q] = res;
   });
   return out;
 }
 
-function geocodeOne_(q) {
-  if (/^https?:\/\//i.test(q)) return geocodeLink_(q);
+/** 這趟旅行在哪個國家（行程表第一個有填的區域）；查過記在指令碼屬性，區域改了才重查。查不到回空字串 */
+function tripCountry_(props) {
   try {
-    var r = Maps.newGeocoder().setLanguage('zh-TW').geocode(q);
+    var sh = SpreadsheetApp.getActive().getSheetByName('行程表');
+    if (!sh || sh.getLastColumn() < 2) return '';
+    var A = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues(), region = '';
+    for (var r = 0; r < A.length && A[r][0].trim() !== '區域'; r++);
+    if (r >= A.length) return '';
+    sh.getRange(r + 1, 2, 1, sh.getLastColumn() - 1).getDisplayValues()[0].some(function (v) { return (region = v.trim()); });
+    if (!region) return '';
+    var saved = JSON.parse(props.getProperty('geo-cc') || '{}');
+    if (saved.region === region) return saved.cc;
+    var cc = regionCountry_(region);
+    if (cc) props.setProperty('geo-cc', JSON.stringify({ region: region, cc: cc }));
+    return cc;
+  } catch (err) { return ''; }
+}
+
+/** cc：偏向哪個國家（同名的地方先選這一國的）。只是偏向，不是限定：跨國的行程、出發的機場照樣查得到 */
+function geocoder_(lang, cc) {
+  var g = Maps.newGeocoder().setLanguage(lang);
+  if (cc) g.setRegion(cc === 'GB' ? 'uk' : cc.toLowerCase());
+  return g;
+}
+
+function geocodeOne_(q, biasCc) {
+  if (/^https?:\/\//i.test(q)) return geocodeLink_(q, biasCc);
+  try {
+    var r = geocoder_('zh-TW', biasCc).geocode(q);
     if (r.status !== 'OK' || !r.results.length) return null;
     var g = r.results[0], cc = '';
     (g.address_components || []).forEach(function (c) { if ((c.types || []).indexOf('country') >= 0) cc = c.short_name; });
@@ -66,7 +96,7 @@ function geocodeOne_(q) {
     var lang = GEO_LANG[cc] || 'en';
     if (lang !== 'zh-TW') {
       try {
-        var r2 = Maps.newGeocoder().setLanguage(lang).geocode(q);
+        var r2 = geocoder_(lang, biasCc).geocode(q);
         if (r2.status === 'OK' && r2.results.length) res.addr = r2.results[0].formatted_address;
       } catch (err) {}
     }
@@ -1279,7 +1309,7 @@ function tplPhrases_(sh, T) {
  * Google 地圖連結 → 座標：短網址（maps.app.goo.gl）先跟著轉址，網址裡有座標就用座標反查地址，
  * 沒有座標就用網址裡的地名去查。
  */
-function geocodeLink_(url) {
+function geocodeLink_(url, biasCc) {
   var u = url;
   for (var hop = 0; hop < 6; hop++) {
     var host = (/^https?:\/\/([^/?#]+)/i.exec(u) || [])[1] || '';
@@ -1313,7 +1343,7 @@ function geocodeLink_(url) {
     } catch (err) {}
     return res;
   }
-  if (place && !/^https?:/i.test(place)) return geocodeOne_(place);
+  if (place && !/^https?:/i.test(place)) return geocodeOne_(place, biasCc);
   return null;
 }
 

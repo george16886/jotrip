@@ -667,6 +667,7 @@ function saveCell(rf, v, l) {
   const full = v ? pre + v : '';
   const op = { op: 'set', sheet: rf.sheet, row: rf.r + 1, col: rf.c + 1, v: full, old: pre + rf.v, ...(rf.mv !== undefined ? { mv: rf.mv } : {}) };
   if (link && v) op.l = link;
+  else if (rf.l && v) op.clearLink = true; // 拿掉連結：要講清楚，不然試算表可能留著原本的
   setLocal(rf.sheet, rf.r, rf.c, full, link || undefined);
   rf.v = v; rf.l = link;
   queueOps([op]);
