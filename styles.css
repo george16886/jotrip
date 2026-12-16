@@ -360,6 +360,10 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 /* 中文意思那欄至少放得下 4 個字（窄手機上不會一字一行） */
 .phrases td:last-child { min-width: 4.5em; }
 .phrase-roman { display: block; margin-top: 2px; font-size: 0.8em; color: var(--muted); }
+.phrase-new { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.phrase-new .add-row { margin-top: 0; }
+.phrase-new .phrase-out .in { flex-basis: 100%; } /* 一格一行：句子才看得完整，不然沒辦法檢查 */
+.phrase-new .primary { align-self: flex-start; padding: 9px 18px; }
 .phrases tr.tap { cursor: pointer; }
 .phrase-more small { font-weight: 400; color: var(--muted); }
 /* 日常用語單字卡：卡片高度固定，換句子時按鈕不會跑位 */

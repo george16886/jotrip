@@ -3630,17 +3630,47 @@ async function suggestPhrasesRun() {
   return true;
 }
 
+/** 新增日常用語：只填中文按「✨ 自動帶入」，其他欄會翻好填上，看過再按新增（翻譯在 worker/src/translate.js，兩種旅行都用） */
 function addPhraseForm() {
-  const head = sheet('日常用語').rows[0] || [];
-  // 有「拼音」欄（第 4 欄）的話多一格
-  const ins = ['當地語言', '英文', '中文', ...(head[3]?.v ? ['拼音'] : [])].map((p, i) => h('input', { class: 'in', placeholder: head[i]?.v || p }));
-  return h('div', { class: 'add-row' }, ins, h('button', { class: 'primary', onclick: () => {
-    if (!ins.some((x) => x.value.trim())) return;
+  const head = [0, 1, 2, 3].map((c) => val('日常用語', 0, c).trim());
+  const english = head[0] === '英文'; // 講英文的國家：英文就是當地語言，第 2 欄空著
+  const box = (c, p) => h('input', { class: 'in', placeholder: head[c] || p, 'aria-label': head[c] || p });
+  const zh = box(2, '中文'), local = box(0, '當地語言'), en = english ? null : box(1, '英文'), roman = head[3] ? box(3, '拼音') : null; // 有「拼音」欄才多一格
+  const all = [local, en, zh, roman], auto = new Map(); // auto：上次自動填的字，沒改過才會被新的蓋掉
+  const cc = tripCountry();
+  const canAuto = CFG.CF_API && !['TW', 'CN'].includes(cc) && (SPEAK_LANG[head[0]] || cc);
+  const fill = async () => {
+    const text = zh.value.trim();
+    if (autoBtn.disabled) return;
+    if (!text) { toast('請先填中文'); return zh.focus(); }
+    autoBtn.disabled = true; autoBtn.textContent = '翻譯中…'; zh.readOnly = true;
+    let j;
+    try {
+      j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/phrase', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ zh: text, lang: head[0], cc }) })).json();
+    } catch { j = { error: '連不上翻譯，請檢查網路，或自己填' }; }
+    autoBtn.disabled = false; autoBtn.textContent = '✨ 自動帶入'; zh.readOnly = false;
+    if (!j.ok) return toast(j.error || '翻譯沒有成功，請再試一次，或自己填', 4000);
+    for (const [el, v] of [[local, j.local], [en, j.en], [roman, j.roman]]) {
+      if (!el || (el.value.trim() && el.value !== auto.get(el))) continue; // 自己填的不蓋掉
+      el.value = v || ''; auto.set(el, el.value);
+    }
+    toast('翻好了，看一下再按「新增」');
+  };
+  const autoBtn = canAuto ? h('button', { type: 'button', class: 'btn', onclick: fill }, '✨ 自動帶入') : null;
+  if (autoBtn) zh.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fill(); } });
+  const add = () => {
+    if (autoBtn?.disabled || !all.some((x) => x?.value.trim())) return;
     const cols = {};
-    ins.forEach((x, i) => { if (x.value.trim()) cols[i + 1] = { v: x.value.trim() }; });
+    all.forEach((x, c) => { if (x?.value.trim()) cols[c + 1] = { v: x.value.trim() }; });
     queueOps([{ op: 'insert', sheet: '日常用語', startRow: 2, cols, checkCols: [1, 2, 3] }], { now: true, reload: true });
-    ins.forEach((x) => (x.value = ''));
-  } }, '＋'));
+    all.forEach((x) => { if (x) x.value = ''; });
+    auto.clear();
+  };
+  return h('div', { class: 'phrase-new' },
+    h('div', { class: 'add-row' }, zh, autoBtn),
+    h('div', { class: 'add-row phrase-out' }, local, roman, en),
+    autoBtn ? h('small', { class: 'muted' }, '只填中文，按「✨ 自動帶入」就會用 AI 翻好其他欄。可能翻錯，請看過再新增；不要填個人資料。') : null,
+    h('button', { type: 'button', class: 'primary', onclick: add }, '＋ 新增'));
 }
 
 /* ---------- 版面 ---------- */

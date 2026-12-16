@@ -22,7 +22,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   }
 
   const mods = {};
-  for (const m of ['ops', 'packlist', 'phrases', 'template']) {
+  for (const m of ['ops', 'packlist', 'phrases', 'template', 'translate']) {
     let err = '';
     try { mods[m] = await import(pathToFileURL(path.join(ROOT, 'worker/src', m + '.js')).href); } catch (e) { err = e.message; }
     check(!err, `worker/src/${m}.js 載入${err ? '失敗：' + err : '正常'}`);
@@ -109,6 +109,15 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check(!err && same(G.TK_TZ_CUR.map(([re, c]) => [new RegExp(re).source, c]), A.TZ_CUR.map(([re, c]) => [re.source, c])), 'Setup.gs 依時區預設的貨幣跟網站一樣');
     const form = cut("name: 'theme' }", '記帳貨幣');
     check(!err && same(G.TK_THEMES, [...form.matchAll(/value: '([^']+)' \}, '([^']+)'/g)].map((m) => [m[1], m[2]])) && same(G.TK_THEMES.map((x) => x[0]), G.SETTINGS.主題.filter(Boolean)), 'Setup.gs 的外觀選單跟網站一樣');
+  }
+
+  // 日常用語自動翻譯：語言判斷、模型回答的整理（不會真的連 AI）
+  if (mods.translate) {
+    const { targetLang, parseCard } = mods.translate;
+    check(targetLang('日文', '').key === 'ja' && targetLang('當地語言', 'JP').key === 'ja' && targetLang('', 'HK').key === 'yue' && targetLang('', 'US').key === 'en' && /Czechia/.test(targetLang('', 'CZ').name)
+      && !targetLang('', 'TW') && !targetLang('', ''), '自動翻譯認得要翻成哪種語言');
+    check(JSON.stringify(parseCard('```json\n{"local":"唔該","en":"Thanks","roman":"m4 goi1."}\n```', 'yue')) === JSON.stringify({ local: '唔該', en: 'Thanks', roman: 'm goi' })
+      && parseCard('翻不出來', 'ja') === null && parseCard('{"local":1}', 'ja') === null, '自動翻譯的回答會整理，格式不對就不用');
   }
 
   // 日常用語：Apps Script 版（WebApi.gs 的 TPL_PHRASES，tools/sync_phrases.js 產生）要跟 phrases.js 一樣

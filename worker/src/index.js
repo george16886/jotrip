@@ -10,9 +10,11 @@
 //  POST /api/t/:id             修改 {token, ops:[…]} → 讀取的格式 + {ok, results, conflicts}
 //                              刪除整趟旅行 {token, action:'delete'}
 //                              換編輯密碼 {token: 舊密碼, action:'password', password: 新密碼} → {ok, changed}
+//  POST /api/phrase            日常用語自動翻譯 {zh, lang（「日文」）, cc} → {ok, local, en, roman}（Workers AI，兩種旅行都用，不用密碼）
 //  排程（每天）                 旅程最後一天過後 KEEP_DAYS 天自動刪除
 import { buildTrip, SHEETS } from './template.js';
 import { applyOp, SETTINGS, titleOp } from './ops.js';
+import { targetLang, translatePhrase } from './translate.js';
 
 const KIT_VERSION = 2; // 2：有「設定」分頁（整趟旅行的主題）
 const MAX_DATA = 1800 * 1000; // 位元組（UTF-8）：D1 一格最多 2 MB
@@ -20,6 +22,8 @@ const MAX_BODY = 200 * 1024;
 const PW_FAILS_PER_IP = 20;    // 同一個 IP 10 分鐘內最多錯幾次密碼（所有旅行加起來）
 const PW_FAILS_PER_TRIP = 100; // 同一趟旅行 10 分鐘內最多錯幾次（擋分散的猜測；比較高，免得被人故意鎖住）
 const GEOCODE_PER_IP_PER_DAY = 600;
+const PHRASE_PER_IP_PER_DAY = 60;
+const PHRASE_PER_DAY = 1000; // 整個網站一天最多翻幾句：一句大約 3 neurons，最長的句子也不會超過每天的免費額度
 const CREATE_PER_IP_PER_DAY = 20;
 const CREATE_PER_DAY = 1000;
 const KEEP_DAYS = 30; // 旅程結束後保留幾天
@@ -57,6 +61,7 @@ export default {
         if (!success) return fail('請求太頻繁，請稍後再試', 429);
       }
       if (url.pathname === '/api/trips' && req.method === 'POST') return await createTrip(req, env);
+      if (url.pathname === '/api/phrase' && req.method === 'POST') return await phraseRoute(req, env);
       const m = /^\/api\/t\/([A-Za-z0-9]{12})$/.exec(url.pathname);
       if (m && req.method === 'GET') {
         const bm = url.searchParams.get('b') || '';
@@ -205,6 +210,23 @@ async function snapshot(env, deleted) {
       env.DB.prepare('INSERT INTO stats (day, k, n) VALUES (?1, ?2, ?3) ON CONFLICT(day, k) DO UPDATE SET n = ?3').bind(day, 'deleted', deleted || 0),
     ]);
   } catch (e) { console.error('snapshot', e.message); }
+}
+
+/* ---------- 日常用語自動翻譯 ---------- */
+
+async function phraseRoute(req, env) {
+  const body = await readBody(req);
+  const zh = String(body.zh || '').replace(/\s+/g, ' ').trim();
+  if (!zh) return fail('請先填中文');
+  if (zh.length > 60) return fail('句子太長了，請在 60 個字以內');
+  const L = targetLang(String(body.lang || ''), body.cc);
+  if (!L) return fail('認不出目的地的語言，請自己填');
+  if (!env.AI) return fail('自動翻譯還沒開放', 503);
+  if (!(await bump(env, 'ph:' + (await ipKey(req)), PHRASE_PER_IP_PER_DAY))) return fail('今天自動翻譯太多次了，請明天再試，或自己填', 429);
+  if (!(await bump(env, 'ph-all', PHRASE_PER_DAY))) return fail('今天的自動翻譯用完了，請明天再試，或自己填', 429);
+  let card = null;
+  try { card = await translatePhrase(env, L, zh); } catch (e) { console.error('phrase', e.message); } // 不記句子內容
+  return card ? json({ ok: true, ...card }) : fail('翻譯沒有成功，請再試一次，或自己填', 502);
 }
 
 /* ---------- 建立 ---------- */

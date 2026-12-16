@@ -14,6 +14,10 @@ name = "RL"
 namespace_id = "1001"
 simple = { limit = 300, period = 60 }
 
+# 日常用語的自動翻譯（src/translate.js）。免費額度每天 10,000 neurons，次數上限在 index.js 的 PHRASE_*
+[ai]
+binding = "AI"
+
 # Workers Logs：後台 Workers & Pages → tripkit-api → Logs 看每個請求和錯誤原因（保留幾天）
 [observability]
 enabled = true
