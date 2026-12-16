@@ -1199,26 +1199,27 @@ function tplPlaces_(eat, spot, T) {
 
 /**
  * 物品：每一列 A 欄是分類，右邊一格一個物品；第 1 列某一欄寫「須採購」，那欄往下是要買的東西
- * 清單依目的地和季節（TPL_PACK，跟 Cloudflare 版同一份 packlist.js）；T.pack === false 就不放
+ * 第 1 列是出發前要辦的事；清單依目的地和季節（TPL_PACK，跟 Cloudflare 版同一份 packlist.js），T.pack === false 就不放
  */
 function tplPack_(sh, T) {
   var buyCol = 7;
-  var rows = tplPackRows_(T);
+  var rows = [tplPrepRow_(T)].concat(tplPackRows_(T)); // 選「空白」也帶出發前要辦的事，跟 Cloudflare 版一樣
   rows.forEach(function (row, i) { sh.getRange(i + 1, 1, 1, row.length).setValues([row]); });
-  if (rows.length) sh.getRange(1, 1, rows.length, 1).setFontWeight('bold');
+  sh.getRange(1, 1, rows.length, 1).setFontWeight('bold');
   sh.getRange(1, buyCol).setValue('須採購').setFontWeight('bold');
   if (T.sample) sh.getRange(2, buyCol).setValue('旅行用分裝瓶');
 }
 
 /** 物品分頁每一列的內容：[分類, 物品…]，物品跳過第 7 欄（須採購），那格留空 */
+function tplSkipBuy_(r) { return r.length > 6 ? r.slice(0, 6).concat([''], r.slice(6)) : r; }
 function tplPackRows_(T) {
   if (T.pack === false) return [];
-  return TPL_PACK.packList({ cc: T.cc, start: T.start, days: T.days }).map(function (r) {
-    return r.length > 6 ? r.slice(0, 6).concat([''], r.slice(6)) : r;
-  });
+  return TPL_PACK.packList({ cc: T.cc, start: T.start, days: T.days }).map(tplSkipBuy_);
 }
+/** 第 1 列：出發前要辦的事（依目的地國家） */
+function tplPrepRow_(T) { return tplSkipBuy_(TPL_PACK.PREP[T.cc] || TPL_PACK.PREP._); }
 
-// packlist:start（tools/sync_packlist.js 從 worker/src/packlist.js 產生，不要手改）
+// packlist:start（tools/sync_packlist.js 從 worker/src/packlist.js 和 template.js 的 PREP 產生，不要手改）
 var TPL_PACK = (function () {
 // 建議行李清單：依目的地國家、出發月份（季節）、天數產生。
 // 伺服器建立新旅行（template.js）、網頁行李頁的「補上建議」、範例旅行（demo.js）都用這一份。
@@ -1274,7 +1275,16 @@ function packList(T = {}) {
 
 /** 比對用：去掉括號裡的說明和空白（「行動電源（隨身帶…）」跟「行動電源」算同一樣） */
 const packKey = (v) => String(v || '').replace(/[（(][^）)]*[）)]/g, '').replace(/\s+/g, '').trim();
-return { packList, packKey, seasonOf };
+
+/** 出發前要辦的事：[分類, 項目…]，依國家；_ 是其他國家 */
+const PREP = {
+  JP: ['✅ 出發前要辦', 'Visit Japan Web 填好', '護照效期 6 個月以上', '網卡／eSIM', 'Suica／ICOCA 加進手機', '換日圓', '旅遊保險', '線上報到（起飛前 24 小時）'],
+  KR: ['✅ 出發前要辦', '確認 K-ETA／入境卡規定', '護照效期 6 個月以上', '網卡／eSIM', 'T-money 交通卡', '下載 Naver Map', '換韓圓', '旅遊保險', '線上報到（起飛前 24 小時）'],
+  TH: ['✅ 出發前要辦', 'TDAC 泰國數位入境卡（入境前 3 天內）', '護照效期 6 個月以上', '網卡／eSIM', '下載 Grab', '換泰銖', '旅遊保險', '線上報到（起飛前 24 小時）'],
+  US: ['✅ 出發前要辦', 'ESTA（出發前 72 小時以上申請）', '護照效期 6 個月以上', '網卡／eSIM', '換美金', '旅遊保險（含醫療）', '線上報到（起飛前 24 小時）'],
+  _: ['✅ 出發前要辦', '確認簽證／入境規定', '護照效期 6 個月以上', '網卡／eSIM', '換外幣', '信用卡開通海外刷卡', '旅遊保險', '線上報到（起飛前 24 小時）'],
+};
+return { packList, packKey, seasonOf, PREP };
 })();
 // packlist:end
 

@@ -115,7 +115,7 @@
 | 日常用語的語言 | `worker/src/phrases.js` 的 `LANGS`、`COUNTRY_LANG` | 加一種語言時也要加：唸出來（`app.js` 的 `SPEAK_LANG`）、自動帶入（`worker/src/translate.js` 的 `NAMES`，有拼音的再加 `ROMAN`） |
 | 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；`WebApi.gs` 的 `applyOp_` 要有一樣的行為（手動維持） |
 | 建立旅行的外觀、記帳貨幣選單 | `app.js` 的 `createTripForm` | `Setup.gs` 的 `TK_THEMES`、`TK_CURRENCIES`、`TK_TZ_CUR`（手動維持，`tools/test.js` 會檢查） |
-| 出發前要辦 | `app.js` 和 `worker/src/template.js` 的 `PREP` | 兩邊要一起改 |
+| 出發前要辦 | `worker/src/template.js` 的 `PREP` | `WebApi.gs` 的 `TPL_PACK.PREP`（`tools/sync_packlist.js` 產生）；`app.js` 的 `PREP` 手動維持，`tools/test.js` 會檢查 |
 
 `worker/src` 的這些模組網頁也會載入（`index.js`、`translate.js` 只有 Worker 用），所以 `deploy.yml` 和 `sw.js` 的檔案清單都要有它們。
 
@@ -198,7 +198,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 | `worker/` | 在 `worker/` 執行 `npx wrangler deploy` |
 | `apps-script/` | `node tools/deploy.js` 推到範本試算表，之後新複製的試算表就是新版 |
 | `worker/src/phrases.js` | 先跑 `node tools/sync_phrases.js` 同步到 `WebApi.gs`，再照上面部署 |
-| `worker/src/packlist.js` | 先跑 `node tools/sync_packlist.js` 同步到 `WebApi.gs`，再照上面部署（只能用 Apps Script 也有的語法） |
+| `worker/src/packlist.js`、`template.js` 的 `PREP` | 先跑 `node tools/sync_packlist.js` 同步到 `WebApi.gs`，再照上面部署（只能用 Apps Script 也有的語法） |
 
 部署、`git push` 是分開的兩件事，各自要做。
 

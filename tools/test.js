@@ -150,6 +150,13 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
       const rows = ctx.tplPackRows_({ cc: 'JP', start: '2027-01-20', days: 7 });
       check(rows.length > 0 && rows.every((r) => !r[6]), 'Apps Script 版行李清單沒有蓋到「須採購」那欄');
       check(ctx.tplPackRows_({ cc: 'JP', start: '2027-01-20', days: 7, pack: false }).length === 0, 'Apps Script 版選「空白」就不放行李');
+      // 出發前要辦：template.js、WebApi.gs（同步產生）、app.js 三份要一樣
+      const prepOf = (f) => { const m = /^const PREP = (\{\n[\s\S]*?\n\});$/m.exec(read(f).replace(/\r\n/g, '\n')); return m && vm.runInNewContext('(' + m[1] + ')'); };
+      const T1 = prepOf('worker/src/template.js'), A1 = prepOf('app.js'), G1 = ctx.TPL_PACK.PREP;
+      const bad = !T1 || !A1 || !G1 ? ['找不到'] : [...new Set([T1, A1, G1].flatMap(Object.keys))].filter((k) => JSON.stringify(T1[k]) !== JSON.stringify(G1[k]) || JSON.stringify(T1[k]?.slice(1)) !== JSON.stringify(A1[k]?.[1]));
+      check(!bad.length, `出發前要辦的清單三份一樣${bad.length ? `（${bad.join('、')}；WebApi.gs 跑 node tools/sync_packlist.js）` : ''}`);
+      const p = ctx.tplPrepRow_({ cc: 'JP' });
+      check(/出發前/.test(p[0]) && !p[6] && p.filter(Boolean).length === T1.JP.length, 'Apps Script 版第 1 列是出發前要辦，沒有蓋到「須採購」');
     }
     if (!err) {
       const text = ['7-11', '1/2', '50%', '10:30', '0912345678', '12345678901234567', '=1+1', 'TRUE', '1月2日', '$100', '7－11'];
