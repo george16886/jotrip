@@ -1,6 +1,7 @@
 # JoTrip Threads 串文（J 人 P 人版）
 
 影片：ad.mp4（附在第 1 則）
+已發文：https://www.threads.com/@george16886/post/Dgw_CPsjdCy
 每則都在 500 字以內，照順序一則一則回覆在自己的貼文下面。
 
 ---
@@ -169,5 +170,6 @@ AI 還是可能翻錯，過敏、看病這種重要的句子，記得再找懂�
 
 🚀 開一趟新的旅行：https://george16886.github.io/jotrip/?new
 🎬 YouTube 影片：https://www.youtube.com/shorts/nfN_5J3fktU
+🧵 JoTrip 是什麼？完整介紹在這串：https://www.threads.com/@george16886/post/Dgw_CPsjdCy
 
 哪裡不好用，或還想要什麼功能，留言跟我說 🙌
