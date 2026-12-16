@@ -149,7 +149,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 - 「建立旅行網頁」建好分頁後，同一個對話框會帶著使用者到 Apps Script 按一次「部署」，把 `/exec` 網址貼回來（部署預設值來自 `appsscript.json` 的 `webapp`）。
 - 為什麼不自動部署：用 Apps Script API 從試算表裡部署，需要在程式的 Google Cloud 專案啟用 API。複製試算表時 Google 自動建立的預設專案，一般使用者沒辦法啟用（實測錯誤：`Apps Script API has not been used in project … or it is disabled`）。
 - 整趟旅行的外觀預設和記帳貨幣存在試算表的「設定」分頁。
-- 網頁上設定住幾晚、租車幾天、加交通和航班，用的是 `WebApi.gs` 的 `setStay`、`insert`（`kit` 4 以上）；舊的試算表不會出現這些按鈕。住宿變動時，`setStay_` 會一起更新範本那種「從上一站約多久」公式，自己改過起點的不動。
+- 網頁上設定住幾晚、租車幾天、加交通和航班，用的是 `WebApi.gs` 的 `setStay`、`insert`（`kit` 4 以上）；舊的試算表不會出現這些按鈕。住宿或地址有改時，`travelFormulas_` 會在整批存完後更新範本那種「從上一站約多久」公式（沒填地址的住宿不當起點），自己改過起點的不動。
 - 網頁上換編輯密碼用 `password_`（`kit` 7 以上，`action:'password'`，跟 Worker 一樣要舊密碼），改的是指令碼屬性 `EDIT_TOKEN`；試算表選單的「更改編輯密碼」不用舊密碼。
 - 網頁上改日期、成員用 `daysOp_`、`memberOp_`（`kit` 6 以上），規則跟 `ops.js` 一樣。成員的修改紀錄存在指令碼屬性 `MEMBER_LOG`，讀取時放進 `記帳` 的 `mver`、`mlog`。改成員會真的插入或刪掉一欄，並更新第 2～4 列和分類小計的公式；欄位排法跟範本不同（成員從 C 欄連續排，接著分攤、TOTAL）就不動，請使用者在試算表改。
 - 以前複製的試算表要自己更新程式，步驟在網站的 `help.html#update-sheet`。

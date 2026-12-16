@@ -120,6 +120,8 @@ function doPost(e) {
       if (r.conflict) conflicts.push({ i: i, current: r.current });
       results.push(Object.assign({ i: i }, r));
     });
+    // 交通時間只是附加的：公式沒更新成功，剛才的修改一樣算存好
+    try { travelFormulas_(ss.getSheetByName('行程表'), body.ops, results); } catch (err) { Logger.log('交通時間公式沒更新：' + err.message); }
     SpreadsheetApp.flush();
     if (batchKey) cache.put(batchKey, '1', 21600);
     var data = readAll_(body.sheets);
@@ -589,24 +591,33 @@ function setStay_(sh, op) {
     sh.getRange(r1, col, rows, n).mergeAcross();
   }
   if (op.del) for (var i = 0; i < rows; i++) if (fx[i][col - 1]) sh.getRange(r1 + i, col).clearContent();
-  // 交通時間只是附加的：公式沒更新成功也不影響住宿
-  try { travelFormulas_(sh, r1, col, !!op.del); } catch (e) { Logger.log('交通時間公式沒更新：' + e.message); }
   return { ok: true };
 }
 
 /**
- * 住宿變動後，更新「從上一站約多久」的公式：第一間從抵達機場算，後面每間從上一間的地址算。
+ * 整批改完後，住宿或住宿的地址有變就更新「從上一站約多久」的公式：第一間從抵達機場算，後面每間從上一間有填地址的算。
  * 只動範本那種（有 "auto"）的公式，和剛新增那間的空格；自己改過起點的、自己打的字都不動。
  */
 var TRAVEL_RE_ = /^=GOOGLEMAPS_DURATION\(/i;
-function travelFormulas_(sh, rStay, col, del) {
-  if (typeof GOOGLEMAPS_DURATION !== 'function' || typeof groundBlock_ !== 'function') return; // 沒有 Travel.gs，或是舊版
+function travelFormulas_(sh, ops, results) {
+  if (!sh || typeof GOOGLEMAPS_DURATION !== 'function' || typeof groundBlock_ !== 'function') return; // 沒有 Travel.gs，或是舊版
+  var edits = (Array.isArray(ops) ? ops : []).filter(function (op, i) {
+    return op.sheet === '行程表' && (op.op === 'setStay' || op.op === 'set') && results[i] && results[i].ok;
+  });
+  if (!edits.length) return;
   var last = sh.getLastRow(), width = sh.getLastColumn();
   var A = sh.getRange(1, 1, last, 1).getDisplayValues().map(function (x) { return x[0].trim(); });
-  if (A[rStay - 1] !== '住宿') return; // 租車也用 setStay，跟住宿無關
+  var rStay = A.indexOf('住宿') + 1;
+  if (!rStay) return;
   var rAddr = A.indexOf('地址', rStay) + 1, rAir = A.indexOf('天上交通') + 1, rHotel = A.indexOf('酒店', rStay) + 1;
   var ground = groundBlock_(sh);
   if (!rAddr || !rAir || !ground) return;
+  var fresh = {}, changed = false; // fresh：剛設定住幾晚的那幾欄（新增的住宿）
+  edits.forEach(function (op) {
+    if (op.op === 'setStay' ? op.label === '住宿' : Number(op.row) === rAddr) changed = true; // 租車也用 setStay，跟住宿無關
+    if (op.op === 'setStay' && op.label === '住宿' && !op.del) fresh[op.col] = true;
+  });
+  if (!changed) return;
   var row = function (r) { return r ? sh.getRange(r, 1, 1, width).getDisplayValues()[0] : []; };
   var days = row(1), name = row(rStay + 1), hotel = row(rHotel), addr = row(rAddr), travel = row(rStay);
   var fx = sh.getRange(rStay, 1, 1, width).getFormulas()[0];
@@ -619,8 +630,8 @@ function travelFormulas_(sh, rStay, col, del) {
   var airport = '$C$' + (rAir + 3);
   var prev = '';
   for (var c = 2; c <= lastDay; c++) {
-    var isNew = c === col && !del, m = auto.exec(fx[c - 1] || '');
-    var stay = !(c === col && del) && (isNew || spans[c] || m || name[c - 1] || hotel[c - 1] || addr[c - 1]);
+    var isNew = !!fresh[c], m = auto.exec(fx[c - 1] || '');
+    var stay = isNew || spans[c] || m || name[c - 1] || hotel[c - 1] || addr[c - 1];
     if (!stay) continue;
     var from = prev || airport;
     var old = m ? plain(m[1]) : '';
@@ -628,7 +639,7 @@ function travelFormulas_(sh, rStay, col, del) {
     if (m ? ours && old !== plain(from) && !(!prev && old === plain(airport)) : isNew && !fx[c - 1] && !travel[c - 1]) {
       sh.getRange(rStay, c).setFormula('=GOOGLEMAPS_DURATION(' + from + ', ' + columnLetter_(c) + rAddr + ', "auto", $B$' + ground[0] + ':$' + columnLetter_(lastDay + 1) + '$' + ground[1] + ', ' + c + ')');
     }
-    prev = columnLetter_(c) + rAddr;
+    if (addr[c - 1].trim()) prev = columnLetter_(c) + rAddr; // 沒填地址的算不出來，不拿來當下一間的起點
     if (spans[c]) c = spans[c];
   }
 }

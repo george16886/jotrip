@@ -1797,10 +1797,13 @@ function openDriver(target) {
 function closeDriver() { state.driver = null; document.body.classList.remove('sheet-open'); render(); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.driver) closeDriver(); });
 
+/** 查到的地址去掉開頭的國名 */
+const noCountry = (a) => String(a || '').replace(/^(日本|대한민국|中華民國|台灣|中国|中國)[、,\s]*/, '').trim();
+
 function driverOverlay() {
   const t = state.driver;
   const g = geoCache[t.q];
-  const ja = (g?.addr || '').replace(/^(日本|대한민국|中華民國|台灣|中国|中國)[、,\s]*/, '');
+  const ja = noCountry(g?.addr);
   const ask = DRIVER_ASK[g?.cc || tripCountry()] || DRIVER_ASK._;
   const big = t.local || t.name;
   return h('div', { class: 'driver', role: 'dialog', 'aria-modal': 'true', 'aria-label': '給司機看' },
@@ -1882,12 +1885,18 @@ function addStayButton(d, P) {
     if (!ensureToken()) return;
     const r = await uiDialog({ title: '新增住宿（從今晚開始）', ok: '新增', fields: [
       { name: 'name', label: '住宿名稱', placeholder: '例如：京都車站前飯店' },
-      { name: 'addr', label: '地址或 Google 地圖連結', hint: '選填，地圖和給司機看會比較準', placeholder: '貼上地址或 maps.app.goo.gl/…', tip: true }] });
+      { name: 'addr', label: '地址或 Google 地圖連結', hint: '選填，地圖和給司機看會比較準。貼連結會自動帶出地址', placeholder: '貼上地址或 maps.app.goo.gl/…', tip: true }] });
     const name = (r?.name || '').trim();
     if (!name) return;
     const addr = (r.addr || '').trim();
     const isLink = /^https?:\/\//i.test(addr);
     toast('新增住宿中…');
+    // 只貼了地圖連結：順便查出地址填進去，給司機看、算「從上一站約多久」都要用（查太久或查不到就不填）
+    let text = isLink ? '' : addr;
+    if (isMapLink(addr) && linkGeo()) {
+      await Promise.race([geocodeAll([addr]).catch(() => {}), new Promise((done) => setTimeout(done, 12000))]);
+      text = noCountry(geoCache[addr]?.addr);
+    }
     await load(true, true).catch(() => {}); // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
     const P2 = parsePlan();
     if (!P2.stayRows || P2.days.find((x) => x.c === d.c)?.stay) { render(); return toast('這晚剛被別人填了住宿'); }
@@ -1897,7 +1906,7 @@ function addStayButton(d, P) {
     const onHotel = isMapLink(addr) && P2.rHotel >= 0;
     const ops = [stayOp(P2, d.c, 1), put(R0 + 1, name, isLink && !onHotel ? addr : '')];
     if (onHotel) ops.push(put(P2.rHotel, name, addr));
-    else if (addr && !isLink && P2.rAddr >= 0) ops.push(put(P2.rAddr, addr));
+    if (text && P2.rAddr >= 0) ops.push(put(P2.rAddr, text));
     queueOps(ops, { now: true, reload: true });
   } }, '＋ 新增住宿（從今晚開始）');
 }
