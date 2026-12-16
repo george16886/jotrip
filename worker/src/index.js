@@ -17,6 +17,7 @@ import { applyOp, SETTINGS, titleOp } from './ops.js';
 import { targetLang, translatePhrase } from './translate.js';
 
 const KIT_VERSION = 2; // 2：有「設定」分頁（整趟旅行的主題）
+const KEEP_BATCHES = 200; // 記住最近幾次存檔的代號：重送之前可能有別人存過
 const MAX_DATA = 1800 * 1000; // 位元組（UTF-8）：D1 一格最多 2 MB
 const MAX_BODY = 200 * 1024;
 const PW_FAILS_PER_IP = 20;    // 同一個 IP 10 分鐘內最多錯幾次密碼（所有旅行加起來）
@@ -355,7 +356,8 @@ async function editTrip(req, env, id) {
       return json({ ok: true, deleted: true });
     }
     // 同一批修改重送（上次網路斷掉、其實已經存到）：不再套用一次，免得記帳變兩筆
-    if (batch && row.last_batch === batch) {
+    const saved = String(row.last_batch || '').split(' ').filter(Boolean);
+    if (batch && saved.includes(batch)) {
       return json({ ...payload(row, JSON.parse(row.data)), ok: true, results: [], conflicts: [], dup: true, bookmark: db.getBookmark() || '' });
     }
     const sheets = JSON.parse(row.data);
@@ -374,7 +376,7 @@ async function editTrip(req, env, id) {
     if (new TextEncoder().encode(data).length > MAX_DATA) return fail('這趟旅行的資料太多了，請刪掉一些舊資料');
     // 樂觀鎖：別人剛好同時存檔的話重來一次
     const upd = await db.prepare('UPDATE trips SET title = ?, data = ?, version = version + 1, updated = ?, end_date = ?, last_batch = ? WHERE id = ? AND version = ?')
-      .bind(title, data, now, endDateOf(sheets, now), batch, id, row.version).run();
+      .bind(title, data, now, endDateOf(sheets, now), (batch ? [batch, ...saved] : saved).slice(0, KEEP_BATCHES).join(' '), id, row.version).run();
     if (!upd.meta.changes) continue;
     await stat(env, 'save');
     await stat(env, 'expense', ops.filter((op, i) => op?.sheet === '記帳' && (op.op === 'append' || op.op === 'insert') && results[i]?.ok).length);

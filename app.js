@@ -81,9 +81,9 @@ const num = (s) => {
   const n = parseFloat(String(s || '').replace(/[^\d.-]/g, ''));
   return isNaN(n) ? 0 : n;
 };
-/** 使用者填的數字（15,000、NT$ 15000、4 人）→ '15000'；不是一個數字（2-3、兩萬）→ null */
+/** 使用者填的數字（15,000、NT$ 15000、4 人）→ '15000'；不是一個數字（2-3、兩萬）、後面還有單位（1.5萬、15k）→ null */
 const plainNum = (s) => {
-  const m = /^[^\d.-]*(\d[\d,]*(?:\.\d+)?)[^\d]*$/.exec(String(s || '').replace(/\s/g, ''));
+  const m = /^[^\d.-]*(\d[\d,]*(?:\.\d+)?)[^\d萬万千百kK]*$/.exec(String(s || '').replace(/\s/g, ''));
   return m ? String(num(m[1])) : null;
 };
 function parseDate(s) {
@@ -516,7 +516,7 @@ function weatherFor(d) {
 
 /* 存檔佇列：ops 是還沒送的；retry 是上次網路斷掉、不確定有沒有存到的那一批（帶同一個 batch 代號重送，
  * 伺服器看到同一個代號就知道已經存過，不會重複新增）。還沒存到的都記在手機裡，關掉 App 再打開會補送。 */
-const queue = { ops: [], timer: null, busy: false, retry: null, inflight: null, gen: 0, hold: false }; // hold：密碼不對，等使用者輸入新的
+const queue = { ops: [], timer: null, busy: false, retry: null, inflight: null, gen: 0, hold: false, busyTries: 0 }; // hold：密碼不對，等使用者輸入新的
 const PENDING_KEY = NS + 'pending';
 const queuePending = () => queue.ops.length > 0 || !!queue.retry;
 const newBatchId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -580,7 +580,8 @@ async function flush() {
       }
       const err = new Error(j.error || '儲存失敗');
       err.auth = j.auth === false; // 密碼不對（可能有人換過）：修改留著，輸入新密碼後補存
-      err.rejected = !err.auth; // 伺服器拒絕：重送也沒用
+      err.busy = !err.auth && (res.status >= 500 || res.status === 429 || res.status === 409); // 伺服器暫時有問題、太忙：修改留著，等一下重送
+      err.rejected = !err.auth && !err.busy; // 伺服器拒絕：重送也沒用
       throw err;
     }
     const conflicts = j.conflicts || [];
@@ -588,6 +589,7 @@ async function flush() {
     if (conflicts.length) toast(`有 ${conflicts.length} 格已被別人改過，已改成${say('試算表上', '')}的最新內容`, 4000);
     else if (errs.length) toast(errs[0].error, 4000);
     setSaveState('✓ 已儲存');
+    queue.busyTries = 0;
     saveBookmark(j);
     saveSheetUrl(j.sheetUrl);
     delete j.ok; delete j.results; delete j.conflicts; delete j.dup; delete j.sheetUrl;
@@ -608,7 +610,8 @@ async function flush() {
     }
   } catch (e) {
     setSaveState('⚠ 儲存失敗');
-    if (!e.auth) toast('儲存失敗：' + e.message, 5000);
+    if (e.busy) { if (!queue.busyTries++) toast('伺服器暫時忙不過來，剛才的修改還留著，會自動再存', 5000); } // 重送時不一直跳
+    else if (!e.auth) toast('儲存失敗：' + e.message, 5000);
     if (e.auth) {
       queue.retry = batch;
       queue.reload = queue.reload || reload;
@@ -617,7 +620,7 @@ async function flush() {
       // 被拒絕的修改不重送，重新載入試算表，把畫面改回真正的內容
       load(true, true).catch(() => {});
     } else {
-      // 網路問題：不確定有沒有存到，同一批（同一個代號）稍後重送
+      // 網路問題、伺服器暫時有問題：不確定有沒有存到，同一批（同一個代號）稍後重送
       queue.retry = batch;
       queue.reload = queue.reload || reload;
     }
@@ -625,7 +628,7 @@ async function flush() {
     queue.busy = false;
     queue.inflight = null;
     persistQueue();
-    if (queuePending() && !queue.hold) queue.timer = setTimeout(flush, 3000);
+    if (queuePending() && !queue.hold) queue.timer = setTimeout(flush, queue.busyTries ? Math.min(3000 * 2 ** (queue.busyTries - 1), 30000) : 3000); // 伺服器忙的話，越等越久（最多 30 秒）
   }
 }
 
@@ -1935,8 +1938,8 @@ function addStayButton(d, P) {
       if (!v.name) return { msg: '請填住宿名稱', at: 'name' };
       if (v.book && !isUrl(v.book)) return { msg: '訂房網址要是 https:// 開頭的連結', at: 'book' };
       if (v.book && isUrl(link) && !isMapLink(link)) return { msg: '這格請填地址，或貼 Google 地圖的連結', at: 'addr' };
-      if (v.people && plainNum(v.people) == null) return { msg: '人數請填數字', at: 'people' };
-      if (v.price && plainNum(v.price) == null) return { msg: '總價請填數字', at: 'price' };
+      if (v.people && plainNum(v.people) == null) return { msg: '人數請填一個數字', at: 'people' };
+      if (v.price && plainNum(v.price) == null) return { msg: '總價請填一個數字，例如 15000', at: 'price' };
       // 只貼了地圖連結：順便查出地址填進去，給司機看、算「從上一站約多久」都要用（查太久或查不到就不填）
       if (isMapLink(link) && linkGeo()) await Promise.race([geocodeAll([link]).catch(() => {}), new Promise((done) => setTimeout(done, 12000))]);
       if (!(await freshData())) return { msg: OFFLINE_ADD }; // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
