@@ -3566,11 +3566,21 @@ function renderNotes() {
   const phrases = sheet('日常用語').rows;
   // r 是試算表的列（中間有空列也對得上）；第 4 欄是拼音
   const ph = phrases.map((row, r) => ({ row, r })).filter((x) => x.r > 0 && x.row?.some(Boolean));
+  // 編輯模式每一則的 ✕：刪掉那一列。拿第一個有字的格子核對，列移動過就不會刪錯
+  const delRow = (name, r, what) => h('button', { class: 'del', title: `刪除這${what}`, 'aria-label': `刪除這${what}`, onclick: async () => {
+    const cells = sheet(name).rows[r] || [], c = cells.findIndex((x) => x?.v); // 按的時候才讀：可能剛改過字
+    if (c < 0) return render();
+    const old = cells[c].v, text = (name === S ? '' : val(name, r, 2)) || old;
+    const more = name === S && cells.filter((x) => x?.v).length > 1;
+    if (!(await askOk(`刪除「${text.length > 40 ? text.slice(0, 40) + '…' : text}」？`, { ok: '刪除', danger: true, text: more ? '這一則的內容和連結會一起刪掉。' : '' }))) return;
+    if (!ensureToken()) return;
+    queueOps([{ op: 'deleteRow', sheet: name, row: r + 1, col: c + 1, old }], { now: true, reload: true });
+  } }, '✕');
   const noteRow = (n) => {
-    const li = h('li', null, n.cells.map((x) => {
+    const li = h('li', state.edit ? { class: 'note-edit' } : null, n.cells.map((x) => {
       if (!state.edit && /^https?:\/\//.test(x.v)) return h('a', { href: x.l || x.v, target: '_blank', rel: 'noopener', class: 'f' }, '🔗 ' + shortUrl(x.v));
       return field(x, { multiline: true });
-    }));
+    }), state.edit ? delRow(S, n.r, '則') : null);
     // 長按拖曳調整順序（整列搬，寫回試算表）
     if (!state.edit) holdSort(li, { onReorder: (from, to) => moveRows(S, notes.map((x) => x.r), from, to) });
     return li;
@@ -3580,11 +3590,12 @@ function renderNotes() {
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
       state.edit ? addItemForm('note', (v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
-      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => h('tr', state.edit ? null : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
-        h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true }),
+      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => h('tr', state.edit ? { class: 'phrase-edit' } : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
+        h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true, placeholder: '當地語言' }),
           state.edit ? h('div', { class: 'phrase-roman-edit' }, field(ref('日常用語', r, 3), { noLink: true, placeholder: '拼音' }))
             : cell('日常用語', r, 3)?.v ? h('small', { class: 'phrase-roman' }, cell('日常用語', r, 3).v) : null),
-        [1, 2].map((c) => h('td', null, field(ref('日常用語', r, c), { noLink: true }))))))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
+        [1, 2].map((c) => h('td', null, field(ref('日常用語', r, c), { noLink: true, placeholder: c === 1 ? '英文' : '中文' }))),
+        state.edit ? h('td', { class: 'phrase-del' }, delRow('日常用語', r, '句')) : null)))) : emptyHint(say('試算表的「日常用語」分頁還是空的。', '還沒有日常用語，按右上角 ✏️ 可以新增。')),
       ph.length && !state.edit ? h('button', { class: 'link phrase-more', onclick: () => openPhraseCard(ph.map((x) => x.r), 0) }, '🃏 用單字卡看', h('small', null, '（點句子也可以打開）')) : null,
       ['TW', 'CN'].includes(tripCountry()) ? null
         : !ph.length ? h('button', { class: 'add-sec phrase-add', onclick: suggestPhrases }, '＋ 依目的地帶入常用語', h('small', null, '打招呼、點餐、結帳、廁所、給司機看的地址…'))

@@ -356,10 +356,18 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .notes { list-style: none; padding: 0; margin: 0; }
 .notes li { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--ice); word-break: break-all; }
 .notes li > :first-child { font-weight: 700; }
+.notes .note-edit { position: relative; padding-right: 38px; }
+.note-edit .del { position: absolute; top: 12px; right: 0; } /* 刪除在右上角 */
 .phrases { width: 100%; border-collapse: collapse; }
 .phrases td { padding: 6px; border-bottom: 1px solid var(--ice); }
 /* 中文意思那欄至少放得下 4 個字（窄手機上不會一字一行） */
 .phrases td:last-child { min-width: 4.5em; }
+.phrases td.phrase-del { min-width: 0; width: 34px; padding: 6px 0 6px 4px; vertical-align: top; }
+@media (max-width: 640px) { /* 手機編輯：當地語言、拼音、英文、中文各一行，字才看得完 */
+  .phrases .phrase-edit { display: block; position: relative; padding: 8px 38px 8px 0; border-bottom: 1px solid var(--ice); }
+  .phrases .phrase-edit td { display: block; padding: 2px 0; border: 0; }
+  .phrases .phrase-edit td.phrase-del { position: absolute; top: 8px; right: 0; }
+}
 .phrase-roman { display: block; margin-top: 2px; font-size: 0.8em; color: var(--muted); }
 .phrase-new { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .phrase-new .add-row { margin-top: 0; }
