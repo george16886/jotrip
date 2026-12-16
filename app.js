@@ -87,7 +87,8 @@ function parseDate(s) {
 }
 const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
 const sameDay = (a, b) => a && b && a.toDateString() === b.toDateString();
-function isError(v) { return /^#(ERROR|REF|N\/A|VALUE|NAME)/.test(v || ''); }
+/** 試算表公式還沒有結果：出錯，或還在算（Loading...、載入中） */
+function isError(v) { return /^\s*(#(ERROR|REF|N\/A|VALUE|NAME)|loading|載入中|正在載入)/i.test(v || ''); }
 function shortUrl(u) {
   try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? '/…' : ''); } catch { return u; }
 }
@@ -247,7 +248,7 @@ function parsePlan() {
   });
   // 住宿那幾列（從 0 開始），新增住宿、改晚數用
   const stayRows = rStay >= 0 ? [rStay, rStayPrice >= 0 ? rStayPrice : rStay + 5] : null;
-  return { days, flights, stays, rPlan, airBlocks, stayRows, rAddr, groundLegs };
+  return { days, flights, stays, rPlan, airBlocks, stayRows, rHotel, rAddr, groundLegs };
 }
 
 /* ---------- 解析：吃 / 景點 ---------- */
@@ -407,6 +408,16 @@ async function load(force, quiet, auto) {
   } else {
     toast('離線中，顯示上次的資料');
   }
+}
+
+/** 刪除前先拿最新的資料（還沒存完的先存完）；拿不到（沒網路、密碼要重打）回傳 false */
+async function freshData() {
+  if (!queue.busy) await flush();
+  while (queue.busy) await new Promise((r) => setTimeout(r, 200));
+  if (queuePending()) return false;
+  const at = state.syncedAt;
+  await load(true, true).catch(() => {});
+  return state.syncedAt !== at;
 }
 
 function setData(data, { auto = false } = {}) {
@@ -1294,6 +1305,9 @@ function mapBtn(text, link) {
   return h('a', { class: 'map-btn', href, target: '_blank', rel: 'noopener', title: '在 Google 地圖開啟' }, '📍');
 }
 
+// 住宿的 📍：有 Google 地圖連結就用連結（掛在簡稱或名稱上都可以），沒有才查地址、名稱
+const stayMapBtn = (s, text) => mapBtn(text, [s.hotel?.l, s.name.l].find(isMapLink));
+
 function emptyHint(text) { return h('p', { class: 'empty' }, text); }
 
 /* ---------- 匯率（open.er-api.com，免金鑰） ---------- */
@@ -1878,9 +1892,12 @@ function addStayButton(d, P) {
     const P2 = parsePlan();
     if (!P2.stayRows || P2.days.find((x) => x.c === d.c)?.stay) { render(); return toast('這晚剛被別人填了住宿'); }
     const R0 = P2.stayRows[0];
-    const rAddr = P2.rAddr ?? -1;
-    const ops = [stayOp(P2, d.c, 1), { op: 'set', sheet: '行程表', row: R0 + 2, col: d.c + 1, v: name, old: cell('行程表', R0 + 1, d.c)?.v || '', ...(isLink ? { l: addr } : {}) }];
-    if (addr && !isLink && rAddr >= 0) ops.push({ op: 'set', sheet: '行程表', row: rAddr + 1, col: d.c + 1, v: addr, old: cell('行程表', rAddr, d.c)?.v || '' });
+    const put = (r, v, l) => ({ op: 'set', sheet: '行程表', row: r + 1, col: d.c + 1, v, old: cell('行程表', r, d.c)?.v || '', ...(l ? { l } : {}) });
+    // Google 地圖連結掛在「酒店」（簡稱）那格，📍 才會用它；名稱留給訂房網址（Airbnb、Booking）
+    const onHotel = isMapLink(addr) && P2.rHotel >= 0;
+    const ops = [stayOp(P2, d.c, 1), put(R0 + 1, name, isLink && !onHotel ? addr : '')];
+    if (onHotel) ops.push(put(P2.rHotel, name, addr));
+    else if (addr && !isLink && P2.rAddr >= 0) ops.push(put(P2.rAddr, addr));
     queueOps(ops, { now: true, reload: true });
   } }, '＋ 新增住宿（從今晚開始）');
 }
@@ -1888,7 +1905,7 @@ function addStayButton(d, P) {
 /* ---------- 路上交通：一天加第二段、第三段（還沒更新 WebApi.gs 的 Google 版在試算表插入列） ---------- */
 
 const canEditLegs = (P) => canShape() && state.edit && P.groundLegs.length > 0;
-const legEmpty = (l) => !l.price?.v && l.ground.every((g) => !g.v);
+const legEmpty = (l) => !l.price?.v && l.ground.every((g) => !g.v || isBlankEnd(g.v)); // 只剩「起點」「終點」也算空的
 
 /** 在這天加一段交通：有現成的空段落（別天加過的）就填進去，沒有才在最後一段下面插入 4 列（3 列內容＋Price） */
 function addLegOps(P, d, { name, note, price }) {
@@ -1896,8 +1913,8 @@ function addLegOps(P, d, { name, note, price }) {
   const lastFilled = d.legs.findLastIndex((l) => !legEmpty(l));
   const free = d.legs.find((l, i) => i > lastFilled && legEmpty(l) && l.price && l.ground.length >= 2 && !l.price.span && l.ground.every((g) => !g.span));
   if (free) {
-    return [[free.ground[0], name], [free.ground[1], note], [free.price, price]].filter(([, v]) => v)
-      .map(([g, v]) => ({ op: 'set', sheet: S, row: g.r + 1, col: g.c + 1, v, old: '' }));
+    return [[free.ground[0], name], [free.ground[1], note], [free.price, price]].filter(([g, v]) => v || g.v)
+      .map(([g, v]) => ({ op: 'set', sheet: S, row: g.r + 1, col: g.c + 1, v, old: g.v }));
   }
   const last = P.groundLegs.at(-1);
   const at = (last.price >= 0 ? last.price : last.to - 1) + 2; // 最後一段的下一列（從 1 開始）
@@ -1984,17 +2001,34 @@ function carDaysEditor(g, P) {
   return h('span', { class: 'car-days' }, `從 ${dateOf(g.c) ? md(dateOf(g.c)) : '這天'} 用`, sel);
 }
 
-/** 清掉這天的這一段（列留著，別天可能有用；空的段落不會顯示） */
-function delLegButton(leg, i, P) {
-  if (!canEditLegs(P) || i === 0 || legEmpty(leg)) return null;
-  const cells = [...leg.ground, leg.price].filter((g) => g?.v);
-  const span = cells.find((g) => g.span);
+/** 清掉這天的這一段（列留著，別天可能有用；空的段落不會顯示，第一段留著給人填） */
+function delLegButton(leg, i, d, P) {
+  if (!canEditLegs(P) || legEmpty(leg)) return null;
+  const own = (l) => [...l.ground, l.price].filter((g) => g?.v || g?.span);
+  // 租車橫跨好幾天：別天同一段裡的補充（還車時間、預約編號）也一起刪；別天自己的交通（看得出是巴士、JR…）留著
+  const notes = (l, days) => {
+    const s = l.ground.find((g) => g.span && isRental(g.v))?.span;
+    if (!s) return [];
+    return days.filter((x) => x.c !== d.c && x.c >= s[0] && x.c <= s[1]).flatMap((x) => x.legs[i].ground)
+      .filter((g) => g.v && !g.span && (/取車|還車|預約/.test(g.v) || !transportIcon(g.v)));
+  };
+  // 比內容、不比列號：別人加了別段，列會往下移，但還是同一段
+  const sig = (l, days) => JSON.stringify([own(l), notes(l, days)].map((a) => a.map((g) => [g.c, g.v, g.span])));
   return h('button', { class: 'link danger del-leg', onclick: async () => {
-    if (!(await askOk(`刪除「${groundItem(leg)}」這段交通？`, { ok: '刪除', danger: true, text: span ? '這段合併了好幾天，會一起刪掉。' : '' }))) return;
+    const spans = own(leg).some((g) => g.span), more = notes(leg, P.days).filter((g) => !isBlankEnd(g.v));
+    const dateOf = (c) => md(P.days.find((x) => x.c === c).date);
+    const text = [spans ? '這段橫跨好幾天，會整段一起刪掉。' : '', more.length ? '這些說明也會一起刪：\n' + more.map((g) => `${dateOf(g.c)} ${g.v}`).join('\n') : ''].filter(Boolean).join('\n');
+    if (!(await askOk(`刪除「${groundItem(leg)}」這段交通？`, { ok: '刪除', danger: true, text }))) return;
     if (!ensureToken()) return;
-    queueOps([...cells.map((g) => ({ op: 'set', sheet: g.sheet, row: g.r + 1, col: g.c + 1, v: '', old: g.v })),
+    const before = sig(leg, P.days);
+    toast('刪除交通中…');
+    // 先拿最新的：別人可能剛加了一段，列會往下移。取消合併只看列號，拿不到最新的就不能刪，不然會拆到別列
+    if (!(await freshData()) && spans) return toast('現在連不上，這段橫跨好幾天，請連上網路再刪', 4000);
+    const { days } = parsePlan(), now = days.find((x) => x.c === d.c)?.legs[i];
+    if (!now || sig(now, days) !== before) { render(); return toast('這段交通剛被別人改過，請再試一次'); }
+    queueOps([...[...own(now), ...notes(now, days)].filter((g) => g.v).map((g) => ({ op: 'set', sheet: g.sheet, row: g.r + 1, col: g.c + 1, v: '', old: g.v })),
       // 合併也一起拿掉，不然別天填這一列會跑到這天
-      ...[...leg.ground, leg.price].filter((g) => g?.span).map((g) => mergeOp(g.r, g.c, 1))], { now: true, reload: true });
+      ...own(now).filter((g) => g.span).map((g) => mergeOp(g.r, g.c, 1))], { now: true, reload: true });
   } }, '刪除這段交通');
 }
 
@@ -2125,7 +2159,7 @@ function renderOverview(P) {
       return h('div', { class: 'stay-row' },
         h('div', { class: 'stay-dates' }, from && to ? h('span', null, md(from.date) + '–', h('wbr'), md(addDay(to.date, 1))) : '', h('small', null, `${nights} 晚`)),
         h('div', { class: 'stay-main' }, field(s.name, { cls: 'strong' }), h('div', { class: 'muted', translate: 'no' }, field(s.addr)), s.price?.v ? h('div', { class: 'muted' }, money(num(s.price.v)), stayExpenseBtn(s)) : null),
-        mapBtn(s.addr?.v || s.name.v, s.hotel?.l));
+        stayMapBtn(s, s.addr?.v || s.name.v));
     }))));
   const tr = transportCard(P);
   if (tr) cards.push(sortCard('overview', 'transport', tr));
@@ -2162,7 +2196,28 @@ function flightCard(f, days) {
         ? h('span', { class: 'fl-no' }, field(f.dep[0], { placeholder: '航空公司', noLink: true }), field(f.arr[0], { placeholder: '航班號碼', noLink: true }))
         : h('b', { class: 'fl-no' }, [f.dep[0]?.v, f.arr[0]?.v].filter(Boolean).join(' ')),
       f.who.v || state.edit ? h('span', { class: 'fl-who' }, '👤 ', field(f.who, { placeholder: `誰搭這班，例如${parseMoney().names.slice(0, 2).join('、') || '小明、小華'}`, noLink: true })) : null),
-    h('div', { class: 'fl-body' }, side(f.dep, '出發'), h('div', { class: 'fl-arrow' }, '✈'), side(f.arr, '抵達')));
+    h('div', { class: 'fl-body' }, side(f.dep, '出發'), h('div', { class: 'fl-arrow' }, '✈'), side(f.arr, '抵達')),
+    state.edit ? h('button', { class: 'link danger del-flight', onclick: () => delFlight(f) }, '刪除這班') : null);
+}
+
+/** 這班航班寫在哪些格子：出發、抵達各 4 格，加上面「誰搭這班」（A 欄那格是「天上交通」標籤，不動） */
+const airCells = (f) => [...f.dep, ...f.arr, ...[f.a, f.b].filter((c) => c > 0).map((c) => ref('行程表', f.who.r, c))].filter((x) => x.v);
+async function delFlight(f) {
+  // 用畫面上最新的內容：剛打的字已經在 state.data，f 可能是打字前的
+  const find = (list, want) => list.find((x) => x.a === f.a && (want === undefined ? x.k === f.k : sig(x) === want));
+  const sig = (x) => JSON.stringify(airCells(x).map((y) => [y.c, y.v])); // 比內容、不比列號：別人加了別班，列會往下移
+  const cur = find(parsePlan().flights) || f;
+  if (!airCells(cur).length) { state.flightDraft = null; return render(); } // 剛按新增、還沒填
+  const no = [cur.dep[0]?.v, cur.arr[0]?.v].map((v) => (v || '').trim()).filter(Boolean).join(' ');
+  if (!(await askOk(`刪除${no ? `「${no}」這班` : '這班'}航班？`, { ok: '刪除', danger: true }))) return;
+  if (!ensureToken()) return;
+  const before = sig(cur);
+  toast('刪除航班中…');
+  await freshData();
+  const now = find(parsePlan().flights, before);
+  if (!now) { render(); return toast('這班航班剛被別人改過，請再試一次'); }
+  state.flightDraft = null;
+  queueOps(airCells(now).map((x) => ({ op: 'set', sheet: x.sheet, row: x.r + 1, col: x.c + 1, v: '', old: x.v })), { now: true, reload: true });
 }
 
 /* ---------- 誰先回家：大家搭不同天的飛機回家 ---------- */
@@ -2461,7 +2516,8 @@ function renderDay(d, idx, P) {
       h('div', null, h('small', { class: 'muted' }, '區域'), field(d.region, { placeholder: '例如：東京都、大阪市 -> 京都市', empty: h('span', { class: 'muted' }, '—') }))),
     shareBtn('day', d));
 
-  const flights = d.flights.length ? h('section', { class: 'card' }, h('h2', null, ico('plane'), '航班'), d.flights.map((f) => flightCard(f, P.days))) : null;
+  const flights = d.flights.length || (state.edit && P.airBlocks.length) ? h('section', { class: 'card' }, h('h2', null, ico('plane'), '航班'), d.flights.map((f) => flightCard(f, P.days)),
+    state.edit ? h('button', { class: 'btn add-day', onclick: () => startFlight(d.c) }, '＋ 新增航班') : null) : null;
 
   const s = d.stay;
   const stay = h('section', { class: 'card' },
@@ -2472,7 +2528,7 @@ function renderDay(d, idx, P) {
       h('div', { class: 'stay-name' }, field(s.name, { cls: 'strong', placeholder: '住宿名稱（可加 Airbnb 連結）' })),
       h('dl', { class: 'kv' },
         s.hotel ? [h('dt', null, '簡稱'), h('dd', null, field(s.hotel, { placeholder: '例如：2 Chome-9-9 Ironai', empty: '—' }))] : null,
-        s.addr ? [h('dt', null, '地址'), h('dd', null, field(s.addr, { placeholder: '地址', empty: '—' }), h('span', { class: 'kv-btns' }, state.edit ? null : driverBtn(stayTarget(s)), mapBtn(s.addr.v, s.hotel?.l)))] : null,
+        s.addr ? [h('dt', null, '地址'), h('dd', null, field(s.addr, { placeholder: '地址', empty: '—' }), h('span', { class: 'kv-btns' }, state.edit ? null : driverBtn(stayTarget(s)), stayMapBtn(s, s.addr.v)))] : null,
         s.people ? [h('dt', null, '人數'), h('dd', null, field(s.people, { numeric: true, noLink: true, empty: '—' }))] : null,
         s.price ? [h('dt', null, '價格'), h('dd', null, field(s.price, { numeric: true, noLink: true, display: (v) => money(num(v)), empty: '—' }), stayExpenseBtn(s))] : null,
         s.travel?.v && !isError(s.travel.v) && s.s === d.c ? [h('dt', null, '交通'), h('dd', null, `${carSpan(d) ? '🚗' : '🚆'} 從上一站約 ${travelText(s.travel.v)}`)] : null),
@@ -2507,7 +2563,7 @@ function renderDay(d, idx, P) {
       })),
       l.price && (l.price.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(l.price, { numeric: true, noLink: true }), l.price.span && l.price.v ? '（整段）' : null,
         num(l.price.v) && !state.edit && !groundLogged(l) ? h('button', { class: 'link ground-expense', onclick: () => groundExpense(d, l) }, '💰 記到帳上') : null) : null,
-      delLegButton(l, li, P)) : null),
+      delLegButton(l, li, d, P)) : null),
     addLegButton(d, P),
     regionEnds ? routeBtn(regionEnds, !!car) : null,
     car && !state.edit ? carCard(d, car) : null) : null;
@@ -2743,10 +2799,14 @@ function renderPlaces() {
       h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
       regions.length > 1 ? h('div', { class: 'tags' }, chip('region', 'all', '所有地區'), regions.map((r) => chip('region', r, r))) : null),
     shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => placeSort(p, h('article', { class: 'card place' },
-      h('div', { class: 'place-head' },
+      h('div', { class: 'place-head' }, h('div', { class: 'place-tags' },
         h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.sheet === '吃' ? (p.cat || '美食') : (p.cat || '景點')),
         p.region?.v && !state.edit ? h('span', { class: 'pill' }, p.region.v) : null,
         days.filter((d) => plannedOn(p, d)).map((d) => h('span', { class: 'pill planned' }, `📌 ${md(d.date)}`))),
+        state.edit ? h('button', { class: 'del', 'aria-label': '刪除這筆', title: '刪除這筆', onclick: async () => {
+          if (!(await askOk(`從「${p.sheet}」刪除「${p.name.v}」？`, { ok: '刪除', danger: true }))) return;
+          queueOps([{ op: 'deleteRow', sheet: p.sheet, row: p.r + 1, col: p.C.name + 1, old: p.name.v }], { now: true, reload: true });
+        } }, '✕') : null),
       h('h3', null, field(p.name, { placeholder: '名稱' })),
       p.local ? h('div', { class: 'jp', translate: 'no' }, field(p.local, { placeholder: '當地語言名稱', noLink: true })) : null,
       state.edit && p.region ? h('div', null, field(p.region, { placeholder: '地區，例如：小樽市', noLink: true })) : null,
@@ -2757,11 +2817,7 @@ function renderPlaces() {
         h('a', { class: 'btn', href: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.addr?.v || p.local?.v || p.name.v), target: '_blank', rel: 'noopener' }, '🧭 導航'),
         h('button', { class: 'btn', onclick: () => showOnMap(p) }, '🗺️ 地圖上看'),
         driverBtn({ name: p.name.v, local: p.local?.v || '', addr: p.addr?.v || '', q: placeQuery(p) }, '🚕 給司機看'),
-        rPlan >= 0 ? h('button', { class: 'btn add-day', onclick: () => { state.addPlace = placeKey(p); render(); } }, '＋ 加入行程') : null,
-        state.edit ? h('button', { class: 'del', title: '刪除這筆', onclick: async () => {
-          if (!(await askOk(`從「${p.sheet}」刪除「${p.name.v}」？`, { ok: '刪除', danger: true }))) return;
-          queueOps([{ op: 'deleteRow', sheet: p.sheet, row: p.r + 1, col: p.C.name + 1, old: p.name.v }], { now: true, reload: true });
-        } }, '✕') : null))))) : emptyHint('找不到符合的美食或景點 😭'),
+        rPlan >= 0 ? h('button', { class: 'btn add-day', onclick: () => { state.addPlace = placeKey(p); render(); } }, '＋ 加入行程') : null))))) : emptyHint('找不到符合的美食或景點 😭'),
     state.edit ? addPlaceForm(groups) : null,
     placesMapCard(shown, P, sel), // 地圖排最後
     state.addPlace ? addToPlanSheet(list.find((p) => placeKey(p) === state.addPlace), P, sel) : null,

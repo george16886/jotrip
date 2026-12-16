@@ -311,7 +311,8 @@ body.editing .fl-who .edit-field { flex: 1; }
 .place-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .place-grid .card { margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .place h3 { margin: 4px 0 0; font-size: 1.05rem; }
-.place-head { display: flex; gap: 6px; }
+.place-head { display: flex; gap: 6px; align-items: flex-start; justify-content: space-between; } /* 刪除 ✕ 在右上角（跟記帳一樣） */
+.place-tags { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .jp { color: var(--navy-2); }
 .addr { font-size: 0.85rem; }
 .place-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; align-items: center; flex-wrap: wrap; }
@@ -885,6 +886,7 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 /* ---------- 交通：圖示、查路線、租車、總覽的交通一覽 ---------- */
 .ground-leg + .ground-leg { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ice-2); }
 .del-leg { display: block; margin: 8px 0 14px; }
+.del-flight { display: block; margin-top: 10px; }
 .ground-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .tr-icon { flex: 0 0 auto; width: 1.4em; text-align: center; }
 .span-note { white-space: nowrap; }
