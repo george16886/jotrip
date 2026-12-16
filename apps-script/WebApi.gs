@@ -116,7 +116,7 @@ function doPost(e) {
       try {
         r = oneOp_(ss, op);
         SpreadsheetApp.flush(); // 試算表的錯誤有時到這時候才出現
-      } catch (err) { r = { ok: false, error: err.message }; }
+      } catch (err) { r = { ok: false, error: '有一項沒存到：' + err.message }; } // 跟會自動重送的「儲存失敗」分開
       if (r.conflict) conflicts.push({ i: i, current: r.current });
       results.push(Object.assign({ i: i }, r));
     });

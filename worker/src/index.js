@@ -368,7 +368,7 @@ async function editTrip(req, env, id) {
       // 「設定」分頁只能用 setting 改（只收認得的項目和值）
       if (op?.op === 'setting' ? op.sheet !== '設定' : !SHEETS.includes(op?.sheet)) { results.push({ i, ok: false, error: '不允許修改這個分頁' }); return; }
       let r;
-      try { r = applyOp(sheets, op); } catch (e) { r = { ok: false, error: e.message }; }
+      try { r = applyOp(sheets, op); } catch (e) { r = { ok: false, error: '有一項沒存到：' + e.message }; }
       if (r.conflict) conflicts.push({ i, current: r.current });
       results.push({ i, ...r });
     });
