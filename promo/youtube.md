@@ -57,6 +57,7 @@ JoTrip 把行程、帳、行李清單放在同一個網址，LINE 丟出去，�
 # 更新短片 2026-12-16：日常用語會唸給你聽
 
 影片：update.mp4（直式約 35 秒，只有配樂，沒有日文人聲）
+已上傳：https://www.youtube.com/shorts/nfN_5J3fktU
 
 ## 標題
 

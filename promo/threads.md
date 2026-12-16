@@ -168,5 +168,6 @@ AI 還是可能翻錯，過敏、看病這種重要的句子，記得再找懂�
 📶 沒網路也能記帳，連上網路會自動存進去
 
 🚀 開一趟新的旅行：https://george16886.github.io/jotrip/?new
+🎬 YouTube 影片：https://www.youtube.com/shorts/nfN_5J3fktU
 
 哪裡不好用，或還想要什麼功能，留言跟我說 🙌
