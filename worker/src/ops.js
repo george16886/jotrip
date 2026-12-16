@@ -7,7 +7,7 @@
 //  {op:'deleteRow', sheet, row, col, old}                     刪整列（col/old 確認刪的是同一筆）
 //  {op:'addSection', sheet:'記帳', name}                      記帳新增分類
 //  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?}  整列搬到另一個範圍（記帳改分類）
-//  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?}  住宿從 col 那天開始住 nights 晚：r1～r2 列（住宿那幾列）合併 col～col+nights-1
+//  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, old?}  住宿從 col 那天開始住 nights 晚：r1～r2 列（住宿那幾列）合併 col～col+nights-1
 //        label：r1 那列 A 欄應該是什麼，對不上（剛有人插入列）就不動
 //  {op:'setting', sheet:'設定', key, v}                      整趟旅行的設定（例如 主題=繪本風）：A 欄找 key，寫在 B 欄；沒有「設定」分頁就建一個
 //  {op:'member', sheet:'記帳', act:'rename'|'add'|'remove', names, i?, name?, share?, cells?}  改成員（只有 Cloudflare 版）
@@ -391,6 +391,11 @@ export function applyOp(sheets, op) {
     if (!(col >= 2 && n >= 1 && n <= 60)) return { ok: false, error: '住宿晚數要在 1～60 之間' };
     if (col + n - 1 > MAX_COLS) return { ok: false, error: '超出範圍' };
     if (op.label !== undefined && cellV(sh, r1, 1).trim() !== op.label) return { ok: false, error: '行程表剛被改過，請重新整理再試一次' };
+    // 租車那格的文字對不上（列移動過）：不動，免得拆到別段。舊網頁沒帶 old 就不比
+    if (op.old !== undefined && op.old !== null) {
+      const cur = cellV(sh, r1, col);
+      if (cur !== op.old) return { ok: false, conflict: true, current: cur };
+    }
     const c0 = col - 1, c1 = col - 1 + n - 1; // 從 0 開始的欄
     const inRows = (m) => m[0] >= r1 - 1 && m[0] <= r2 - 1;
     const anchorEmpty = (c) => { for (let r = r1; r <= r2; r++) if (cellV(sh, r, c + 1) !== '') return false; return true; };

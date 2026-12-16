@@ -172,7 +172,7 @@ function title_(ss, op) {
  *  {op:'deleteRow', sheet, row, col, old}             刪除整列（col/old 用來確認刪的是同一筆）
  *  {op:'addSection', sheet:'記帳', name}              記帳新增分類，並更新各分類小計公式
  *  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?} 整列搬到另一個範圍（記帳改分類）
- *  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, del?}  r1～r2 列，從 col 起橫向合併 nights 欄（住幾晚、租車幾天；1 是取消合併）
+ *  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, old?, del?}  r1～r2 列，從 col 起橫向合併 nights 欄（住幾晚、租車幾天；1 是取消合併）
  *        label：r1 那列 A 欄應該是什麼，對不上就不動；del：這段住宿要刪掉，公式一起清掉
  *  {op:'days', sheet:'行程表', dates, start, days}      改出發日、加減天數（見 daysOp_）
  *  {op:'member', sheet:'記帳', act, names, i?, name?, share?, cells?} 改成員（見 memberOp_）
@@ -561,6 +561,12 @@ function setStay_(sh, op) {
   var c1 = col + n - 1, rows = r2 - r1 + 1;
   if (r2 > sh.getMaxRows() || c1 > sh.getMaxColumns()) return { ok: false, error: '超出範圍' };
   if (op.label !== undefined && sh.getRange(r1, 1).getDisplayValue().trim() !== op.label) return { ok: false, error: '行程表剛被改過，請重新整理再試一次' };
+
+  // 租車那格的文字對不上（列移動過）：不動，免得拆到別段。舊網頁沒帶 old 就不比
+  if (op.old !== undefined && op.old !== null) {
+    var now = cellJson_(sh.getRange(r1, col)), nowV = now ? now.v : '';
+    if (nowV !== op.old) return { ok: false, conflict: true, current: nowV };
+  }
 
   var merges = sh.getRange(r1, 1, rows, sh.getMaxColumns()).getMergedRanges();
   if (merges.some(function (m) { return m.getNumRows() > 1; })) return { ok: false, error: '這裡有直向合併的儲存格，請在試算表調整' };
