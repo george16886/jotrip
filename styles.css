@@ -366,7 +366,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .pcard { width: min(460px, 100%); touch-action: pan-y; }
 .pcard .sheet-head { margin: 0; }
 .pcard-count { color: var(--muted); font-size: 0.9rem; }
-.pcard-body { min-height: min(46vh, 300px); max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
+.pcard-body { min-height: min(46vh, 300px); max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
 .pcard-body > :first-child { margin-top: auto; }
 .pcard-body > :last-child { margin-bottom: auto; }
 .ui-dialog-box .pcard-big { text-wrap: balance; font-size: clamp(1.9rem, 9vw, 2.8rem); line-height: 1.35; font-weight: 700; color: var(--navy); }
@@ -374,6 +374,8 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .ui-dialog-box .pcard-roman { font-size: 1.1rem; margin-top: 8px; }
 .ui-dialog-box .pcard-zh { font-size: 1.25rem; color: var(--text); margin-top: 18px; }
 .ui-dialog-box .pcard-en { font-size: 1rem; margin-top: 4px; }
+.ui-dialog-box .pcard-msg { text-align: center; color: var(--text); font-size: 0.85rem; }
+.pcard-say { align-self: center; padding: 10px 22px; font-size: 1rem; }
 .pcard-btns { display: flex; gap: 8px; }
 .pcard-btns .btn { flex: 1; padding: 11px 8px; font-size: 1rem; }
 .phrase-roman-edit { margin-top: 4px; }

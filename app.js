@@ -3484,14 +3484,57 @@ function renderNotes() {
   ];
 }
 
+/* 唸日常用語：用手機、電腦內建的語音（speechSynthesis），不用另外的服務 */
+const SPEAK_LANG = { 日文: 'ja-JP', 韓文: 'ko-KR', 泰文: 'th-TH', 越南文: 'vi-VN', 法文: 'fr-FR', 德文: 'de-DE', 西班牙文: 'es-ES', 義大利文: 'it-IT', 廣東話: 'zh-HK', 英文: 'en-US' };
+/** 這句是什麼語言（回傳「日文」這種名稱）：有特別文字的看文字，其他看第 1 列的標題；認不出來是空白 */
+function phraseLang(text) {
+  if (/[\u3040-\u30ff]/.test(text)) return '日文';
+  if (/[\uac00-\ud7af]/.test(text)) return '韓文';
+  if (/[\u0e00-\u0e7f]/.test(text)) return '泰文';
+  const head = val('日常用語', 0, 0).trim();
+  return SPEAK_LANG[head] ? head : '';
+}
+/** done(原因)：唸完、中斷或唸不出來時呼叫，唸不出來才有原因 */
+function speak(text, name, done) {
+  const S = window.speechSynthesis, want = SPEAK_LANG[name], norm = (l) => String(l).replace('_', '-').toLowerCase(); // Android 是 ja_JP
+  const all = S.getVoices().map((v) => v.lang);
+  const fit = all.filter((l) => (want === 'zh-HK' ? /^(zh-hk|yue)/ : new RegExp('^' + want.slice(0, 2) + '\\b')).test(norm(l)));
+  const none = `這支裝置沒有${name}語音，可以到系統設定的文字轉語音下載`;
+  if (all.length && !fit.length) return done(none); // 清單是空的可能只是還沒載入，照樣試
+  const u = speak.now = new SpeechSynthesisUtterance(text.replace(/ครับ\/(ค่ะ|คะ)/g, 'ครับ')); // 泰文的男／女語尾只唸一種；留著 u，不然 Chrome 可能不會通知唸完
+  u.lang = fit.find((l) => norm(l) === want.toLowerCase()) || fit[0] || want;
+  u.rate = 0.85;
+  u.onend = () => done();
+  u.onerror = (e) => done(['interrupted', 'canceled'].includes(e.error) ? '' : /unavailable/.test(e.error) ? none : '唸不出來，請再試一次');
+  S.cancel(); S.speak(u);
+}
+
 /** 日常用語的單字卡：一次一句大字，給店員看或照著唸；左右滑、← → 鍵換句子。list：日常用語分頁的列 */
 function openPhraseCard(list, at) {
   const cards = list.map((r) => [0, 3, 1, 2].map((c) => val('日常用語', r, c))); // 當地語言、拼音、英文、中文
   const before = document.activeElement;
   let i = at;
   const body = h('div', { class: 'pcard-body', 'aria-live': 'polite' }), count = h('span', { class: 'pcard-count' });
+  let talking = 0; // 正在唸的是第幾次（0 是沒在唸）；換句子後，上一句晚到的「唸完」不算
+  const sayBtn = window.speechSynthesis && window.SpeechSynthesisUtterance ? h('button', { type: 'button', class: 'btn pcard-say', onclick: () => {
+    if (talking) return hush();
+    const [local, , en] = cards[i], text = local || en, me = talking = ++openPhraseCard.n;
+    sayMsg.hidden = true;
+    speak(text, local ? phraseLang(local) : '英文', (bad) => {
+      if (talking !== me) return;
+      talking = 0; sayLabel();
+      if (bad) { sayMsg.textContent = '⚠️ ' + bad; sayMsg.hidden = false; }
+    });
+    sayLabel();
+  } }) : null;
+  const sayMsg = h('p', { class: 'pcard-msg', role: 'alert', hidden: true }); // 寫在卡片裡：toast 會被卡片蓋住
+  const sayLabel = () => { if (sayBtn) sayBtn.textContent = talking ? '⏹ 停止' : '🔊 唸出來'; };
+  const hush = () => { if (talking) { talking = 0; window.speechSynthesis.cancel(); } sayLabel(); };
+  if (sayBtn) window.speechSynthesis.getVoices(); // 先叫瀏覽器載入語音清單
   const show = () => {
+    hush(); sayMsg.hidden = true;
     const [local, roman, en, zh] = cards[i];
+    if (sayBtn) sayBtn.hidden = !(local ? phraseLang(local) : en); // 只有中文、或認不出是什麼語言，就不唸
     const big = local || en || zh; // 不認得的國家沒有當地語言，先用英文
     body.replaceChildren(...[
       h('p', { class: 'pcard-big' + (big.length > 24 ? ' long' : ''), translate: 'no' }, big),
@@ -3501,12 +3544,12 @@ function openPhraseCard(list, at) {
     count.textContent = `${i + 1} / ${cards.length}`;
   };
   const go = (d) => { i = (i + d + cards.length) % cards.length; show(); };
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', key); if (before?.isConnected) before.focus(); };
+  const close = () => { hush(); wrap.remove(); document.removeEventListener('keydown', key); if (before?.isConnected) before.focus(); };
   const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
   const next = h('button', { type: 'button', class: 'btn primary-btn', onclick: () => go(1) }, '下一句 →');
   const box = h('div', { class: 'ui-dialog-box pcard' },
     h('div', { class: 'sheet-head' }, count, h('button', { type: 'button', class: 'icon-close', onclick: () => close(), 'aria-label': '關閉' }, '✕')),
-    body,
+    body, sayBtn, sayMsg,
     cards.length > 1 ? h('div', { class: 'pcard-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => go(-1) }, '← 上一句'), next) : null);
   const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '日常用語單字卡' }, box);
   wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
@@ -3523,6 +3566,7 @@ function openPhraseCard(list, at) {
   document.addEventListener('keydown', key);
   (cards.length > 1 ? next : box.querySelector('.icon-close')).focus();
 }
+openPhraseCard.n = 0;
 
 /** 依目的地帶入常用的日常用語（句子在 worker/src/phrases.js，跟建立新旅行同一份）：只補還沒有的（用中文那欄比對） */
 async function suggestPhrases() {
