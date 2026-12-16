@@ -542,6 +542,7 @@ input.in[type=date]::-webkit-date-and-time-value { text-align: left; }
 button.btn { border: 0; cursor: pointer; }
 .day-tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .day-tags::-webkit-scrollbar { display: none; }
+@media (min-width: 900px), (hover: hover) and (pointer: fine) { .day-tags { flex-wrap: wrap; overflow-x: visible; } } /* 電腦不能左右滑，放不下就換排 */
 .day-tags .tag { white-space: nowrap; flex: 0 0 auto; }
 .day-tags .tag small { opacity: 0.7; font-size: 0.75em; }
 .only-planned { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 0.85rem; color: var(--muted); }
@@ -766,7 +767,8 @@ body.no-data .tabs, body.no-data #editBtn { display: none; }
 .ui-dialog { position: fixed; inset: 0; z-index: 60; background: rgba(15, 30, 50, 0.45); display: flex; align-items: center; justify-content: center;
   padding: 20px; animation: ui-fade 0.15s ease-out; }
 .ui-dialog-box { background: #fff; border-radius: 18px; padding: 18px 18px 14px; width: min(400px, 100%); box-shadow: 0 12px 40px rgba(10, 30, 55, 0.3);
-  display: flex; flex-direction: column; gap: 10px; animation: ui-pop 0.18s ease-out; }
+  display: flex; flex-direction: column; gap: 10px; animation: ui-pop 0.18s ease-out;
+  max-height: 100%; overflow-y: auto; } /* 欄位多、螢幕小或鍵盤打開時可以捲動 */
 .ui-dialog-box h3 { margin: 0; font-size: 1.05rem; color: var(--navy); }
 .ui-dialog-box p { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
 .ui-dialog-box .ui-err { color: var(--navy); font-weight: 700; }

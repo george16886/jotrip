@@ -81,6 +81,11 @@ const num = (s) => {
   const n = parseFloat(String(s || '').replace(/[^\d.-]/g, ''));
   return isNaN(n) ? 0 : n;
 };
+/** 使用者填的數字（15,000、NT$ 15000、4 人）→ '15000'；不是一個數字（2-3、兩萬）→ null */
+const plainNum = (s) => {
+  const m = /^[^\d.-]*(\d[\d,]*(?:\.\d+)?)[^\d]*$/.exec(String(s || '').replace(/\s/g, ''));
+  return m ? String(num(m[1])) : null;
+};
 function parseDate(s) {
   const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(s || '');
   return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
@@ -248,7 +253,7 @@ function parsePlan() {
   });
   // 住宿那幾列（從 0 開始），新增住宿、改晚數用
   const stayRows = rStay >= 0 ? [rStay, rStayPrice >= 0 ? rStayPrice : rStay + 5] : null;
-  return { days, flights, stays, rPlan, airBlocks, stayRows, rHotel, rAddr, groundLegs };
+  return { days, flights, stays, rPlan, airBlocks, stayRows, rHotel, rAddr, rPeople, rStayPrice, groundLegs };
 }
 
 /* ---------- 解析：吃 / 景點 ---------- */
@@ -678,11 +683,11 @@ window.addEventListener('keydown', (e) => {
 function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
   ok = '確定', cancel = '取消', danger = false, fields = null, body = null, check = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）；給函式的話會拿到 close(值)，裡面的按鈕可以直接結束對話框
   return new Promise((resolve) => {
-    // fields：[{ name, label, value, placeholder, type, hint, options }] → 回傳 { name: 值 }；有 options（[{ value, label }]）就是選單
+    // fields：[{ name, label, value, placeholder, type, mode, hint, options }] → 回傳 { name: 值 }；有 options（[{ value, label }]）就是選單
     // check(值)：按確定時先檢查（可以是 async）。回傳 { msg, at } 就不關掉，寫出原因、游標停在 at 那格，打好的字都留著；沒回傳才關
     const fieldEls = fields ? fields.map((f) => {
       const el = f.options ? h('select', { class: 'in' }, f.options.map((o) => h('option', { value: o.value }, o.label)))
-        : h('input', { class: 'in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off' });
+        : h('input', { class: 'in', type: f.type || 'text', inputmode: f.mode || null, placeholder: f.placeholder || '', autocomplete: 'off' });
       el.value = f.value || f.options?.[0].value || '';
       return { f, el, wrap: h('label', { class: 'ui-field' }, h('span', null, f.label, f.hint ? h('small', null, f.hint) : null), el, f.tip ? linkTip() : null) };
     }) : null;
@@ -703,21 +708,25 @@ function uiDialog({ title, text, input = false, value = '', placeholder = '', ty
       if (!bad) return close(v);
       okBtn.disabled = false; okBtn.textContent = ok;
       if (done) return toast(bad.msg, 4000); // 檢查到一半就按了取消
+      const at = fieldEls?.find((x) => x.f.name === bad.at);
       errEl.textContent = '⚠️ ' + bad.msg; errEl.hidden = false;
-      (fieldEls?.find((x) => x.f.name === bad.at)?.el || inp || okBtn).focus();
+      // 原因寫在那格下面：欄位多要捲動時，寫在最下面會看不到
+      if (at) at.wrap.after(errEl); else btns.before(errEl);
+      (at?.el || inp || okBtn).focus();
+      errEl.scrollIntoView({ block: 'nearest' });
     };
     const key = (e) => {
       if (e.key === 'Escape') close(null);
       else if (e.key === 'Enter' && !multiline && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); } // 停在按鈕上就按那顆按鈕
     };
     const okBtn = h('button', { type: 'button', class: 'btn primary-btn' + (danger ? ' danger' : ''), onclick: submit }, ok);
+    const btns = h('div', { class: 'ui-dialog-btns' },
+      cancel ? h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, cancel) : null, okBtn);
     const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true' },
       h('div', { class: 'ui-dialog-box' },
         title ? h('h3', null, title) : null,
         text ? h('p', null, text) : null,
-        typeof body === 'function' ? body(close) : body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null, errEl,
-        h('div', { class: 'ui-dialog-btns' },
-          cancel ? h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, cancel) : null, okBtn)));
+        typeof body === 'function' ? body(close) : body, inp, fieldEls ? fieldEls.map((x) => x.wrap) : null, errEl, btns));
     wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
     document.body.append(wrap);
     document.addEventListener('keydown', key);
@@ -1909,34 +1918,43 @@ function addStayButton(d, P) {
   if (!canShape() || !P.stayRows || (!state.edit && d === P.days.at(-1))) return null;
   const add = async () => {
     if (!ensureToken(add)) return;
+    // 人數先填那晚還在的人（有人先回家就不算），可以改
+    const people = String(partsFor(d.c, true)?.length || parseMoney().names.length || '');
+    const isUrl = (x) => /^https?:\/\//i.test(x);
+    const trim = (r) => Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x.trim()]));
     const r = await uiDialog({ title: '新增住宿（從今晚開始）', ok: '新增', fields: [
       { name: 'name', label: '住宿名稱', placeholder: '例如：京都車站前飯店' },
       { name: 'nights', label: '住幾晚', options: nightOptions(d.c, freeNights(d.c, P), P) },
-      { name: 'addr', label: '地址或 Google 地圖連結', hint: '選填，地圖和給司機看會比較準。貼連結會自動帶出地址', placeholder: '貼上地址或 maps.app.goo.gl/…', tip: true }],
-    check: async (v) => {
-      if (!v.name.trim()) return { msg: '請填住宿名稱', at: 'name' };
+      { name: 'book', label: '訂房網址', hint: '選填', placeholder: '貼上 Airbnb、Booking…的連結', mode: 'url' },
+      { name: 'addr', label: '地址或 Google 地圖連結', hint: '選填，地圖和給司機看會比較準。貼連結會自動帶出地址', placeholder: '貼上地址或 maps.app.goo.gl/…', tip: true },
+      P.rHotel >= 0 && { name: 'hotel', label: '簡稱', hint: '選填，行程和地圖上顯示的短名', placeholder: '例如：京都飯店' },
+      P.rPeople >= 0 && { name: 'people', label: '人數', hint: '選填', value: people, mode: 'numeric' },
+      P.rStayPrice >= 0 && { name: 'price', label: `總價（${homeCur().name}）`, hint: '選填，填了就能一鍵記帳', placeholder: '例如：15000', mode: 'decimal' }].filter(Boolean),
+    check: async (raw) => {
+      const v = trim(raw), link = v.addr;
+      if (!v.name) return { msg: '請填住宿名稱', at: 'name' };
+      if (v.book && !isUrl(v.book)) return { msg: '訂房網址要是 https:// 開頭的連結', at: 'book' };
+      if (v.book && isUrl(link) && !isMapLink(link)) return { msg: '這格請填地址，或貼 Google 地圖的連結', at: 'addr' };
+      if (v.people && plainNum(v.people) == null) return { msg: '人數請填數字', at: 'people' };
+      if (v.price && plainNum(v.price) == null) return { msg: '總價請填數字', at: 'price' };
       // 只貼了地圖連結：順便查出地址填進去，給司機看、算「從上一站約多久」都要用（查太久或查不到就不填）
-      const link = v.addr.trim();
       if (isMapLink(link) && linkGeo()) await Promise.race([geocodeAll([link]).catch(() => {}), new Promise((done) => setTimeout(done, 12000))]);
       if (!(await freshData())) return { msg: OFFLINE_ADD }; // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
       const P2 = parsePlan(), free = freeNights(d.c, P2);
       if (!P2.days.find((x) => x.c === d.c)?.stay && +v.nights > free) return { msg: `後面剛被別人填了住宿，最多只能住 ${free} 晚`, at: 'nights' };
     } });
     if (!r) return;
-    const name = r.name.trim(), addr = r.addr.trim();
-    const isLink = /^https?:\/\//i.test(addr);
-    const text = isMapLink(addr) ? noCountry(geoCache[addr]?.addr) : isLink ? '' : addr;
+    const v = trim(r), { name, addr } = v;
     toast('新增住宿中…');
     const P2 = parsePlan();
     if (!P2.stayRows || P2.days.find((x) => x.c === d.c)?.stay) { render(); return toast('這晚剛被別人填了住宿'); }
-    const R0 = P2.stayRows[0];
-    const put = (r, v, l) => ({ op: 'set', sheet: '行程表', row: r + 1, col: d.c + 1, v, old: cell('行程表', r, d.c)?.v || '', ...(l ? { l } : {}) });
-    // Google 地圖連結掛在「酒店」（簡稱）那格，📍 才會用它；名稱留給訂房網址（Airbnb、Booking）
-    const onHotel = isMapLink(addr) && P2.rHotel >= 0;
-    const ops = [stayOp(P2, d.c, +r.nights), put(R0 + 1, name, isLink && !onHotel ? addr : '')];
-    if (onHotel) ops.push(put(P2.rHotel, name, addr));
-    if (text && P2.rAddr >= 0) ops.push(put(P2.rAddr, text));
-    queueOps(ops, { now: true, reload: true });
+    // Google 地圖連結掛在「酒店」（簡稱）那格，📍 才會用它；名稱留給訂房網址。地址欄貼了別的網址，就當成訂房網址
+    const map = isMapLink(addr) && P2.rHotel >= 0 ? addr : '';
+    const book = v.book || (!map && isUrl(addr) ? addr : '');
+    const text = isMapLink(addr) ? noCountry(geoCache[addr]?.addr) : isUrl(addr) ? '' : addr;
+    const put = (row, t, l) => (row >= 0 && t ? [{ op: 'set', sheet: '行程表', row: row + 1, col: d.c + 1, v: t, old: cell('行程表', row, d.c)?.v || '', ...(l ? { l } : {}) }] : []);
+    queueOps([stayOp(P2, d.c, +v.nights), ...put(P2.stayRows[0] + 1, name, book), ...put(P2.rHotel, v.hotel || (map ? name : ''), map),
+      ...put(P2.rAddr, text), ...put(P2.rPeople, plainNum(v.people)), ...put(P2.rStayPrice, plainNum(v.price))], { now: true, reload: true });
   };
   return h('button', { class: 'btn add-day', onclick: add }, '＋ 新增住宿（從今晚開始）');
 }
@@ -2142,6 +2160,17 @@ function themeIcon(t) {
   return '✨';
 }
 
+/** 重畫後日期列會回到最左邊：換了一天就把選中的那天捲到中間，同一天（例如自動更新）就留在原本的位置 */
+function keepChips(row, sel, day) {
+  const old = document.querySelector(sel), keep = old && keepChips[sel] === day ? old.scrollLeft : null;
+  keepChips[sel] = day;
+  state.afterRender.push(() => {
+    const a = row.querySelector('.active');
+    if (keep !== null) row.scrollLeft = keep;
+    else if (a) row.scrollLeft += a.getBoundingClientRect().left + a.offsetWidth / 2 - row.getBoundingClientRect().left - row.clientWidth / 2;
+  });
+}
+
 function renderPlan() {
   const P = parsePlan();
   const { days } = P;
@@ -2160,15 +2189,7 @@ function renderPlan() {
     }, h('b', null, md(d.date)), h('small', null, `${themeIcon(d.theme?.v)}D${i + 1} ${WEEK[d.date.getDay()]}`),
       d.region?.v ? h('small', { class: 'chip-city' }, chipCity(d.region.v)) : null)));
 
-  // 重畫後日期列會回到最左邊：換了一天就把選中的那天捲到中間，同一天（例如自動更新）就留在原本的位置
-  const old = document.querySelector('.day-chips');
-  const keep = old && renderPlan.chipDay === state.day ? old.scrollLeft : null;
-  renderPlan.chipDay = state.day;
-  state.afterRender.push(() => {
-    const a = chips.querySelector('.chip.active');
-    if (keep !== null) chips.scrollLeft = keep;
-    else if (a) chips.scrollLeft += a.getBoundingClientRect().left + a.offsetWidth / 2 - chips.getBoundingClientRect().left - chips.clientWidth / 2;
-  });
+  keepChips(chips, '.day-chips', state.day);
 
   if (state.day === 'all') return [chips, canDays() && state.edit ? h('button', { class: 'add-sec', onclick: editDays }, '📅 改日期、加減天數') : null, renderOverview(P)];
   const d = days.find((x) => x.c === state.day) || days[0];
@@ -2830,11 +2851,13 @@ function renderPlaces() {
     return el;
   };
   const dayChip = (v, label, extra) => h('button', { class: 'tag' + (F.day === v ? ' active' : ''), onclick: () => { F.day = v; render(); } }, label, extra);
+  const dayRow = h('div', { class: 'tags day-tags' }, dayChip('all', '📅 所有日期'),
+    days.map((d) => dayChip(d.c, `${md(d.date)} ${WEEK[d.date.getDay()]}`, d.region?.v ? h('small', null, ' ' + shortRegion(d.region.v)) : null)));
+  keepChips(dayRow, '.day-tags', F.day);
   return [
     h('div', { class: 'filters card' },
       search,
-      h('div', { class: 'tags day-tags' }, dayChip('all', '📅 所有日期'),
-        days.map((d) => dayChip(d.c, `${md(d.date)} ${WEEK[d.date.getDay()]}`, d.region?.v ? h('small', null, ' ' + shortRegion(d.region.v)) : null))),
+      dayRow,
       sel ? h('label', { class: 'only-planned' }, h('input', { type: 'checkbox', checked: F.onlyPlanned, onchange: (e) => { F.onlyPlanned = e.target.checked; render(); } }),
         ` 只看已排入 ${md(sel.date)} 行程的`) : null,
       h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
