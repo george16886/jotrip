@@ -3,7 +3,7 @@
 | 檔案 | 用途 |
 | --- | --- |
 | `threads.md` | Threads 串文（J 人 P 人版，7 則），第 1 則附 `ad.mp4` |
-| `youtube.md` | YouTube 標題和說明（`ad.mp4` 上傳成 Shorts） |
+| `youtube.md` | YouTube 標題和說明（`ad.mp4`、`update.mp4` 各一份，上傳成 Shorts） |
 | `ptt.md` | PTT Travel 板發文（標題、內文，沒有 emoji、每行約 35 字） |
 | `features.md` | 特色表：七大特色（含記帳分帳）和使用限制，可以當宣傳文案或介紹頁的底稿 |
 | `record/` | 操作教學片的錄影腳本（重錄才會產生 `threads.mp4`，沒有放在 repo）；`common.js` 廣告片也有用 |
