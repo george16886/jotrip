@@ -2969,7 +2969,11 @@ function expenseRow(it, M, mode) {
   });
   return h('li', { class: 'exp-edit' },
     h('div', { class: 'exp-main' },
-      h('div', null, field(it.item, { placeholder: '項目' })),
+      h('div', { class: 'exp-top' }, field(it.item, { placeholder: '項目' }),
+        h('button', { class: 'del', title: '刪除這筆', 'aria-label': '刪除這筆', onclick: async () => {
+          if (!(await askOk(`刪除「${it.item.v}」？`, { ok: '刪除', danger: true }))) return;
+          queueOps([{ op: 'deleteRow', sheet: '記帳', row: it.r + 1, col: 2, old: it.item.v }], { now: true, reload: true });
+        } }, '✕')),
       h('div', { class: 'exp-meta' }, dateIn, sectionSelect(it, M)),
       splitPicker(names, it.parts, (parts) => {
         const hdr = headerOpsOnce(M);
@@ -2978,11 +2982,7 @@ function expenseRow(it, M, mode) {
         render();
       }),
       h('small', { class: 'muted' }, field(it.note, { placeholder: '備註 / 連結' }))),
-    h('div', { class: 'exp-paid' }, it.paid.map((p, i) => h('label', null, h('small', null, names[i] + ' 付'), field(p, { numeric: true, noLink: true, placeholder: '0' }))),
-      h('button', { class: 'del', title: '刪除', onclick: async () => {
-        if (!(await askOk(`刪除「${it.item.v}」？`, { ok: '刪除', danger: true }))) return;
-        queueOps([{ op: 'deleteRow', sheet: '記帳', row: it.r + 1, col: 2, old: it.item.v }], { now: true, reload: true });
-      } }, '✕')));
+    h('div', { class: 'exp-paid' }, it.paid.map((p, i) => h('label', null, h('small', null, names[i] + ' 付'), field(p, { numeric: true, noLink: true, placeholder: '0' })))));
 }
 
 /** 分攤對象：點名字切換，至少要留一個人 */
