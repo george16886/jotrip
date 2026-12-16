@@ -3509,6 +3509,9 @@ function speak(text, name, done) {
   S.cancel(); S.speak(u);
 }
 
+/* 喇叭：.w1 .w2 是聲波，唸的時候會動（styles.css 的 .pcard-say.on） */
+const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5v5h3.2l4.8 4V5.5l-4.8 4z" fill="currentColor"/><path class="w1" d="M15 9.3a4 4 0 0 1 0 5.4"/><path class="w2" d="M17.8 6.5a8 8 0 0 1 0 11"/></svg>';
+
 /** 日常用語的單字卡：一次一句大字，給店員看或照著唸；左右滑、← → 鍵換句子。list：日常用語分頁的列 */
 function openPhraseCard(list, at) {
   const cards = list.map((r) => [0, 3, 1, 2].map((c) => val('日常用語', r, c))); // 當地語言、拼音、英文、中文
@@ -3516,7 +3519,7 @@ function openPhraseCard(list, at) {
   let i = at;
   const body = h('div', { class: 'pcard-body', 'aria-live': 'polite' }), count = h('span', { class: 'pcard-count' });
   let talking = 0; // 正在唸的是第幾次（0 是沒在唸）；換句子後，上一句晚到的「唸完」不算
-  const sayBtn = window.speechSynthesis && window.SpeechSynthesisUtterance ? h('button', { type: 'button', class: 'btn pcard-say', onclick: () => {
+  const sayBtn = window.speechSynthesis && window.SpeechSynthesisUtterance ? h('button', { type: 'button', class: 'btn primary-btn pcard-say', html: SPEAKER, onclick: () => {
     if (talking) return hush();
     const [local, , en] = cards[i], text = local || en, me = talking = ++openPhraseCard.n;
     sayMsg.hidden = true;
@@ -3528,7 +3531,7 @@ function openPhraseCard(list, at) {
     sayLabel();
   } }) : null;
   const sayMsg = h('p', { class: 'pcard-msg', role: 'alert', hidden: true }); // 寫在卡片裡：toast 會被卡片蓋住
-  const sayLabel = () => { if (sayBtn) sayBtn.textContent = talking ? '⏹ 停止' : '🔊 唸出來'; };
+  const sayLabel = () => { if (!sayBtn) return; sayBtn.classList.toggle('on', !!talking); sayBtn.title = talking ? '停止' : '唸出來'; sayBtn.setAttribute('aria-label', sayBtn.title); };
   const hush = () => { if (talking) { talking = 0; window.speechSynthesis.cancel(); } sayLabel(); };
   if (sayBtn) window.speechSynthesis.getVoices(); // 先叫瀏覽器載入語音清單
   const show = () => {
@@ -3548,8 +3551,8 @@ function openPhraseCard(list, at) {
   const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
   const next = h('button', { type: 'button', class: 'btn primary-btn', onclick: () => go(1) }, '下一句 →');
   const box = h('div', { class: 'ui-dialog-box pcard' },
-    h('div', { class: 'sheet-head' }, count, h('button', { type: 'button', class: 'icon-close', onclick: () => close(), 'aria-label': '關閉' }, '✕')),
-    body, sayBtn, sayMsg,
+    h('div', { class: 'sheet-head' }, count, sayBtn, h('button', { type: 'button', class: 'icon-close', onclick: () => close(), 'aria-label': '關閉' }, '✕')),
+    body, sayMsg,
     cards.length > 1 ? h('div', { class: 'pcard-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => go(-1) }, '← 上一句'), next) : null);
   const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '日常用語單字卡' }, box);
   wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
