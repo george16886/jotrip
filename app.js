@@ -3551,8 +3551,8 @@ function openPhraseCard(list, at) {
   const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
   const next = h('button', { type: 'button', class: 'btn primary-btn', onclick: () => go(1) }, '下一句 →');
   const box = h('div', { class: 'ui-dialog-box pcard' },
-    h('div', { class: 'sheet-head' }, count, sayBtn, h('button', { type: 'button', class: 'icon-close', onclick: () => close(), 'aria-label': '關閉' }, '✕')),
-    body, sayMsg,
+    h('div', { class: 'sheet-head' }, count, h('button', { type: 'button', class: 'icon-close', onclick: () => close(), 'aria-label': '關閉' }, '✕')),
+    body, sayBtn, sayMsg,
     cards.length > 1 ? h('div', { class: 'pcard-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => go(-1) }, '← 上一句'), next) : null);
   const wrap = h('div', { class: 'ui-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': '日常用語單字卡' }, box);
   wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });

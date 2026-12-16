@@ -364,11 +364,9 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .phrase-more small { font-weight: 400; color: var(--muted); }
 /* 日常用語單字卡：卡片高度固定，換句子時按鈕不會跑位 */
 .pcard { width: min(460px, 100%); touch-action: pan-y; }
-.pcard .sheet-head { margin: 0; display: grid; grid-template-columns: 1fr auto 1fr; min-height: 52px; }
-.pcard .icon-close { grid-column: 3; justify-self: end; align-self: start; }
-.pcard-count { align-self: start; padding-top: 6px; }
+.pcard .sheet-head { margin: 0; }
 .pcard-count { color: var(--muted); font-size: 0.9rem; }
-.pcard-body { min-height: min(46vh, 300px); max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
+.pcard-body { min-height: min(40vh, 270px); max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
 .pcard-body > :first-child { margin-top: auto; }
 .pcard-body > :last-child { margin-bottom: auto; }
 .ui-dialog-box .pcard-big { text-wrap: balance; font-size: clamp(1.9rem, 9vw, 2.8rem); line-height: 1.35; font-weight: 700; color: var(--navy); }
@@ -378,7 +376,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .ui-dialog-box .pcard-en { font-size: 1rem; margin-top: 4px; }
 .ui-dialog-box .pcard-msg { text-align: center; color: var(--text); font-size: 0.85rem; }
 /* 喇叭按鈕：唸的時候聲波一圈一圈亮，外面有光圈散開 */
-.pcard .pcard-say { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.pcard .pcard-say { position: relative; align-self: center; flex: none; width: 52px; height: 52px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
 .pcard .pcard-say[hidden] { display: none; }
 .pcard-say svg { width: 28px; height: 28px; display: block; }
 .pcard-say.on::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--accent); pointer-events: none; animation: say-ring 1.3s ease-out infinite; }
@@ -391,7 +389,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
   .pcard-say.on::after { animation: none; transform: scale(1.22); }
   .pcard-say.on .w1, .pcard-say.on .w2 { animation: none; }
 }
-.pcard-btns { display: flex; gap: 8px; }
+.pcard-btns { display: flex; gap: 8px; margin-top: 20px; } /* 離喇叭遠一點，不會按錯 */
 .pcard-btns .btn { flex: 1; padding: 11px 8px; font-size: 1rem; }
 .phrase-roman-edit { margin-top: 4px; }
 
