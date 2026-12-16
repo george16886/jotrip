@@ -2543,7 +2543,7 @@ function renderDay(d, idx, P) {
       swipeRow(row, fg, () => toggleDone(it), () => editItemDialog(text, it), (from, to) => moveItem(d.items, from, to));
       return row;
     })) : h('p', { class: 'muted' }, '還沒有安排，自由行動 🙌'),
-    state.edit && P.rPlan >= 0 ? addItemForm((v, l) => {
+    state.edit && P.rPlan >= 0 ? addItemForm('plan:' + d.c, (v, l) => {
       queueOps([{ op: 'append', sheet: '行程表', col: d.c + 1, startRow: P.rPlan + 2, v, l }], { now: true, reload: true });
       const rows = sheet('行程表').rows; let r = P.rPlan + 1;
       while (rows[r]?.[d.c]) r++;
@@ -2595,14 +2595,26 @@ function nearbyCard(d, P) {
     } }, `在美食景點頁看 ${md(d.date)} 的地圖 →`));
 }
 
-function addItemForm(onAdd, placeholder = '新增行程，例如：14:00 小樽運河') {
+/* 新增表單打到一半的內容：資料、匯率、地點載入完會重畫整頁，表單是新的，要把還沒送出的字放回去。
+   key 說明是哪個表單（例如哪一天、哪個行李分類），送出或關掉時 drafts.delete(key) */
+const drafts = new Map();
+function keepDraft(key, els) {
+  const d = drafts.get(key);
+  if (d) els.forEach((el, i) => { el.value = d[i]; });
+  els.forEach((el) => el.addEventListener('input', () => drafts.set(key, els.map((x) => x.value))));
+}
+
+function addItemForm(key, onAdd, placeholder = '新增行程，例如：14:00 小樽運河') {
   const input = h('input', { class: 'in', placeholder });
+  keepDraft(key, [input]);
   const submit = () => {
     const v = input.value.trim();
     if (!v) return;
     const m = v.match(/https?:\/\/\S+/);
     const l = m ? m[0] : '';
-    if (onAdd(l && v !== l ? v.replace(l, '').trim() : v, l) === false) return; // 例如沒輸入密碼：保留文字
+    const kept = drafts.get(key);
+    drafts.delete(key); // onAdd 裡可能就重畫了，要先清
+    if (onAdd(l && v !== l ? v.replace(l, '').trim() : v, l) === false) { if (kept) drafts.set(key, kept); return; } // 例如沒輸入密碼：保留文字
     input.value = '';
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -2805,29 +2817,38 @@ function addPlaceForm(groups) {
   const fillCats = () => {
     const g = groups[kind.value] || [];
     cat.replaceChildren(...g.map((x, i) => h('option', { value: i }, x.name)),
-      newCat ? h('option', { value: 'new' }, newCat) : null,
+      ...(newCat ? [h('option', { value: 'new' }, newCat)] : []),
       h('option', { value: '' }, g.length ? '（不分類，放最後）' : '（不分類）'),
       h('option', { value: 'add' }, '＋ 新增分類…'));
     if (newCat) cat.value = 'new';
   };
-  kind.addEventListener('change', () => { newCat = ''; fillCats(); });
+  const keepCat = () => drafts.set('place:cat', { kind: kind.value, newCat, cat: cat.value === '' ? null : cat.selectedOptions[0]?.textContent });
+  const kept = drafts.get('place:cat');
+  if (kept) { kind.value = kept.kind; newCat = kept.newCat; }
   fillCats();
+  if (kept && !(newCat && kept.cat === newCat)) { // 用名稱找：別人可能剛加了分類，編號會變
+    const i = (groups[kind.value] || []).findIndex((x) => x.name === kept.cat);
+    cat.value = i >= 0 ? String(i) : '';
+  }
+  kind.addEventListener('change', () => { newCat = ''; fillCats(); lastCat = cat.value; keepCat(); });
   let lastCat = cat.value;
   cat.addEventListener('change', async () => {
-    if (cat.value !== 'add') { lastCat = cat.value; return; }
+    if (cat.value !== 'add') { lastCat = cat.value; keepCat(); return; }
     cat.value = lastCat;
     const g = groups[kind.value] || [];
     const name = ((await askText(`新增${kind.value === '吃' ? '美食' : '景點'}分類`, { placeholder: kind.value === '吃' ? '例如：拉麵、甜點、居酒屋' : '例如：必去、雨天備案' })) || '').trim();
     if (!name) return;
     const i = g.findIndex((x) => x.name === name);
-    if (i >= 0) { cat.value = String(i); lastCat = cat.value; return; }
-    newCat = name; fillCats(); lastCat = cat.value;
+    if (i >= 0) cat.value = String(i); else { newCat = name; fillCats(); }
+    lastCat = cat.value; keepCat();
+    if (!cat.isConnected) render(); // 輸入名稱時剛好重畫過：換成新的表單
   });
   const name = h('input', { class: 'in', placeholder: '名稱' });
   const link = h('input', { class: 'in', placeholder: 'Google 地圖連結（選填）', inputmode: 'url' });
   const local = h('input', { class: 'in', placeholder: '當地語言名稱（選填）' });
   const region = h('input', { class: 'in', placeholder: '地區，例如：札幌市（選填）' });
   const addr = h('input', { class: 'in', placeholder: '地址（選填）' });
+  keepDraft('place', [name, link, local, region, addr]);
   const submit = () => {
     if (!name.value.trim()) return toast('請填名稱');
     if (!ensureToken(submit)) return;
@@ -2849,6 +2870,7 @@ function addPlaceForm(groups) {
       queueOps([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }], { now: true, reload: true });
     }
     [name, link, local, region, addr].forEach((x) => (x.value = ''));
+    drafts.delete('place'); drafts.delete('place:cat');
     toast('新增中…');
     if (state.addOpen) openAdd(null);
   };
@@ -3125,6 +3147,7 @@ async function addSectionPrompt(sections) {
 /* ---------- 不在編輯模式也能新增：行程、美食景點（像記帳的「＋ 記一筆」） ---------- */
 
 function openAdd(kind) {
+  ['place', 'place:cat', 'add-plan'].forEach((k) => drafts.delete(k)); // 每次打開都是空的
   state.addOpen = kind;
   document.body.classList.toggle('sheet-open', !!kind);
   render();
@@ -3167,6 +3190,8 @@ function addPlanItemForm(close) {
   day.value = String(cur);
   const text = h('input', { class: 'in', placeholder: '例如：14:00 金閣寺' });
   const link = h('input', { class: 'in', placeholder: 'Google 地圖連結（選填，地圖會比較準）', inputmode: 'url' });
+  keepDraft('add-plan', [day, text, link]);
+  if (!day.value) day.value = String(cur); // 打到一半那天被拿掉了
   const submit = () => {
     let v = text.value.trim(), l = link.value.trim();
     const m = v.match(/https?:\/\/\S+/);
@@ -3405,9 +3430,9 @@ function renderPack() {
       sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name,
           c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length + (carItem && checked[carItem] ? 1 : 0)} / ${c.items.length + (carItem ? 1 : 0)}`) : null),
         h('ul', { class: 'checklist' }, c.items.map(item), c === prep && carItem ? autoLi(carItem) : null),
-        addItemForm((v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), c === prep ? '新增要辦的事' : '新增物品')))),
+        addItemForm('pack:' + c.name, (v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), c === prep ? '新增要辦的事' : '新增物品')))),
       buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
-        addItemForm((v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),
+        addItemForm('buy', (v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),
       !started ? h('button', { class: 'add-sec pack-suggest', onclick: suggestPack }, '✨ 依目的地和季節補上建議行李', h('small', null, '只補還沒有的，例如冬天的發熱衣、手套')) : null,
       h('button', { class: 'add-sec', onclick: async () => {
         if (!ensureToken()) return;
@@ -3456,7 +3481,7 @@ function renderNotes() {
   return [
     ...sortCards('notes', [sortCard('notes', 'notes', h('section', { class: 'card' }, h('h2', null, ico('memo'), '備註'),
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
-      state.edit ? addItemForm((v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
+      state.edit ? addItemForm('note', (v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語'),
       ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => h('tr', state.edit ? null : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
         h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true }),
@@ -3631,6 +3656,7 @@ async function suggestPhrasesRun() {
 }
 
 /** 新增日常用語：只填中文按「✨ 自動帶入」，其他欄會翻好填上，看過再按新增（翻譯在 worker/src/translate.js，兩種旅行都用） */
+let phraseForm = null; // { key, el, all }：標題沒變就沿用同一個表單，打好的字、翻譯到一半都還在
 function addPhraseForm() {
   const head = [0, 1, 2, 3].map((c) => val('日常用語', 0, c).trim());
   const english = head[0] === '英文'; // 講英文的國家：英文就是當地語言，第 2 欄空著
@@ -3639,6 +3665,8 @@ function addPhraseForm() {
   const all = [local, en, zh, roman], auto = new Map(); // auto：上次自動填的字，沒改過才會被新的蓋掉
   const cc = tripCountry();
   const canAuto = CFG.CF_API && !['TW', 'CN'].includes(cc) && (SPEAK_LANG[head[0]] || cc);
+  const key = JSON.stringify([head, !!canAuto]);
+  if (phraseForm?.key === key) return phraseForm.el;
   const fill = async () => {
     const text = zh.value.trim();
     if (autoBtn.disabled) return;
@@ -3646,7 +3674,7 @@ function addPhraseForm() {
     autoBtn.disabled = true; autoBtn.textContent = '翻譯中…'; zh.readOnly = true;
     let j;
     try {
-      j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/phrase', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ zh: text, lang: head[0], cc }) })).json();
+      j = await (await fetch(CFG.CF_API.replace(/\/$/, '') + '/api/phrase', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ zh: text, lang: head[0], cc: tripCountry() }) })).json();
     } catch { j = { error: '連不上翻譯，請檢查網路，或自己填' }; }
     autoBtn.disabled = false; autoBtn.textContent = '✨ 自動帶入'; zh.readOnly = false;
     if (!j.ok) return toast(j.error || '翻譯沒有成功，請再試一次，或自己填', 4000);
@@ -3666,11 +3694,14 @@ function addPhraseForm() {
     all.forEach((x) => { if (x) x.value = ''; });
     auto.clear();
   };
-  return h('div', { class: 'phrase-new' },
+  phraseForm?.all.forEach((x, c) => { if (x?.value && all[c]) all[c].value = x.value; }); // 標題或國家剛載入完：字搬過來
+  const el = h('div', { class: 'phrase-new' },
     h('div', { class: 'add-row' }, zh, autoBtn),
     h('div', { class: 'add-row phrase-out' }, local, roman, en),
     autoBtn ? h('small', { class: 'muted' }, '只填中文，按「✨ 自動帶入」就會用 AI 翻好其他欄。可能翻錯，請看過再新增；不要填個人資料。') : null,
     h('button', { type: 'button', class: 'primary', onclick: add }, '＋ 新增'));
+  phraseForm = { key, el, all };
+  return el;
 }
 
 /* ---------- 版面 ---------- */
