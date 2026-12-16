@@ -366,7 +366,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .pcard { width: min(460px, 100%); touch-action: pan-y; }
 .pcard .sheet-head { margin: 0; }
 .pcard-count { color: var(--muted); font-size: 0.9rem; }
-.pcard-body { min-height: min(40vh, 270px); max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
+.pcard-body { min-height: min(38vh, 270px); max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; text-align: center; overflow-wrap: anywhere; }
 .pcard-body > :first-child { margin-top: auto; }
 .pcard-body > :last-child { margin-bottom: auto; }
 .ui-dialog-box .pcard-big { text-wrap: balance; font-size: clamp(1.9rem, 9vw, 2.8rem); line-height: 1.35; font-weight: 700; color: var(--navy); }
@@ -376,9 +376,9 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 .ui-dialog-box .pcard-en { font-size: 1rem; margin-top: 4px; }
 .ui-dialog-box .pcard-msg { text-align: center; color: var(--text); font-size: 0.85rem; }
 /* 喇叭按鈕：唸的時候聲波一圈一圈亮，外面有光圈散開 */
-.pcard .pcard-say { position: relative; align-self: center; flex: none; width: 52px; height: 52px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.pcard .pcard-say { position: relative; align-self: center; flex: none; width: 68px; height: 68px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
 .pcard .pcard-say[hidden] { display: none; }
-.pcard-say svg { width: 28px; height: 28px; display: block; }
+.pcard-say svg { width: 38px; height: 38px; display: block; }
 .pcard-say.on::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--accent); pointer-events: none; animation: say-ring 1.3s ease-out infinite; }
 .pcard-say.on .w1 { animation: say-wave 1.3s ease-in-out infinite; }
 .pcard-say.on .w2 { animation: say-wave 1.3s ease-in-out 0.25s infinite; }
