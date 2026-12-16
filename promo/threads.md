@@ -136,7 +136,8 @@ JoTrip 更新 🧳 記帳不一定要用台幣了
 
 ## 更新 2026-12-16：日常用語會唸給你聽
 
-（單獨發一則，附影片 update.mp4；2/2 回覆在下面）
+（1/2 用「引用」原文的方式發，附影片 update.mp4；2/2 回覆在下面）
+引用的原文：https://www.threads.com/@george16886/post/Dgw_CPsjdCy
 
 ### 1/2（主文，附影片）
 
@@ -170,6 +171,5 @@ AI 還是可能翻錯，過敏、看病這種重要的句子，記得再找懂�
 
 🚀 開一趟新的旅行：https://george16886.github.io/jotrip/?new
 🎬 YouTube 影片：https://www.youtube.com/shorts/nfN_5J3fktU
-🧵 JoTrip 是什麼？完整介紹在這串：https://www.threads.com/@george16886/post/Dgw_CPsjdCy
 
 哪裡不好用，或還想要什麼功能，留言跟我說 🙌
