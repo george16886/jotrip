@@ -26,7 +26,7 @@ function doGet(e) {
     try { qs = JSON.parse(p.geocode); } catch (err) { return json_({ geo: {} }); }
     return json_({ geo: geocode_(Array.isArray(qs) ? qs : []) });
   }
-  var out = readAll_();
+  var out = readAll_(p.sheets ? String(p.sheets).split(',') : null); // ?sheets=記帳,設定：只讀這幾個分頁，比較快；網站不帶，照樣全部讀
   out.kit = KIT_VERSION;
   return json_(out);
 }
@@ -104,7 +104,7 @@ function doPost(e) {
     // 同一批修改重送（上次網路斷掉、其實已經存到）：不再寫一次
     var batchKey = typeof body.batch === 'string' && body.batch.length <= 40 ? 'batch:' + body.batch : '';
     if (batchKey && cache.get(batchKey)) {
-      var same = readAll_();
+      var same = readAll_(body.sheets);
       same.ok = true; same.results = []; same.conflicts = []; same.dup = true; same.kit = KIT_VERSION; same.sheetUrl = ss.getUrl();
       return json_(same);
     }
@@ -122,7 +122,7 @@ function doPost(e) {
     });
     SpreadsheetApp.flush();
     if (batchKey) cache.put(batchKey, '1', 21600);
-    var data = readAll_();
+    var data = readAll_(body.sheets);
     data.ok = true;
     data.kit = KIT_VERSION; // 跟讀取一樣附上版本，網頁才知道這份試算表支援哪些功能
     data.sheetUrl = ss.getUrl(); // 存檔要密碼，順便給試算表網址（網頁「更多」頁的打開試算表按鈕）
@@ -681,11 +681,13 @@ function setting_(ss, op) {
   return { ok: true };
 }
 
-function readAll_() {
+/** only：只讀這些分頁（陣列）；沒給就全部讀 */
+function readAll_(only) {
   var ss = SpreadsheetApp.getActive();
   var tz = ss.getSpreadsheetTimeZone();
   var out = { title: ss.getName(), updated: new Date().toISOString(), source: 'live', sheets: {} };
   SHEETS.concat(EXTRA_SHEETS).forEach(function (name) {
+    if (Array.isArray(only) && only.length && only.indexOf(name) < 0) return;
     var sh = ss.getSheetByName(name);
     if (!sh) return;
     var nr = sh.getLastRow(), nc = sh.getLastColumn();
