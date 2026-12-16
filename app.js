@@ -678,11 +678,12 @@ window.addEventListener('keydown', (e) => {
 function uiDialog({ title, text, input = false, value = '', placeholder = '', type = 'text', multiline = false, readonly = false,
   ok = '確定', cancel = '取消', danger = false, fields = null, body = null, check = null } = {}) { // body：放在說明文字下面的元素（例如勾選清單）；給函式的話會拿到 close(值)，裡面的按鈕可以直接結束對話框
   return new Promise((resolve) => {
-    // fields：[{ name, label, placeholder, type, hint }] → 回傳 { name: 值 }
+    // fields：[{ name, label, value, placeholder, type, hint, options }] → 回傳 { name: 值 }；有 options（[{ value, label }]）就是選單
     // check(值)：按確定時先檢查（可以是 async）。回傳 { msg, at } 就不關掉，寫出原因、游標停在 at 那格，打好的字都留著；沒回傳才關
     const fieldEls = fields ? fields.map((f) => {
-      const el = h('input', { class: 'in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off' });
-      el.value = f.value || '';
+      const el = f.options ? h('select', { class: 'in' }, f.options.map((o) => h('option', { value: o.value }, o.label)))
+        : h('input', { class: 'in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off' });
+      el.value = f.value || f.options?.[0].value || '';
       return { f, el, wrap: h('label', { class: 'ui-field' }, h('span', null, f.label, f.hint ? h('small', null, f.hint) : null), el, f.tip ? linkTip() : null) };
     }) : null;
     const inp = !input ? null : multiline
@@ -1843,28 +1844,50 @@ async function freshStay(s) {
   return null;
 }
 
-/** 這段住宿最多可以住幾晚：到下一段住宿前，或到回程日前一晚 */
-function maxNights(s0, P) {
-  const next = P.stays.filter((x) => x.s > s0).sort((a, b) => a.s - b.s)[0];
-  const lastCol = P.days.at(-1)?.c ?? s0;
-  return Math.max(1, (next ? next.s : lastCol) - s0); // 最後一天是回程日，最多住到前一晚
+const nextStay = (s0, P) => P.stays.filter((x) => x.s > s0).sort((a, b) => a.s - b.s)[0];
+/** 從這天起空著幾晚：到下一段住宿前，或到回程日前一晚（最後一天是回程日） */
+const freeNights = (s0, P) => Math.max(1, (nextStay(s0, P)?.s ?? P.days.at(-1)?.c ?? s0) - s0);
+/** 選幾晚的選項；會佔到下一段住宿的，標出下一間要延後 */
+function nightOptions(s0, max, P) {
+  const free = freeNights(s0, P);
+  return Array.from({ length: max }, (_, i) => {
+    const out = P.days.find((d) => d.c === s0 + i + 1)?.date;
+    return { value: String(i + 1), label: `${i + 1} 晚${out ? `（${md(out)} 退房）` : ''}${i + 1 > free ? '・下一間延後' : ''}` };
+  });
+}
+/** 延長時佔到下一段住宿：下一段改成從 to 那欄入住（退房日不變），文字和連結整段搬過去 */
+function shiftStayOps(P, nx, to) {
+  const cells = [];
+  for (let r = P.stayRows[0]; r <= P.stayRows[1]; r++) { const x = cell('行程表', r, nx.s); if (x?.v && !x.f) cells.push({ r, v: x.v, l: x.l }); }
+  const set = (r, c, v, old, l) => ({ op: 'set', sheet: '行程表', row: r + 1, col: c + 1, v, old, ...(l ? { l } : {}) });
+  return [{ ...stayOp(P, nx.s, 1), del: true }, // 先拆開，交通時間的公式也清掉（後端會在新的位置重加）
+    ...cells.map((x) => set(x.r, nx.s, '', x.v)), ...cells.map((x) => set(x.r, to, x.v, '', x.l)), stayOp(P, to, nx.e - to + 1)];
 }
 
 function stayNightsEditor(s, P) {
   if (!canEditStays(P)) return null;
-  const n = s.e - s.s + 1, max = maxNights(s.s, P);
-  const dateOf = (c) => P.days.find((d) => d.c === c)?.date;
-  const sel = h('select', { class: 'mini', 'aria-label': '住幾晚' }, Array.from({ length: max }, (_, i) => {
-    const out = dateOf(s.s + i + 1);
-    return h('option', { value: i + 1 }, `${i + 1} 晚${out ? `（${md(out)} 退房）` : ''}`);
-  }));
-  sel.value = String(Math.min(n, max));
+  const n = s.e - s.s + 1, nx = nextStay(s.s, P);
+  const max = Math.max(n, nx ? nx.e - s.s : freeNights(s.s, P)); // 下一段至少留一晚
+  const sel = h('select', { class: 'mini', 'aria-label': '住幾晚' }, nightOptions(s.s, max, P).map((o) => h('option', { value: o.value }, o.label)));
+  sel.value = String(n);
+  const back = () => { sel.value = String(n); };
   sel.addEventListener('change', async () => {
-    const nights = +sel.value;
-    if (!ensureToken()) { sel.value = String(Math.min(n, max)); return; }
+    const nights = +sel.value, to = s.s + nights, shift = nx && to > nx.s;
+    if (!ensureToken()) return back();
+    const dateOf = (c) => md(P.days.find((d) => d.c === c).date);
+    if (shift && !(await askOk('下一間住宿要延後嗎？', { ok: '延後', text:
+      `「${nx.name.v || nx.hotel?.v || '下一間'}」原本 ${dateOf(nx.s)} 入住、${nx.e - nx.s + 1} 晚，會改成 ${dateOf(to)} 入住、${nx.e - to + 1} 晚，退房日不變。\n\n這裡只改行程，訂房要自己改${nx.price?.v ? `；價格 ${money(num(nx.price.v))} 也不會自動重算` : ''}。` }))) return back();
     toast(`改成住 ${nights} 晚…`);
     const f = await freshStay(s);
-    if (f) queueOps([stayOp(f[0], s.s, nights)], { now: true, reload: true });
+    if (!f) return;
+    const P2 = f[0], nx2 = nextStay(s.s, P2), ops = [];
+    if (nx2 && to > nx2.s) {
+      const same = (a, b) => a.s === b.s && a.e === b.e && a.name.v === b.name.v;
+      if (!shift || !same(nx, nx2)) { render(); return toast('下一間住宿剛被別人改過，請再試一次'); }
+      for (let r = P2.stayRows[0] + 1; r <= P2.stayRows[1]; r++) if (cell('行程表', r, nx2.s)?.f) { render(); return toast('下一間住宿有自己寫的公式，請在試算表改', 4500); }
+      ops.push(...shiftStayOps(P2, nx2, to));
+    }
+    queueOps([...ops, stayOp(P2, s.s, nights)], { now: true, reload: true });
   });
   const del = h('button', { class: 'link danger', onclick: async () => {
     if (!(await askOk(`刪除「${s.name.v || s.hotel?.v || '這段住宿'}」？`, { ok: '刪除', danger: true }))) return;
@@ -1881,20 +1904,23 @@ function stayNightsEditor(s, P) {
   return h('div', { class: 'stay-nights' }, h('span', null, '住'), sel, del);
 }
 
-/** 這晚還沒有住宿：新增一段，從今晚開始住 1 晚（之後可以改晚數） */
+/** 這晚還沒有住宿：新增一段，從今晚開始住幾晚。沒開編輯模式也看得到（回程日除外） */
 function addStayButton(d, P) {
-  if (!canEditStays(P)) return null;
-  return h('button', { class: 'btn add-day', onclick: async () => {
-    if (!ensureToken()) return;
+  if (!canShape() || !P.stayRows || (!state.edit && d === P.days.at(-1))) return null;
+  const add = async () => {
+    if (!ensureToken(add)) return;
     const r = await uiDialog({ title: '新增住宿（從今晚開始）', ok: '新增', fields: [
       { name: 'name', label: '住宿名稱', placeholder: '例如：京都車站前飯店' },
+      { name: 'nights', label: '住幾晚', options: nightOptions(d.c, freeNights(d.c, P), P) },
       { name: 'addr', label: '地址或 Google 地圖連結', hint: '選填，地圖和給司機看會比較準。貼連結會自動帶出地址', placeholder: '貼上地址或 maps.app.goo.gl/…', tip: true }],
     check: async (v) => {
       if (!v.name.trim()) return { msg: '請填住宿名稱', at: 'name' };
       // 只貼了地圖連結：順便查出地址填進去，給司機看、算「從上一站約多久」都要用（查太久或查不到就不填）
       const link = v.addr.trim();
       if (isMapLink(link) && linkGeo()) await Promise.race([geocodeAll([link]).catch(() => {}), new Promise((done) => setTimeout(done, 12000))]);
-      return (await freshData()) ? null : { msg: OFFLINE_ADD }; // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
+      if (!(await freshData())) return { msg: OFFLINE_ADD }; // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
+      const P2 = parsePlan(), free = freeNights(d.c, P2);
+      if (!P2.days.find((x) => x.c === d.c)?.stay && +v.nights > free) return { msg: `後面剛被別人填了住宿，最多只能住 ${free} 晚`, at: 'nights' };
     } });
     if (!r) return;
     const name = r.name.trim(), addr = r.addr.trim();
@@ -1907,11 +1933,12 @@ function addStayButton(d, P) {
     const put = (r, v, l) => ({ op: 'set', sheet: '行程表', row: r + 1, col: d.c + 1, v, old: cell('行程表', r, d.c)?.v || '', ...(l ? { l } : {}) });
     // Google 地圖連結掛在「酒店」（簡稱）那格，📍 才會用它；名稱留給訂房網址（Airbnb、Booking）
     const onHotel = isMapLink(addr) && P2.rHotel >= 0;
-    const ops = [stayOp(P2, d.c, 1), put(R0 + 1, name, isLink && !onHotel ? addr : '')];
+    const ops = [stayOp(P2, d.c, +r.nights), put(R0 + 1, name, isLink && !onHotel ? addr : '')];
     if (onHotel) ops.push(put(P2.rHotel, name, addr));
     if (text && P2.rAddr >= 0) ops.push(put(P2.rAddr, text));
     queueOps(ops, { now: true, reload: true });
-  } }, '＋ 新增住宿（從今晚開始）');
+  };
+  return h('button', { class: 'btn add-day', onclick: add }, '＋ 新增住宿（從今晚開始）');
 }
 
 /* ---------- 路上交通：一天加第二段、第三段（還沒更新 WebApi.gs 的 Google 版在試算表插入列） ---------- */
