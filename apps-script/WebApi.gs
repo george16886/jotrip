@@ -243,7 +243,7 @@ function applyOp_(sh, op) {
     } else {
       at = Math.max(sh.getLastRow() + 2, lay.first);
     }
-    sh.getRange(at, 1).setValue(name);
+    write_(sh.getRange(at, 1), name);
     sectionTotals_(sh, lay.first, lay.people, lay.totalCol);
     return { ok: true, row: at };
   }
@@ -684,9 +684,20 @@ function write_(range, v, l, clearLink) {
   } else if (v === '') {
     range.clearContent();
   } else {
-    // 網頁送來的字一律當文字：= 開頭不變成公式；0 開頭（電話）、超過 15 位數（訂位代號）不被試算表轉成數字
-    range.setValue(v.charAt(0) === '=' || /^-?0\d+$/.test(v) || /^\d{16,}$/.test(v) ? "'" + v : v);
+    range.setValue(asText_(v) && (v.charAt(0) === '=' || range.getNumberFormat() !== '@') ? "'" + v : v); // 已經設成純文字的格子不會被轉換，不用加 '
   }
+}
+
+/**
+ * 這些字前面要加 '，試算表才會照原文存：= 開頭的公式，還有會被當成日期、百分比、金額、數字的
+ * （7-11、1/2、50%、0 開頭的電話、超過 15 位數的訂位代號、TRUE）。
+ * 照舊交給試算表：一般的數字（跟 worker/src/ops.js 的 normalize 一樣）、完整的日期 yyyy-mm-dd；網址、沒有數字的字、長句子本來就不會被轉換
+ */
+function asText_(v) {
+  if (v.charAt(0) === '=') return true;
+  if (/^-?[1-9]\d{0,2}(,\d{3}){1,4}(\.\d+)?$|^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(v.trim())) return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  return /^\s*(true|false)\s*$/i.test(v) || (v.length <= 60 && /[\d０-９]/.test(v) && !/https?:\/\//i.test(v));
 }
 
 /** {op:'setting', sheet:'設定', key, v}：「設定」分頁 A 欄找 key，寫在 B 欄 */

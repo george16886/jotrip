@@ -86,6 +86,13 @@ const plainNum = (s) => {
   const m = /^[^\d.-]*(\d[\d,]*(?:\.\d+)?)[^\d萬万千百kK]*$/.exec(String(s || '').replace(/\s/g, ''));
   return m ? String(num(m[1])) : null;
 };
+/** 同上，但可以是負數（退款），空白回 ''；不是一個數字回 null */
+const numText = (s) => {
+  const t = String(s || '').replace(/\s/g, '');
+  const neg = /^[^\d.-]*-(?=\d)/.test(t), n = t && plainNum(neg ? t.replace('-', '') : t);
+  return n && neg && n !== '0' ? '-' + n : n;
+};
+const NUM_HINT = '請填一個數字，例如 15000';
 function parseDate(s) {
   const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(s || '');
   return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
@@ -1303,7 +1310,14 @@ function field(rf, opts = {}) {
     input.addEventListener('input', grow);
     requestAnimationFrame(grow);
   }
-  input.addEventListener('change', () => saveCell(rf, input.value));
+  input.addEventListener('change', () => {
+    if (opts.numeric) {
+      const n = numText(input.value);
+      if (n === null) { toast(`「${input.value.trim()}」沒有存，${NUM_HINT}`, 4500); input.value = rf.v; return; }
+      input.value = n; // NT$ 15000 → 15000：試算表的公式才加得起來
+    }
+    saveCell(rf, input.value);
+  });
   const linkBtn = h('button', {
     class: 'link-btn' + (rf.l ? ' on' : ''), type: 'button', title: rf.l ? '連結：' + rf.l : '加上連結',
     onclick: () => askText('連結網址', { text: '可以貼 Google 地圖連結；留空表示移除連結', value: rf.l || '', type: 'url', placeholder: 'https://…' }).then((l) => {
@@ -1402,7 +1416,7 @@ function rateLine() {
       askText(`1 ${L.name} = 多少${homeCur().name}？`, { text: '例如信用卡帳單上的匯率；留空改回即時匯率', value: fx.rate ? fmtRate(fx.rate) : '', type: 'text', placeholder: '例如 0.21' }).then((v) => {
       if (v === null) return;
       if (!v.trim()) { fx.custom = false; saveFx(); loadFx(true); return; }
-      const r = num(v);
+      const r = num(numText(v));
       if (!(r > 0 && r < 1e6)) return toast('匯率格式不對');
       Object.assign(fx, { rate: r, custom: true }); saveFx(); render(); });
     } }, '改匯率'),
@@ -1414,7 +1428,7 @@ function converterCard() {
   if (!L) return null;
   const jpy = h('input', { class: 'in big', placeholder: `${L.sym} ${L.name}`, inputmode: 'decimal' });
   const out = h('b', { class: 'conv-out' }, money(0));
-  const upd = () => { out.textContent = money(num(jpy.value) * fx.rate); };
+  const upd = () => { out.textContent = numText(jpy.value) === null ? '⚠️ ' + NUM_HINT : money(num(jpy.value) * fx.rate); };
   jpy.addEventListener('input', upd);
   return h('section', { class: 'card converter' }, h('h2', null, ico('coin'), `${L.name}換算`),
     h('div', { class: 'conv-row' }, jpy, h('span', { class: 'muted' }, '≈'), out), rateLine());
@@ -1939,7 +1953,7 @@ function addStayButton(d, P) {
       if (v.book && !isUrl(v.book)) return { msg: '訂房網址要是 https:// 開頭的連結', at: 'book' };
       if (v.book && isUrl(link) && !isMapLink(link)) return { msg: '這格請填地址，或貼 Google 地圖的連結', at: 'addr' };
       if (v.people && plainNum(v.people) == null) return { msg: '人數請填一個數字', at: 'people' };
-      if (v.price && plainNum(v.price) == null) return { msg: '總價請填一個數字，例如 15000', at: 'price' };
+      if (v.price && plainNum(v.price) == null) return { msg: '總價' + NUM_HINT, at: 'price' };
       // 只貼了地圖連結：順便查出地址填進去，給司機看、算「從上一站約多久」都要用（查太久或查不到就不填）
       if (isMapLink(link) && linkGeo()) await Promise.race([geocodeAll([link]).catch(() => {}), new Promise((done) => setTimeout(done, 12000))]);
       if (!(await freshData())) return { msg: OFFLINE_ADD }; // 先拿最新的：列可能往下移，這晚也可能剛被別人填了
@@ -1995,11 +2009,11 @@ function addLegButton(d, P) {
       { name: 'price', label: `交通費（${homeCur().name}）`, hint: '選填', placeholder: '例如：3200' }],
     check: async (v) => {
       if (!v.name.trim()) return { msg: '請填怎麼去', at: 'name' };
-      if (v.price.trim() && !num(v.price)) return { msg: '交通費請填數字', at: 'price' };
+      if (numText(v.price) === null) return { msg: '交通費' + NUM_HINT, at: 'price' };
       return (await freshData()) ? null : { msg: OFFLINE_ADD }; // 先拿最新的：別人可能剛好也加了一段
     } });
     if (!r) return;
-    const v = { name: r.name.trim(), note: r.note.trim(), price: r.price.trim() };
+    const v = { name: r.name.trim(), note: r.note.trim(), price: numText(r.price) };
     toast('新增交通中…');
     const P2 = parsePlan(), d2 = P2.days.find((x) => x.c === d.c);
     if (d2) queueOps(addLegOps(P2, d2, v), { now: true, reload: true });
@@ -3186,7 +3200,7 @@ function addExpenseForm(M, secs) {
     amt.placeholder = isLocal() ? `金額 ${L.sym}` : `金額 ${H.sym}`;
     const each = parts.length ? twd() / parts.length : 0;
     preview.replaceChildren(
-      num(amt.value) ? h('b', null, (isLocal() ? `≈ ${money(twd())}・` : '') + `${parts.length} 人分，每人 ${money(each)}`) : '',
+      numText(amt.value) === null ? h('span', null, '⚠️ 金額' + NUM_HINT) : num(amt.value) ? h('b', null, (isLocal() ? `≈ ${money(twd())}・` : '') + `${parts.length} 人分，每人 ${money(each)}`) : '',
       isLocal() ? rateLine() : '');
   };
   amt.addEventListener('input', upd);
@@ -3194,6 +3208,7 @@ function addExpenseForm(M, secs) {
   const picker = splitPicker(names, parts, (p) => { parts = p; D.parts = p; upd(); });
   upd();
   const submit = () => {
+    if (numText(amt.value) === null) { amt.focus(); return toast('金額' + NUM_HINT, 4000); }
     if (!item.value.trim() || !num(amt.value)) return toast('請填項目和金額');
     if (isLocal() && !fx.rate) return toast('還沒有匯率，請按「改匯率」手動輸入');
     if (!ensureToken()) return;

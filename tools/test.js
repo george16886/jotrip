@@ -151,6 +151,12 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
       check(rows.length > 0 && rows.every((r) => !r[6]), 'Apps Script 版行李清單沒有蓋到「須採購」那欄');
       check(ctx.tplPackRows_({ cc: 'JP', start: '2027-01-20', days: 7, pack: false }).length === 0, 'Apps Script 版選「空白」就不放行李');
     }
+    if (!err) {
+      const text = ['7-11', '1/2', '50%', '10:30', '0912345678', '12345678901234567', '=1+1', 'TRUE', '1月2日', '$100', '7－11'];
+      const raw = ['100', '-500', '12.5', '15,000', '2027-01-14', '晚餐', '✅ 散步', 'https://a.com/1', ''];
+      const bad = [...text.filter((v) => !ctx.asText_(v)), ...raw.filter((v) => ctx.asText_(v))];
+      check(!bad.length, `Apps Script 版寫入 7-11、1/2 這種字時不會變成日期${bad.length ? `（不對的：${bad.join('、')}）` : ''}`);
+    }
   }
 
   if (failed) { console.error(`\n${failed} 項沒通過`); process.exit(1); }
