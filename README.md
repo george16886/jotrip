@@ -24,7 +24,7 @@
 
 ## 兩種存資料的方式
 
-兩種共用同一個網站，讀寫格式一樣，平常用起來也一樣：記帳、行程、住宿、交通、航班、美食景點、行李、地圖、天氣、外觀、離線補存、分享圖和列印兩種都有。**不確定就用 Cloudflare 版**；想把資料放在自己的雲端硬碟、長期保留，或想直接用試算表編輯，再選 Google 試算表版。
+兩種共用同一個網站，讀寫格式一樣，平常用起來也一樣：記帳、行程、住宿、交通、航班、美食景點、行李、日常用語（單字卡、自動帶入）、地圖、天氣、外觀、離線補存、分享圖和列印兩種都有。**不確定就用 Cloudflare 版**；想把資料放在自己的雲端硬碟、長期保留，或想直接用試算表編輯，再選 Google 試算表版。
 
 | | Cloudflare 版（預設） | Google 試算表版 |
 | --- | --- | --- |
@@ -70,6 +70,9 @@
   - 時區（Open-Meteo `timezone=auto`，日出日落用）
   - 南北半球、熱帶 → 頁首季節場景、建議行李
 - 當地語言的店名、地址、日常用語標成 `translate="no"`，用瀏覽器翻譯時不會被翻掉。
+- 日常用語的「唸出來」用瀏覽器內建的 `speechSynthesis`，不用後端；裝置沒有那個語言的語音就在單字卡裡說明。
+- 資料、匯率、地點載入完會重畫整頁（游標在輸入框裡時先等著）。新的新增表單要用 `keepDraft(key, 輸入框)` 記住打到一半的字，送出或關掉時 `drafts.delete(key)`，不然重畫後字會不見。
+- 對話框用 `uiDialog`：要檢查輸入的話給 `check`，回傳 `{ msg, at }` 就不關掉、寫出原因、保留打好的字。
 
 ## 檔案
 
@@ -104,11 +107,12 @@
 | 新旅行的範本 | `worker/src/template.js` | Cloudflare 建立旅行、範例旅行；`WebApi.gs` 的 `setupTemplate` 是同樣版面（手動維持） |
 | 建議行李清單 | `worker/src/packlist.js` | 上面兩個、行李頁「補上建議」、`WebApi.gs` 的 `TPL_PACK`（`tools/sync_packlist.js` 產生） |
 | 日常用語 | `worker/src/phrases.js` | 上面兩個、更多頁「帶入常用語」、`WebApi.gs` 的 `TPL_PHRASES`（`tools/sync_phrases.js` 產生） |
+| 日常用語的語言 | `worker/src/phrases.js` 的 `LANGS`、`COUNTRY_LANG` | 加一種語言時也要加：唸出來（`app.js` 的 `SPEAK_LANG`）、自動帶入（`worker/src/translate.js` 的 `NAMES`，有拼音的再加 `ROMAN`） |
 | 寫入操作 | `worker/src/ops.js` | Cloudflare 版、範例旅行；`WebApi.gs` 的 `applyOp_` 要有一樣的行為（手動維持） |
 | 建立旅行的外觀、記帳貨幣選單 | `app.js` 的 `createTripForm` | `Setup.gs` 的 `TK_THEMES`、`TK_CURRENCIES`、`TK_TZ_CUR`（手動維持，`tools/test.js` 會檢查） |
 | 出發前要辦 | `app.js` 和 `worker/src/template.js` 的 `PREP` | 兩邊要一起改 |
 
-`worker/src` 的這些模組網頁也會載入，所以 `deploy.yml` 和 `sw.js` 的檔案清單都要有它們。
+`worker/src` 的這些模組網頁也會載入（`index.js`、`translate.js` 只有 Worker 用），所以 `deploy.yml` 和 `sw.js` 的檔案清單都要有它們。
 
 ## Cloudflare 版後端（`worker/`）
 
@@ -116,7 +120,7 @@
 - 編輯密碼存 `SHA-256(salt + 密碼)`；10 分鐘內錯 20 次就暫停。「更多」頁可以換（要舊密碼，`action:'password'`）；忘記就救不回來。其他手機的舊密碼失效後，網頁會留著沒存到的修改，請使用者輸入新密碼再補存。
 - 改成員（`op:'member'`，一次改完名字列、分攤欄、航班的 👤）：加減成員會移動「記帳」後面的欄位，所以每次都記在 `記帳` 的 `mlog`（最近 50 次）和 `mver`（總次數）。網頁寫記帳時帶 `mv`（照第幾版成員寫的），版本舊的由 `ops.js` 的 `rebase` 換算成現在的欄位，離線時記的帳才不會記到別人頭上。
 - 改日期（`op:'days'`）：只改「行程表」第 1 列，每天的內容留在原本的欄，所以整趟一起移動；天數從最後面加減，拿掉的那幾天還有內容就不動。自動刪除日照新的最後一天重算。離線的手機晚送來、那天已經拿掉的修改會被擋下。
-- 日常用語「✨ 自動帶入」：`POST /api/phrase`（`worker/src/translate.js`），用 Workers AI 的 `gemma-4-26b-a4b-it` 把中文翻成當地語言、英文、拼音。兩種旅行都用這一個，不用密碼；同一個 IP 每天 60 句、整個網站每天 1,000 句，在免費額度（每天 10,000 neurons）以內。6 秒沒回來就再問一次。不記句子內容。
+- 日常用語「✨ 自動帶入」：`POST /api/phrase`（`worker/src/translate.js`），用 Workers AI 的 `gemma-4-26b-a4b-it` 把中文翻成當地語言、英文、拼音。兩種旅行都用這一個，Google 版的舊試算表不用更新；不用密碼；同一個 IP 每天 60 句、整個網站每天 1,000 句，在免費額度（每天 10,000 neurons）以內。6 秒沒回來就再問一次，最多等 20 秒。日文先請模型寫平假名再寫拼音，漢字才不會唸錯。換模型或提示詞時，要實際翻幾十句看過，`tools/test.js` 不會真的連 AI。
 - 地理編碼：先問 `geocoder/Geocoder.gs`（Apps Script 的免費 Google 地圖服務，Worker secret `GOOGLE_GEO_URL`、`GOOGLE_GEO_KEY`）；查不到或額度用完才用 OpenStreetMap Nominatim（限定旅行的國家、地址逐步放寬，每秒 1 次）。結果存 D1 共用。
 - 讀取副本：打開旅行、查地點從最近的 D1 副本讀（歐美比較快），修改和建立一律在主資料庫。回應附 bookmark，網頁下次帶 `?b=`，保證讀得到自己剛改的。要到 Cloudflare 後台 D1 → tripkit → Settings 開 Read Replication；沒開就全部走主資料庫，一樣能用。
 - 自動刪除：每次存檔記下行程表最後一天（`end_date`，沒有日期就用最後修改日），每天台灣時間 03:00 的排程刪掉過了 30 天的旅行，也清掉半年沒用到的地點快取。網頁在旅程結束後會提醒下載備份。
@@ -136,7 +140,9 @@ npx wrangler d1 execute tripkit --remote --file migrations/0003_last_batch.sql #
 npx wrangler deploy                      # 把印出來的 https://tripkit-api.….workers.dev 填進 config.js 的 CF_API
 ```
 
-本機開發：`npx wrangler d1 execute tripkit --local --file schema.sql`，再 `npx wrangler dev`。
+登入的帳號看得到好幾個 Cloudflare 帳號時，用環境變數 `CLOUDFLARE_ACCOUNT_ID` 指定要部署到哪一個。不確定 Worker 在哪個帳號，就用 `npx wrangler deployments list --name tripkit-api` 查。
+
+本機開發：`npx wrangler d1 execute tripkit --local --file schema.sql`，再 `npx wrangler dev`。自動帶入在本機也會連到線上的 Workers AI，會用掉免費額度。
 
 ## Google 試算表版
 
@@ -197,7 +203,7 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 
 ### `tools/`
 
-- `node tools/test.js`：部署前的檢查。檢查所有 `.gs`、網站 `.js` 的語法，`worker/src` 模組載入得了，範本格式正確，`WebApi.gs` 的日常用語和行李清單跟 `worker/src` 一樣，Apps Script 裡沒有寫死金鑰。
+- `node tools/test.js`：部署前的檢查。檢查所有 `.gs`、網站 `.js` 的語法，`worker/src` 模組載入得了，範本格式正確，`WebApi.gs` 的日常用語和行李清單跟 `worker/src` 一樣，自動帶入會整理模型的回答，Apps Script 裡沒有寫死金鑰。
 - `node tools/deploy.js`：先跑 `test.js`，沒過就不部署。
   - 第一次要先做：到 <https://script.google.com/home/usersettings> 開啟「Google Apps Script API」，執行 `npx @google/clasp@2.4.2 login`（憑證存在家目錄的 `.clasprc.json`，不要 commit），再把 `deploy.example.json` 複製成 `deploy.json`（已在 `.gitignore`），填範本的 Script ID（Apps Script →「⚙️ 專案設定」→ ID）。
   - 線上的 `appsscript.json` 會保留；跟 repo 的不一樣時會提醒。
@@ -215,7 +221,8 @@ npx wrangler deploy                      # 把印出來的 https://tripkit-api.�
 - **Cloudflare 版**：資料存在網站擁有者的 Cloudflare D1。密碼只存雜湊。旅程最後一天過後 30 天自動刪除；之前可以在「更多」頁下載備份或刪除整趟旅行。
 - **Google 試算表版**：資料存在每個使用者自己的 Google 雲端硬碟，網頁應用程式以試算表擁有者身分執行，密碼存在指令碼屬性 `EDIT_TOKEN`。不會自動刪除；要停止分享：Apps Script → 部署 → 管理部署作業 → 封存。
 - 錯誤紀錄：Worker 開了 Cloudflare Workers Logs（`wrangler.toml` 的 `observability`），每個被拒絕的請求記一行原因（不記密碼），Cloudflare 會連同請求網址保留幾天，用來查問題。
-- 防亂用：同一個 IP 每分鐘最多 300 個請求（`wrangler.toml` 的 `ratelimits`）、密碼 10 分鐘最多錯 20 次、每天建立旅行和查地點有上限；網頁只打開 http(s) 連結。
+- 防亂用：同一個 IP 每分鐘最多 300 個請求（`wrangler.toml` 的 `ratelimits`）、密碼 10 分鐘最多錯 20 次、每天建立旅行、查地點、自動翻譯有上限；網頁只打開 http(s) 連結。
+- **自動翻譯**：按「✨ 自動帶入」時，那一句中文會送到 Worker，用 Cloudflare Workers AI 翻譯（Google 試算表版也是）。Worker 不存、不記句子內容；畫面和使用說明都提醒不要填個人資料。
 - 分享圖和列印版不放金額；分享圖不放旅行網址。
 - **使用統計**：Worker 只在 D1 的 `stats` 表記每天的總數（新建、打開、存檔、記帳幾筆），不記 IP、不記是哪趟旅行。首頁、說明頁和範例旅行另外載入 Cloudflare Web Analytics（`config.js` 的 `CF_BEACON`，不用 cookie）看瀏覽人數；網址有旅行代號的頁面不載入，代號不會送出去。
 - 金鑰（Turnstile secret、地點查詢金鑰）只放 Worker secrets 和 Apps Script 的指令碼屬性，不寫進程式碼；`tools/test.js` 會檢查。
