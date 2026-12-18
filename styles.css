@@ -150,6 +150,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 }
 .card h2 { font-size: 1.02rem; margin: 0 0 12px; color: var(--navy); }
 .card h2 small { font-weight: 500; }
+.card h2 > .h2-add { float: right; margin: -5px 0 -5px 8px; padding: 5px 12px; font-size: 0.85rem; } /* 卡片右上角的「＋ 新增」 */
 .muted { color: var(--muted); }
 .strong { font-weight: 700; }
 .pill {
@@ -354,7 +355,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; }
 
 /* 備註 */
 .notes { list-style: none; padding: 0; margin: 0; }
-.notes li { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--ice); word-break: break-all; }
+.notes li { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--ice); word-break: break-all; white-space: pre-line; }
 .notes li > :first-child { font-weight: 700; }
 .notes .note-edit { position: relative; padding-right: 38px; }
 .note-edit .del { position: absolute; top: 12px; right: 0; } /* 刪除在右上角 */
