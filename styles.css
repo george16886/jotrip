@@ -699,7 +699,19 @@ body.landing main { padding-bottom: 40px; }
 .land-feat { list-style: none; padding-left: 0; }
 .land-go { display: block; text-align: center; background: #e2574c; color: #fff; text-decoration: none; font-weight: 700;
   border-radius: 999px; padding: 12px; margin: 6px 0 8px; box-shadow: 0 4px 12px rgba(226, 87, 76, 0.3); }
-.switch-trip { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin: 0 0 12px; }
+/* 「更多」頁最下面：分組的小卡片，圖示在上、文字在下；只有一兩個的那組橫著排 */
+.foot-group h3 { margin: 14px 4px 6px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.foot-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.foot-tools.n1 { grid-template-columns: minmax(0, 1fr); }
+.foot-tools.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.foot-tools.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.foot-tools .foot-tool { flex-direction: column; justify-content: flex-start; width: 100%; margin: 0; padding: 12px 5px; font-size: 0.82rem; line-height: 1.35; text-align: center; text-wrap: balance; cursor: pointer; }
+button.foot-tool { border: 0; }
+.foot-tools:is(.n1, .n2) .foot-tool { flex-direction: row; justify-content: center; }
+.foot-tools .foot-tool.danger { color: var(--warm); }
+.foot-ico { font-size: 1.35rem; line-height: 1.2; }
+@media (max-width: 640px) { .foot-tools.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* 手機上四個排兩排，字才不會斷在中間 */
+@media (min-width: 360px) and (max-width: 640px) { .foot-tools.n4 .foot-tool { flex-direction: row; justify-content: center; } }
 body.landing .hero-actions, body.landing .status { display: none; }
 body.no-data .tabs, body.no-data #editBtn { display: none; }
 

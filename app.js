@@ -1204,8 +1204,7 @@ function sheetLinkBtn() {
   if (CFG.BACKEND === 'cf' || CFG.IS_DEMO || !canEdit()) return null;
   let url = '';
   try { url = localStorage.getItem(SHEET_URL_KEY) || ''; } catch {}
-  if (url) return h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener' }, '📊 打開 Google 試算表');
-  return h('button', { class: 'link', onclick: () => openSheet(true) }, '📊 打開 Google 試算表');
+  return url ? footTool('📊', '打開 Google 試算表', url) : footTool('📊', '打開 Google 試算表', () => openSheet(true));
 }
 async function openSheet(tapped) {
   if (!ensureToken(() => openSheet(false))) return;
@@ -3632,6 +3631,36 @@ function packCatInput(c, cats) {
   return input;
 }
 
+/* ---------- 「更多」頁最下面的按鈕：分組的小卡片 ---------- */
+
+/** 一個小卡片；to 是網址或按下去要做的事。外框沿用 .help-link，會跟著外觀變 */
+function footTool(icon, label, to, cls = '') {
+  const url = typeof to === 'string';
+  return h(url ? 'a' : 'button', { class: 'help-link foot-tool ' + cls, ...(url ? { href: to, target: '_blank', rel: 'noopener' } : { onclick: to }) },
+    h('span', { class: 'foot-ico', 'aria-hidden': 'true' }, icon), h('span', null, label));
+}
+function footTools() {
+  const group = (title, list) => {
+    const on = list.filter(Boolean);
+    return on.length ? h('section', { class: 'foot-group' }, h('h3', null, title), h('div', { class: 'foot-tools n' + on.length }, on)) : null;
+  };
+  return [
+    group('分享和備份', [
+      footTool('🔗', '複製這趟旅行的網址', shareTripLink),
+      footTool('⬇️', '下載備份', downloadBackup),
+      window.openPrint ? footTool('🖨️', '列印 / 存 PDF', () => window.openPrint()) : null,
+      sheetLinkBtn()]),
+    group('旅行設定', [
+      canRename() ? footTool('🏷️', '改旅行名稱', renameTrip) : null,
+      canDays() ? footTool('📅', '改日期、加減天數', editDays) : null,
+      canMembers() ? footTool('👥', '改名字、加減成員', editMembers) : null,
+      canPassword() ? footTool('🔑', '更改編輯密碼', changePassword) : null]),
+    group('其他', [
+      footTool('🔁', '開別的旅行', switchTrip),
+      CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? footTool('🗑️', '刪除這趟旅行', deleteTrip, 'danger') : null]),
+  ];
+}
+
 /* ---------- 頁面：備註 ---------- */
 
 function renderNotes() {
@@ -3678,18 +3707,8 @@ function renderNotes() {
         : !ph.length ? h('button', { class: 'add-sec phrase-add', onclick: suggestPhrases }, '＋ 依目的地帶入常用語', h('small', null, '打招呼、點餐、結帳、廁所、給司機看的地址…'))
           : state.edit ? h('button', { class: 'link phrase-more', onclick: suggestPhrases }, '✨ 補上常用語／拼音') : null,
       state.edit ? addPhraseForm() : null)), sortCard('notes', 'theme', themeCard()), sortCard('notes', 'currency', currencyCard())]),
-    h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看怎麼用 →'),
-    h('div', { class: 'switch-trip' },
-      h('button', { class: 'link', onclick: shareTripLink }, '🔗 複製這趟旅行的網址'),
-      h('button', { class: 'link', onclick: switchTrip }, '🔁 開別的旅行'),
-      h('button', { class: 'link', onclick: downloadBackup }, '⬇️ 下載備份'),
-      sheetLinkBtn(),
-      window.openPrint ? h('button', { class: 'link', onclick: () => window.openPrint() }, '🖨️ 列印 / 存 PDF') : null,
-      canRename() ? h('button', { class: 'link', onclick: renameTrip }, '🏷️ 改旅行名稱') : null,
-      canDays() ? h('button', { class: 'link', onclick: editDays }, '📅 改日期、加減天數') : null,
-      canMembers() ? h('button', { class: 'link', onclick: editMembers }, '👥 改成員名字、加減成員') : null,
-      canPassword() ? h('button', { class: 'link', onclick: changePassword }, '🔑 更改編輯密碼') : null,
-      CFG.BACKEND === 'cf' && !CFG.IS_DEMO ? h('button', { class: 'link danger', onclick: deleteTrip }, '🗑️ 刪除這趟旅行') : null),
+    h('a', { class: 'help-link', href: link('help.html') }, ico('chat'), '使用說明：記帳、導航、給司機看 →'),
+    footTools(),
     expiryNote(),
   ];
 }
