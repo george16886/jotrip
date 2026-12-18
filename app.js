@@ -3040,8 +3040,13 @@ function renderMoney() {
       h('thead', null, h('tr', null, h('th', null, ''), h('th', null, '已付'), h('th', null, '應付'), h('th', null, '差額'))),
       h('tbody', null, M.people.map((p, i) => h('tr', { class: i === me ? 'me' : null }, h('td', null, p.name), h('td', null, fmtMoney(M.paid[i])), h('td', null, fmtMoney(M.owed[i])),
         h('td', { class: bal[i] >= 0 ? 'pos' : 'neg' }, (bal[i] >= 0 ? '+' : '') + fmtMoney(bal[i]))))))),
-    plan.length ? h('div', { class: 'settle' }, h('small', { class: 'muted' }, '結算建議'),
-      plan.map((x) => h('div', { class: me >= 0 && (x.from === names[me] || x.to === names[me]) ? 'me' : null }, `${x.from} → ${x.to}  ${money(x.amount)}`))) : null);
+    plan.length ? h('div', { class: 'settle' }, h('div', { class: 'settle-head' }, h('b', null, '結算建議'), h('small', { class: 'muted' }, `轉 ${plan.length} 筆就結清`)),
+      plan.map((x) => {
+        const mine = me < 0 ? null : x.from === names[me] ? 'me pay' : x.to === names[me] ? 'me get' : null; // 選了「我是…」：我要付的、會收到的標出來
+        return h('div', { class: 'settle-row' + (mine ? ' ' + mine : '') },
+          h('span', { class: 'pair' }, h('span', { class: 'who' }, x.from), h('span', { class: 'to', role: 'img', 'aria-label': '付給' }, '→'), h('span', { class: 'who' }, x.to)),
+          h('span', { class: 'amt' }, money(x.amount)));
+      })) : null);
 
   // 細項：預設依消費日期排列（沒填日期的放最前面，通常是行前就付的機票住宿）
   const mode = state.moneyView || 'date';

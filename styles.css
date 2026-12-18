@@ -330,7 +330,16 @@ body.editing .fl-who .edit-field { flex: 1; }
 .people th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
 .pos { color: var(--good); font-weight: 600; }
 .neg { color: var(--warm); font-weight: 600; }
-.settle { margin-top: 12px; background: #f3faf6; border-radius: 10px; padding: 10px 12px; }
+.settle { margin-top: 12px; background: #f3faf6; border-radius: 10px; padding: 12px 12px 6px; }
+.settle-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 4px; }
+.settle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; }
+.settle-row + .settle-row { border-top: 1px solid rgba(31, 157, 107, 0.16); }
+.settle .pair { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.settle .who { min-width: 3.4em; text-align: center; padding: 2px 8px; border-radius: 14px; background: var(--card); border: 1px solid rgba(31, 157, 107, 0.28); overflow-wrap: anywhere; }
+.settle .to { flex: none; color: var(--good); font-weight: 700; }
+.settle .amt { margin-left: auto; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; } /* 名字太長放不下時，金額換到下一行靠右 */
+.settle .pay .amt { color: var(--warm); }
+.settle .get .amt { color: var(--good); }
 .expenses { list-style: none; padding: 0; margin: 0; }
 .expenses li { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ice); }
 .expenses li:last-child { border-bottom: 0; }
@@ -637,6 +646,7 @@ button.btn { border: 0; cursor: pointer; }
 .my-balance.neg { background: #fdeceb; color: #b33a30; }
 .people tr.me td { background: #fffbe8; font-weight: 700; }
 .settle .me { font-weight: 700; color: var(--navy); }
+.settle .me .who { border-color: var(--good); }
 
 /* 給司機看 */
 .driver { position: fixed; inset: 0; z-index: 50; background: #fff; display: flex; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
