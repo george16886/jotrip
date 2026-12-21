@@ -112,7 +112,7 @@ body.editing #editBtn { background: linear-gradient(160deg, #fff8dc, #ffe7a3); b
 .edit-bar button { margin-left: auto; }
 .eb-short { display: none; }
 @media (max-width: 899px) {
-  .edit-bar { flex-wrap: nowrap; font-size: 0.85rem; padding-left: 12px; }
+  .edit-bar { top: env(safe-area-inset-top, 0px); flex-wrap: nowrap; font-size: 0.85rem; padding-left: 12px; }
   .eb-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .eb-long { display: none; } .eb-short { display: inline; }
   .edit-bar button { flex: 0 0 auto; }
@@ -131,8 +131,14 @@ body.editing .hero-actions { display: none; }
   body.scrolled .hero-actions .icon-btn { width: 38px; height: 38px; border-color: var(--ice-2); box-shadow: none; }
   body.scrolled .hero-actions .icon-btn svg { width: 22px; height: 22px; }
   body.scrolled.bar-hide .hero-actions { transform: translateY(-110%); }
-  .filters { transition: top 0.2s ease; }
-  body.scrolled:not(.bar-hide):not(.editing) .filters { top: calc(51px + env(safe-area-inset-top, 0px)); }
+  /* 篩選卡片滑過去後縮成一小條；按下去展開（app.js 的 FILTERS） */
+  .filter-mini-wrap { position: sticky; top: calc(6px + env(safe-area-inset-top, 0px)); height: 0; z-index: 6; transition: top 0.2s ease; }
+  body.filters-past:not(.filters-open) .filter-mini, body.filters-past .filter-mini.jump { display: flex; }
+  body.filters-past.filters-open .mini-panel { display: flex; }
+  body:not(.filters-open) .filters { position: static; }
+  body.filters-open .filters { position: sticky; top: calc(6px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 150px); overflow-y: auto; }
+  body.scrolled:not(.bar-hide):not(.editing):is(.filters-open, .filters-past) :is(body.filters-open .filters, .filter-mini-wrap) { top: calc(57px + env(safe-area-inset-top, 0px)); }
+  body.editing :is(body.filters-open .filters, .filter-mini-wrap) { top: calc(60px + env(safe-area-inset-top, 0px)); }
 }
 .edit-bar { min-height: 52px; }
 .edit-bar button { border: 0; background: #6b5300; color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 700; font-size: 0.92rem;
@@ -240,6 +246,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 14px 80px; }
 #savePill { top: calc(60px + env(safe-area-inset-top, 0px) + var(--vvt, 0px)); bottom: auto; z-index: 45; padding: 8px 16px; pointer-events: none; }
 #savePill:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 @media (min-width: 900px) { #savePill { top: 106px; } }
+@media (max-width: 899px) { body.filters-past #savePill { top: calc(108px + env(safe-area-inset-top, 0px) + var(--vvt, 0px)); } } /* 不要蓋住上面的小條 */
 .spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pill-spin 0.8s linear infinite; }
 @keyframes pill-spin { to { transform: rotate(360deg); } }
 @media print { #savePill { display: none !important; } }
@@ -315,6 +322,18 @@ body.editing .fl-who .edit-field { flex: 1; }
 
 /* 美食景點 */
 .filters { position: sticky; top: 0; z-index: 5; }
+/* 其他分頁的小條按下去：日期、分類一次列出來 */
+.mini-panel { flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 12px; max-height: 60vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(10, 30, 55, 0.25); }
+.mini-panel .tag { padding: 7px 14px; }
+.jump-to { scroll-margin-top: calc(116px + env(safe-area-inset-top, 0px)); }
+.filter-mini, .mini-panel { display: none; }
+@media (min-width: 900px) { .filter-mini-wrap { display: none; } }
+.filter-mini { border: 0; width: 100%; margin: 0; padding: 11px 14px; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font-weight: 700; font-size: 1.02rem; }
+/* 深色底白字，跟下面的卡片分得開；右邊是黃底的按鈕樣子，看得出來可以按 */
+body .card.filter-mini { background: var(--mini-bg, var(--navy)); color: var(--mini-text, #fff); box-shadow: 0 6px 20px rgba(10, 30, 55, 0.35); }
+body .card.filter-mini small { flex: 0 0 auto; background: var(--mini-tag, #ffd866); color: var(--mini-tag-text, #3a2c00); border-radius: 999px; padding: 3px 11px; font-size: 0.8rem; font-weight: 700; }
+.fm-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.filter-mini small { white-space: nowrap; }
 @media (min-width: 900px) { .filters { top: 52px; } body.editing .filters { top: 92px; } }
 .search { width: 100%; border: 1px solid var(--ice-2); border-radius: 10px; padding: 10px 12px; background: var(--ice); }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
@@ -453,7 +472,7 @@ body.editing .fl-time .in { font-size: 1rem; font-weight: 400; }
   font-size: 0.9rem; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
 @media print {
-  .tabs, .hero-actions, .day-chips, .day-nav, .map-btn, .edit-bar { display: none !important; }
+  .tabs, .hero-actions, .filter-mini-wrap, .day-chips, .day-nav, .map-btn, .edit-bar { display: none !important; }
   body { padding: 0; background: #fff; }
 }
 

@@ -2269,10 +2269,13 @@ function renderPlan() {
 
   keepChips(chips, '.day-chips', state.day);
 
-  if (state.day === 'all') return [chips, canDays() && state.edit ? h('button', { class: 'add-sec', onclick: editDays }, '📅 改日期、加減天數') : null, renderOverview(P)];
+  const go = (c) => () => { state.day = c; render(); jumpTo(document.querySelector('.day-chips')); };
+  const mini = (text) => miniBar('📅 ' + text, '換日期', [['總覽', go('all'), state.day === 'all'],
+    ...days.map((x) => [`${md(x.date)} ${WEEK[x.date.getDay()]}`, go(x.c), state.day === x.c])]);
+  if (state.day === 'all') return [mini('總覽'), chips, canDays() && state.edit ? h('button', { class: 'add-sec', onclick: editDays }, '📅 改日期、加減天數') : null, renderOverview(P)];
   const d = days.find((x) => x.c === state.day) || days[0];
   const idx = days.indexOf(d);
-  return [chips, renderDay(d, idx, P)];
+  return [mini([`${md(d.date)} ${WEEK[d.date.getDay()]}`, d.region?.v ? shortRegion(d.region.v) : ''].filter(Boolean).join('・')), chips, renderDay(d, idx, P)];
 }
 
 /** 「做成分享圖」按鈕（share.js 畫圖）；編輯模式不顯示 */
@@ -2895,6 +2898,44 @@ function showOnMap(p) {
   m.openPopup();
 }
 
+/* 手機的篩選卡片：不再整張黏在畫面上方（會佔掉三分之一），滑過去後縮成一小條。
+ * 展開用 position: sticky，卡片在頁面上佔的位置不變，下面的清單不會跳 */
+const FILTERS = {
+  y: 0,
+  sync() {
+    const el = document.querySelector('.filters'), first = document.querySelector('.filter-mini-wrap')?.nextElementSibling, c = document.body.classList;
+    let past = false;
+    if (first && narrow.matches) {
+      // 篩選卡片看下一個東西的位置（展開時自己是黏著的，量不準）；其他分頁：第一張卡片滑過去了，或它很長、已經滑了一段
+      const r = (el ? el.nextElementSibling : first).getBoundingClientRect();
+      past = el ? r.top < 110 : r.bottom < 90 || r.top < -300;
+    }
+    c.toggle('filters-past', past);
+    if (!past || (Math.abs(scrollY - this.y) > 60 && !el?.contains(document.activeElement))) c.remove('filters-open');
+  },
+  open() { this.y = scrollY; document.body.classList.toggle('filters-open'); },
+};
+/** 其他分頁的小條：寫出現在看的是什麼，按下去可以跳到別的日期、分類。jumps：[名稱, 要跳去的卡片或要做的事, 是不是現在這個] */
+function miniBar(text, side, jumps) {
+  return h('div', { class: 'filter-mini-wrap' },
+    h('button', { class: 'card filter-mini jump', onclick: () => FILTERS.open() }, h('span', { class: 'fm-text' }, text), h('small', { class: 'muted' }, side + ' ▾')),
+    h('div', { class: 'card mini-panel' }, jumps.filter(Boolean).map(([label, to, on]) =>
+      h('button', { class: 'tag' + (on ? ' active' : ''), onclick: () => { document.body.classList.remove('filters-open'); if (typeof to === 'function') to(); else jumpTo(to); } }, label))));
+}
+function jumpTo(el) { el?.classList.add('jump-to'); el?.scrollIntoView(); }
+window.addEventListener('scroll', () => FILTERS.sync(), { passive: true });
+document.addEventListener('click', (e) => { if (e.target.isConnected && !e.target.closest('.filter-mini-wrap, .filters')) document.body.classList.remove('filters-open'); });
+/** 換了篩選條件：重畫；清單已經滑到中間的話回到最前面，從第一個結果看起 */
+function refilter() {
+  const back = document.body.classList.contains('filters-past');
+  render();
+  if (!back) return;
+  document.body.classList.remove('filters-open');
+  const gap = parseFloat(getComputedStyle(document.querySelector('.filter-mini-wrap')).top) || 0;
+  window.scrollTo(0, document.querySelector('.filters').getBoundingClientRect().top + scrollY - gap);
+  FILTERS.sync();
+}
+
 function renderPlaces() {
   const { list, groups } = parsePlaces();
   const F = state.placeFilter;
@@ -2913,8 +2954,8 @@ function renderPlaces() {
   if (sel) shown.sort((a, b) => plannedOn(b, sel) - plannedOn(a, sel));
 
   const search = h('input', { class: 'search', type: 'search', placeholder: '搜尋名稱、地址…', value: F.q });
-  search.addEventListener('input', () => { F.q = search.value; const pos = search.selectionStart; render(); const s = document.querySelector('.search'); s.focus(); s.setSelectionRange(pos, pos); });
-  const chip = (key, v, label) => h('button', { class: 'tag' + (F[key] === v ? ' active' : ''), onclick: () => { F[key] = v; render(); } }, label);
+  search.addEventListener('input', () => { F.q = search.value; const pos = search.selectionStart; refilter(); const s = document.querySelector('.search'); s.focus({ preventScroll: true }); s.setSelectionRange(pos, pos); });
+  const chip = (key, v, label) => h('button', { class: 'tag' + (F[key] === v ? ' active' : ''), onclick: () => { F[key] = v; refilter(); } }, label);
 
   // 長按拖曳：同一個分類裡上下換順序（整列搬，寫回試算表）；有搜尋或篩日期、地區時畫面順序不是試算表的順序，不能拖
   const canSort = !state.edit && !q && F.region === 'all' && !sel;
@@ -2930,15 +2971,20 @@ function renderPlaces() {
     });
     return el;
   };
-  const dayChip = (v, label, extra) => h('button', { class: 'tag' + (F.day === v ? ' active' : ''), onclick: () => { F.day = v; render(); } }, label, extra);
+  const dayChip = (v, label, extra) => h('button', { class: 'tag' + (F.day === v ? ' active' : ''), onclick: () => { F.day = v; refilter(); } }, label, extra);
   const dayRow = h('div', { class: 'tags day-tags' }, dayChip('all', '📅 所有日期'),
     days.map((d) => dayChip(d.c, `${md(d.date)} ${WEEK[d.date.getDay()]}`, d.region?.v ? h('small', null, ' ' + shortRegion(d.region.v)) : null)));
   keepChips(dayRow, '.day-tags', F.day);
+  const kindName = { all: '', 吃: '美食' }[F.kind] ?? F.kind;
+  const picked = [F.q && `「${F.q}」`, sel && `${md(sel.date)} ${WEEK[sel.date.getDay()]}`, kindName, F.region === 'all' ? '' : F.region].filter(Boolean).join('・');
   return [
+    // 手機往下滑過篩選卡片後，只留這一小條；按了才把整張篩選叫回來（FILTERS）
+    h('div', { class: 'filter-mini-wrap' }, h('button', { class: 'card filter-mini', onclick: () => FILTERS.open() },
+      h('span', { class: 'fm-text' }, '🔍 ' + (picked || '搜尋、篩選')), h('small', { class: 'muted' }, `${shown.length} 個 ▾`))),
     h('div', { class: 'filters card' },
       search,
       dayRow,
-      sel ? h('label', { class: 'only-planned' }, h('input', { type: 'checkbox', checked: F.onlyPlanned, onchange: (e) => { F.onlyPlanned = e.target.checked; render(); } }),
+      sel ? h('label', { class: 'only-planned' }, h('input', { type: 'checkbox', checked: F.onlyPlanned, onchange: (e) => { F.onlyPlanned = e.target.checked; refilter(); } }),
         ` 只看已排入 ${md(sel.date)} 行程的`) : null,
       h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
       regions.length > 1 ? h('div', { class: 'tags' }, chip('region', 'all', '所有地區'), regions.map((r) => chip('region', r, r))) : null),
@@ -3142,7 +3188,9 @@ function renderMoney() {
   const fab = h('button', { class: 'fab', onclick: () => openExpense(true), 'aria-label': '新增記帳' }, '＋ 記一筆');
   const hint = state.edit && mode === 'date' ? h('p', { class: 'muted edit-hint' }, '💡 切到「🏷️ 依分類」可以改分類名稱') : null;
   const top = sortCards('money', [sortCard('money', 'today', todayCard()), sortCard('money', 'summary', summary), sortCard('money', 'fx', converterCard())]);
-  return [...top, h('div', { class: 'list-head' }, h('b', null, ico('coin'), '支出明細'), toggle), hint, ...lists, fab,
+  const mini = miniBar(me >= 0 && Math.abs(bal[me]) > (centsOf(homeCur().code) ? 0.005 : 0.5) ? `💰 ${names[me]} ${bal[me] > 0 ? '要收' : '要付'} ${money(Math.abs(bal[me]))}` : `💰 總花費 ${money(M.total)}`, '跳到',
+    [['結算', summary], ...groups.map((g, i) => [g.title, lists[i]])]);
+  return [mini, ...top, h('div', { class: 'list-head' }, h('b', null, ico('coin'), '支出明細'), toggle), hint, ...lists, fab,
     state.expenseOpen ? expenseSheet(addExpenseForm(M, bySec)) : null];
 }
 
@@ -3682,7 +3730,10 @@ function renderPack() {
   const intl = homeCur().code === 'TWD' && tripCountry() === 'JP' && tripHasCar() ? cats.flatMap((c) => c.items).find((x) => /國際駕照/.test(x.v)) : null;
   const carTip = intl && !state.edit ? h('section', { class: 'card car-prep' },
     h('p', { class: 'warn' }, `⚠️ 清單裡的「${intl.v}」在日本不能用：台灣沒有加入日內瓦公約，台灣發的國際駕照日本不承認，要到監理站辦日文譯本，開車時跟駕照正本、護照一起帶著。`)) : null;
+  const to = (key) => () => jumpTo(document.querySelector(`[data-card="${CSS.escape(key)}"]`));
+  const count = (items) => (state.edit ? '' : ` ${items.filter((x) => checked[x.v]).length}/${items.length}`);
   return [
+    miniBar(`🧳 已打包 ${done} / ${all.length}`, '跳到', [...cats.map((c) => [c.name + count(c.items), to('cat:' + c.name)]), buyCol >= 0 && [buy.name + count(buy.items), to('buy')]]),
     h('section', { class: 'card' },
       h('div', { class: 'progress-head' }, h('b', null, `已打包 ${done} / ${all.length}`),
         done ? h('button', { class: 'link', onclick: () => { localStorage.removeItem(PACK_KEY); render(); } }, '全部重置') : null),
@@ -3795,7 +3846,9 @@ function renderNotes() {
   };
   // 閱讀時卡片右上角的「＋ 新增」；編輯模式的新增在卡片最下面
   const addBtn = (kind, what) => (state.edit || !canEdit() ? null : h('button', { class: 'btn h2-add', 'aria-label': `新增${what}`, onclick: () => openAdd(kind) }, '＋ 新增'));
+  const to = (key) => () => jumpTo(document.querySelector(`[data-card="${key}"]`));
   return [
+    miniBar('📝 備註、日常用語、外觀', '跳到', [['備註', to('notes')], ['日常用語', to('phrases')], ['外觀', to('theme')], ['記帳貨幣', to('currency')], ['使用說明、分享、旅行設定', () => jumpTo(document.querySelector('.help-link'))]]),
     ...sortCards('notes', [sortCard('notes', 'notes', h('section', { class: 'card' }, h('h2', null, ico('memo'), '備註', addBtn('note', '備註')),
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
       state.edit ? addItemForm('note', (v, l) => { saveNote(v, l); }, '新增備註') : null)),
@@ -4129,6 +4182,7 @@ function render() {
   themePop(document.getElementById('app'));
   window.scrollTo(0, y);
   state.afterRender.splice(0).forEach((fn) => fn());
+  FILTERS.sync();
 }
 
 /* ---------- 沒有旅行代號：首頁介紹 / 讀取失敗 ---------- */
@@ -4677,14 +4731,17 @@ function loadError(err) {
 
 /* ---------- 啟動 ---------- */
 
+const tabY = {}; // 每個分頁滑到哪裡（關掉網頁就重來）
 document.getElementById('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  state.view = b.dataset.view;
+  const view = b.dataset.view, same = view === state.view; // 再點一次目前的分頁：回到最上面
+  tabY[state.view] = window.scrollY;
+  state.view = view;
   if (state.expenseOpen || state.addPlace || state.driver || state.addOpen) { state.expenseOpen = false; state.addPlace = null; state.driver = null; state.addOpen = null; document.body.classList.remove('sheet-open'); }
   history.replaceState(null, '', '#' + state.view);
   render();
-  window.scrollTo({ top: 0 });
+  window.scrollTo(0, same ? 0 : tabY[view] || 0);
 });
 document.getElementById('editBtn').addEventListener('click', () => setEdit(!state.edit));
 document.getElementById('editDone').addEventListener('click', () => setEdit(false));

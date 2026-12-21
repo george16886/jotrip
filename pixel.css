@@ -206,7 +206,8 @@ html[data-scene="autumn"] body.theme-pixel .scene-hills { border-top-color: var(
 .theme-pixel .toast { background: var(--px-dark); color: #fff; border: 3px solid var(--px-cyan); border-radius: 0; box-shadow: 4px 4px 0 0 #000; }
 .theme-pixel .toast-undo { border-radius: 0; background: var(--px-surface); color: var(--px-yellow); }
 .theme-pixel .sheet, .theme-pixel .ui-dialog-box { background: var(--px-card); border-radius: 0; box-shadow: var(--px-frame); }
-body.theme-pixel { --dim: rgba(0, 0, 20, 0.75); }
+body.theme-pixel { --dim: rgba(0, 0, 20, 0.75); --mini-text: var(--px-bg); --mini-tag: var(--px-bg); --mini-tag-text: var(--px-yellow); }
+.theme-pixel .filter-mini small { border-radius: 0 !important; }
 .theme-pixel .expenses li.exp-edit { background: var(--px-surface); border: 2px solid var(--px-line); border-radius: 0; }
 
 /* ---------- 行程卡片 ---------- */
