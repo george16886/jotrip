@@ -4731,18 +4731,77 @@ function loadError(err) {
 
 /* ---------- 啟動 ---------- */
 
-const tabY = {}; // 每個分頁滑到哪裡（關掉網頁就重來）
 document.getElementById('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b) return;
-  const view = b.dataset.view, same = view === state.view; // 再點一次目前的分頁：回到最上面
+  if (b) goTab(b.dataset.view);
+});
+const tabY = {}; // 每個分頁滑到哪裡（關掉網頁就重來）
+function goTab(view) {
+  const same = view === state.view; // 再點一次目前的分頁：回到最上面
   tabY[state.view] = window.scrollY;
   state.view = view;
   if (state.expenseOpen || state.addPlace || state.driver || state.addOpen) { state.expenseOpen = false; state.addPlace = null; state.driver = null; state.addOpen = null; document.body.classList.remove('sheet-open'); }
   history.replaceState(null, '', '#' + state.view);
   render();
   window.scrollTo(0, same ? 0 : tabY[view] || 0);
-});
+}
+/* 手機左右滑換分頁：往左滑到下一頁，往右滑回上一頁。
+ * 自己會左右滑的東西（行程項目的打勾／刪除、日期列、地圖、表格）、輸入框、彈出的表單和編輯模式都不算；螢幕邊緣留給手機的返回手勢 */
+(() => {
+  const app = document.getElementById('app'), EDGE = 24;
+  const SKIP = 'input, textarea, select, .swipe-row, .leaflet-container, .day-map, .sheet-backdrop, .driver, .filter-mini-wrap';
+  let s = null;
+  const shift = (x) => app.style.setProperty('--sx', x + 'px');
+  const settle = () => { app.classList.add('sliding'); shift(0); clearTimeout(settle._t); settle._t = setTimeout(() => app.classList.remove('sliding', 'swiping-tab'), 240); };
+  const canScrollX = (el) => { for (; el && el !== app; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
+  const cancel = () => { if (s?.lock) settle(); s = null; };
+  app.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) return cancel();
+    if (app.classList.contains('swiping-tab')) settle();
+    const t = e.touches[0];
+    if (state.edit || t.clientX < EDGE || t.clientX > innerWidth - EDGE || (window.visualViewport?.scale || 1) > 1.05 || document.body.classList.contains('typing')
+      || getComputedStyle(document.getElementById('tabs')).display === 'none' /* 首頁、打不開旅行時沒有分頁 */ || document.body.classList.contains('sheet-open') || e.target.closest(SKIP) || canScrollX(e.target)) return (s = null);
+    s = { x: t.clientX, y: t.clientY, t: e.timeStamp, dx: 0, lock: false };
+    // 滑到一半畫面重畫（資料剛好到）：手指按著的東西已經不在頁面上，事件只會送到它身上，要自己接，不然畫面會歪在一邊
+    const el = e.target, on = { touchmove: move, touchend: end, touchcancel: cancel };
+    const relay = (ev) => {
+      if (!app.contains(el)) on[ev.type](ev);
+      if (ev.type !== 'touchmove') for (const k in on) el.removeEventListener(k, relay);
+    };
+    for (const k in on) el.addEventListener(k, relay, { passive: false });
+  }, { passive: true });
+  const move = (e) => {
+    if (!s) return;
+    const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (!s.lock) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) * 1.8 > Math.abs(dx) || document.querySelector('.lifted')) return (s = null); // 在上下捲動，或長按拖卡片
+      if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+      if (!e.cancelable) return (s = null);
+      s.lock = true;
+      app.classList.remove('sliding'); app.classList.add('swiping-tab');
+    }
+    if (e.cancelable) e.preventDefault(); // 換頁時不要同時上下捲
+    s.dx = dx;
+    shift(Math.round(nextTab(dx) ? dx * 0.6 : dx * 0.15)); // 第一頁、最後一頁再滑：只動一點點
+  };
+  const nextTab = (dx) => {
+    const all = [...document.querySelectorAll('#tabs button')].map((b) => b.dataset.view);
+    return all[all.indexOf(state.view) + (dx < 0 ? 1 : -1)];
+  };
+  const end = (e) => {
+    if (!s?.lock) return (s = null);
+    const { dx, t } = s, to = nextTab(dx), fast = Math.abs(dx) / Math.max(1, e.timeStamp - t) > 0.5;
+    s = null;
+    if (!to || Math.abs(dx) < (fast ? 40 : 90)) return settle();
+    goTab(to);
+    shift(dx < 0 ? 70 : -70); // 新的一頁從滑過來的那一邊進來
+    void app.offsetWidth;
+    settle();
+  };
+  app.addEventListener('touchmove', move, { passive: false });
+  app.addEventListener('touchend', end);
+  app.addEventListener('touchcancel', cancel);
+})();
 document.getElementById('editBtn').addEventListener('click', () => setEdit(!state.edit));
 document.getElementById('editDone').addEventListener('click', () => setEdit(false));
 document.getElementById('refreshBtn').addEventListener('click', () => {

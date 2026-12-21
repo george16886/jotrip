@@ -328,6 +328,11 @@ body.editing .fl-who .edit-field { flex: 1; }
 .jump-to { scroll-margin-top: calc(116px + env(safe-area-inset-top, 0px)); }
 .filter-mini, .mini-panel { display: none; }
 @media (min-width: 900px) { .filter-mini-wrap { display: none; } }
+/* 左右滑換分頁：內容跟著手指動；右下角按鈕和上面的小條是固定的，不跟著移 */
+#app.swiping-tab { overflow-x: clip; }
+#app.swiping-tab > :not(.fab, .filter-mini-wrap) { transform: translateX(var(--sx, 0)); }
+#app.sliding > :not(.fab, .filter-mini-wrap) { transition: transform 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) { #app.swiping-tab > * { transform: none !important; } }
 .filter-mini { border: 0; width: 100%; margin: 0; padding: 11px 14px; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font-weight: 700; font-size: 1.02rem; }
 /* 深色底白字，跟下面的卡片分得開；右邊是黃底的按鈕樣子，看得出來可以按 */
 body .card.filter-mini { background: var(--mini-bg, var(--navy)); color: var(--mini-text, #fff); box-shadow: 0 6px 20px rgba(10, 30, 55, 0.35); }
