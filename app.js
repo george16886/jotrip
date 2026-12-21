@@ -127,6 +127,18 @@ function setLocal(name, r, c, v, l) {
   row[c] = v === '' ? null : { ...(old || {}), v, ...(l !== undefined ? { l } : {}) };
   if (row[c] && !row[c].l) delete row[c].l;
 }
+/** 存檔要等幾秒，先在畫面上加進去：這一欄從 r 列起第一個空格（跟 WebApi.gs 的 append 找的位置一樣） */
+function appendLocal(name, r, c, v, l) {
+  const rows = sheet(name).rows;
+  while (rows[r]?.[c]?.v) r++;
+  setLocal(name, r, c, v, l || undefined);
+}
+/** 刪掉整列（記帳、美食景點、備註、日常用語的 ✕）：畫面上馬上拿掉，上方的標籤顯示「已刪除，儲存中…」 */
+function deleteRowNow(name, r, c, old) {
+  queueOps([{ op: 'deleteRow', sheet: name, row: r + 1, col: c + 1, old }], { now: true, reload: true });
+  sheet(name).rows.splice(r, 1);
+  render();
+}
 function findRow(name, label, from = 0) {
   const rows = sheet(name).rows;
   for (let r = from; r < rows.length; r++) if ((rows[r]?.[0]?.v || '').trim() === label) return r;
@@ -556,6 +568,8 @@ function queueOps(ops, { now = false, reload = false } = {}) {
   queue.gen++;
   persistQueue();
   queue.reload = queue.reload || reload;
+  // 告訴使用者剛剛按的有反應：刪除、新增、其他修改
+  if (!queue.busy || reload) queue.what = !reload ? '' : ops.every((o) => o.op === 'deleteRow' || o.del || (o.op === 'set' && o.v === '')) ? '已刪除' : ops.some((o) => o.op === 'append' || o.op === 'insert') ? '已新增' : '';
   setSaveState('待儲存…');
   clearTimeout(queue.timer);
   queue.timer = setTimeout(flush, now ? 0 : 700);
@@ -595,7 +609,7 @@ async function flush() {
     const errs = (j.results || []).filter((x) => !x.ok && !x.conflict);
     if (conflicts.length) toast(`有 ${conflicts.length} 格已被別人改過，已改成${say('試算表上', '')}的最新內容`, 4000);
     else if (errs.length) toast(errs[0].error, 4000);
-    setSaveState('✓ 已儲存');
+    setSaveState(conflicts.length || errs.length ? '' : '✓ 已儲存');
     queue.busyTries = 0;
     saveBookmark(j);
     saveSheetUrl(j.sheetUrl);
@@ -616,7 +630,7 @@ async function flush() {
       if (ops.some((op) => op.op === 'days')) locateCities().then(loadWeather).catch(() => {}); // 日期變了，天氣可能要重查
     }
   } catch (e) {
-    setSaveState('⚠ 儲存失敗');
+    setSaveState(e.auth || e.rejected ? '' : '⚠ 儲存失敗');
     if (e.busy) { if (!queue.busyTries++) toast('伺服器暫時忙不過來，剛才的修改還留著，會自動再存', 5000); } // 重送時不一直跳
     else if (!e.auth) toast('儲存失敗：' + e.message, 5000);
     if (e.auth) {
@@ -656,7 +670,26 @@ async function askNewToken(msg) {
   if (queuePending()) flush(); else load(true, true).catch(() => {});
 }
 
-function setSaveState(s) { document.getElementById('saveState').textContent = s; }
+/** 存檔狀態：畫面上方的小標籤，捲到哪裡、有沒有在編輯模式都看得到 */
+function setSaveState(s) {
+  if (CFG.IS_DEMO) return; // 範例旅行不會真的存
+  const el = document.getElementById('savePill'), saving = /待儲存|儲存中/.test(s);
+  if (saving && el.dataset.failed) return; // 沒網路時每 3 秒會再試一次：標籤維持「還沒存到」，不要一直閃
+  if (s[0] === '⚠') el.dataset.failed = '1'; else delete el.dataset.failed;
+  const show = (text) => el.replaceChildren(...(saving ? [h('span', { class: 'spin', 'aria-hidden': 'true' })] : []), text);
+  const pre = queue.what ? queue.what + '，' : '';
+  if (s && !(saving && el.dataset.saving && el.textContent.startsWith(pre))) show(saving ? pre + '儲存中…' : s[0] === '✓' ? '✓ 已存好' : '⚠ 還沒存到，會自動再試');
+  el.hidden = !s;
+  if (saving && el.dataset.saving) return; // 已經在轉了，不用重新計時
+  clearTimeout(setSaveState._t);
+  if (saving) { el.dataset.saving = '1'; setSaveState._t = setTimeout(() => show('還在儲存，請再等一下…'), 8000); return; }
+  delete el.dataset.saving;
+  if (s[0] === '✓') {
+    if (queuePending()) return setSaveState('儲存中…'); // 送出後又改了東西，下一批接著存
+    queue.what = '';
+    setSaveState._t = setTimeout(() => (el.hidden = true), 1800);
+  }
+}
 
 /** 修改一格 */
 function saveCell(rf, v, l) {
@@ -2680,9 +2713,7 @@ function renderDay(d, idx, P) {
     })) : h('p', { class: 'muted' }, '還沒有安排，自由行動 🙌'),
     state.edit && P.rPlan >= 0 ? addItemForm('plan:' + d.c, (v, l) => {
       queueOps([{ op: 'append', sheet: '行程表', col: d.c + 1, startRow: P.rPlan + 2, v, l }], { now: true, reload: true });
-      const rows = sheet('行程表').rows; let r = P.rPlan + 1;
-      while (rows[r]?.[d.c]) r++;
-      setLocal('行程表', r, d.c, v, l || undefined); render();
+      appendLocal('行程表', P.rPlan + 1, d.c, v, l);
     }) : null);
 
   const nav = h('div', { class: 'day-nav' },
@@ -2719,7 +2750,8 @@ function nearbyCard(d, P) {
       canAdd ? h('button', { class: 'btn add-day', onclick: () => {
         if (!ensureToken()) return;
         queueOps([{ op: 'append', sheet: '行程表', col: d.c + 1, startRow: P.rPlan + 2, v: p.name.v, l: p.name.l || undefined }], { now: true, reload: true });
-        toast(`已把「${p.name.v}」排進 ${md(d.date)}`);
+        appendLocal('行程表', P.rPlan + 1, d.c, p.name.v, p.name.l);
+        render(); toast(`已把「${p.name.v}」排進 ${md(d.date)}`);
       } }, '＋ 排入') : null))),
     h('button', { class: 'link', onclick: () => {
       Object.assign(state.placeFilter, { day: d.c, onlyPlanned: false });
@@ -2742,7 +2774,8 @@ function keepDraft(key, els) {
 function addItemForm(key, onAdd, placeholder = '新增行程，例如：14:00 小樽運河') {
   const input = h('input', { class: 'in', placeholder });
   keepDraft(key, [input]);
-  const submit = () => {
+  input.dataset.add = key;
+  const submit = (again) => {
     const v = input.value.trim();
     if (!v) return;
     const m = v.match(/https?:\/\/\S+/);
@@ -2751,9 +2784,11 @@ function addItemForm(key, onAdd, placeholder = '新增行程，例如：14:00 �
     drafts.delete(key); // onAdd 裡可能就重畫了，要先清
     if (onAdd(l && v !== l ? v.replace(l, '').trim() : v, l) === false) { if (kept) drafts.set(key, kept); return; } // 例如沒輸入密碼：保留文字
     input.value = '';
+    render(); // 馬上看得到。不能用 safeRender：手機按「新增」時游標還在輸入框裡，會等到離開那一格才更新
+    if (again) document.querySelector(`[data-add="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }); // 按 Enter：接著打下一個
   };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-  return h('div', { class: 'add-row' }, input, h('button', { class: 'primary', onclick: submit }, '＋ 新增'));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(true); });
+  return h('div', { class: 'add-row' }, input, h('button', { class: 'primary', onclick: () => submit() }, '＋ 新增'));
 }
 
 /* ---------- 頁面：美食景點 ---------- */
@@ -2886,7 +2921,7 @@ function renderPlaces() {
         days.filter((d) => plannedOn(p, d)).map((d) => h('span', { class: 'pill planned' }, `📌 ${md(d.date)}`))),
         state.edit ? h('button', { class: 'del', 'aria-label': '刪除這筆', title: '刪除這筆', onclick: async () => {
           if (!(await askOk(`從「${p.sheet}」刪除「${p.name.v}」？`, { ok: '刪除', danger: true }))) return;
-          queueOps([{ op: 'deleteRow', sheet: p.sheet, row: p.r + 1, col: p.C.name + 1, old: p.name.v }], { now: true, reload: true });
+          deleteRowNow(p.sheet, p.r, p.C.name, p.name.v);
         } }, '✕') : null),
       h('h3', null, field(p.name, { placeholder: '名稱' })),
       p.local ? h('div', { class: 'jp', translate: 'no' }, field(p.local, { placeholder: '當地語言名稱', noLink: true })) : null,
@@ -2936,6 +2971,7 @@ function addToPlanSheet(p, P, sel) {
         return h('li', null, h('button', { class: 'day-pick-btn' + (done ? ' done' : '') + (near ? ' near' : ''), disabled: done, onclick: () => {
           if (!ensureToken()) return;
           queueOps([{ op: 'append', sheet: '行程表', col: d.c + 1, startRow: P.rPlan + 2, v: p.name.v, l: p.name.l || undefined }], { now: true, reload: true });
+          appendLocal('行程表', P.rPlan + 1, d.c, p.name.v, p.name.l);
           toast(`已把「${p.name.v}」排進 ${md(d.date)}`);
           close();
         } },
@@ -3008,6 +3044,7 @@ function addPlaceForm(groups) {
     }
     [name, link, local, region, addr].forEach((x) => (x.value = ''));
     drafts.delete('place'); drafts.delete('place:cat');
+    document.activeElement?.blur?.(); // 游標還在輸入框的話，存好後畫面不會更新
     toast('新增中…');
     if (state.addOpen) openAdd(null);
   };
@@ -3114,7 +3151,7 @@ function expenseRow(it, M, mode) {
       h('div', { class: 'exp-top' }, field(it.item, { placeholder: '項目' }),
         h('button', { class: 'del', title: '刪除這筆', 'aria-label': '刪除這筆', onclick: async () => {
           if (!(await askOk(`刪除「${it.item.v}」？`, { ok: '刪除', danger: true }))) return;
-          queueOps([{ op: 'deleteRow', sheet: '記帳', row: it.r + 1, col: 2, old: it.item.v }], { now: true, reload: true });
+          deleteRowNow('記帳', it.r, 1, it.item.v);
         } }, '✕')),
       h('div', { class: 'exp-meta' }, dateIn, sectionSelect(it, M)),
       splitPicker(names, it.parts, (parts) => {
@@ -3326,6 +3363,12 @@ function addSheet() {
       body));
 }
 
+/** 備註加一則（「＋ 新增」和編輯模式下面的新增都用這個）：馬上看得到，沒網路時也是 */
+function saveNote(v, l) {
+  queueOps([{ op: 'append', sheet: '備註', col: 1, startRow: 1, v: v || l, ...(l ? { l } : {}) }], { now: true, reload: true });
+  appendLocal('備註', 0, 0, v || l, l);
+}
+
 /** 新增備註：內容、連結（選填）；只貼網址也可以 */
 function addNoteForm(close) {
   const text = h('textarea', { class: 'in', rows: 3, placeholder: '例如：門票在櫃台換，要帶護照' });
@@ -3338,10 +3381,7 @@ function addNoteForm(close) {
     if (!v && !l) { toast('請填備註內容'); return text.focus(); }
     if (l && !/^https?:\/\//i.test(l)) { toast('連結要是 https:// 開頭的網址'); return link.focus(); }
     if (!ensureToken(submit)) return;
-    queueOps([{ op: 'append', sheet: '備註', col: 1, startRow: 1, v: v || l, ...(l ? { l } : {}) }], { now: true, reload: true });
-    const rows = sheet('備註').rows; let r = 0;
-    while (rows[r]?.[0]) r++;
-    setLocal('備註', r, 0, v || l, l || undefined);
+    saveNote(v, l);
     toast('已加到備註');
     close();
   };
@@ -3371,9 +3411,7 @@ function addPlanItemForm(close) {
     if (!ensureToken(submit)) return;
     const c = +day.value;
     queueOps([{ op: 'append', sheet: '行程表', col: c + 1, startRow: P.rPlan + 2, v, ...(l ? { l } : {}) }], { now: true, reload: true });
-    const rows = sheet('行程表').rows; let r = P.rPlan + 1;
-    while (rows[r]?.[c]) r++;
-    setLocal('行程表', r, c, v, l || undefined);
+    appendLocal('行程表', P.rPlan + 1, c, v, l);
     toast(`已加到 ${md(P.days.find((d) => d.c === c).date)}`);
     close();
   };
@@ -3403,6 +3441,7 @@ if (window.visualViewport) {
   const syncKb = () => {
     root.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
     root.setProperty('--vvh', Math.round(vv.height) + 'px');
+    root.setProperty('--vvt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); // iOS 會把畫面往上推：看得到的範圍從這裡開始
   };
   vv.addEventListener('resize', syncKb);
   vv.addEventListener('scroll', syncKb);
@@ -3412,6 +3451,26 @@ if (window.visualViewport) {
     const el = e.target;
     if (el?.closest?.('.sheet')) setTimeout(() => { if (document.activeElement === el) el.scrollIntoView({ block: 'nearest' }); }, 350);
   });
+}
+
+/* 手機在頁面上打字時收起分頁列（styles.css 的 body.typing）。Android 收鍵盤後游標還留在欄位裡，所以也看鍵盤是不是真的開著 */
+{
+  const vv = window.visualViewport, seen = () => (vv ? vv.height * vv.scale : innerHeight), full = {};
+  const isText = (el) => !!el?.matches?.('textarea, input:not([type=checkbox], [type=radio], [type=date], [type=file], [type=button])') && !el.readOnly;
+  let timer;
+  const check = () => {
+    full[innerWidth] = Math.max(full[innerWidth] || 0, seen());
+    document.body.classList.toggle('typing', isText(document.activeElement) && full[innerWidth] - seen() > 150);
+  };
+  const later = (ms) => { clearTimeout(timer); timer = setTimeout(check, ms); };
+  check();
+  document.addEventListener('focusin', (e) => {
+    if (!isText(e.target) || !matchMedia('(pointer: coarse)').matches) return;
+    document.body.classList.add('typing'); // 鍵盤升起前就先收，不會閃一下
+    later(900);
+  });
+  document.addEventListener('focusout', () => later(150));
+  vv?.addEventListener('resize', () => later(150));
 }
 
 /* ---------- 頁面：行李 ---------- */
@@ -3571,7 +3630,7 @@ function renderPack() {
   const item = (x, i, list) => {
     const li = h('li', null,
     state.edit
-      ? [field(x, { noLink: true }), h('button', { class: 'del', onclick: () => queueOps([{ op: 'set', sheet: S, row: x.r + 1, col: x.c + 1, v: '', old: x.v }], { now: true, reload: true }) }, '✕')]
+      ? [field(x, { noLink: true }), h('button', { class: 'del', title: '刪除', 'aria-label': `刪除「${x.v}」`, onclick: () => deleteItemUndo(x, x.v) }, '✕')]
       : h('label', { class: 'check' + (checked[x.v] ? ' done' : '') },
         h('input', { type: 'checkbox', checked: !!checked[x.v], onchange: (e) => { checked[x.v] = e.target.checked; localStorage.setItem(PACK_KEY, JSON.stringify(checked)); render(); } }),
         x.v));
@@ -3601,9 +3660,19 @@ function renderPack() {
       sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name,
           c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length + (carItem && checked[carItem] ? 1 : 0)} / ${c.items.length + (carItem ? 1 : 0)}`) : null),
         h('ul', { class: 'checklist' }, c.items.map(item), c === prep && carItem ? autoLi(carItem) : null),
-        addItemForm('pack:' + c.name, (v) => ensureToken() && queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: nextEmpty(c.row, buyCol) + 1, v, old: '' }], { now: true, reload: true }), c === prep ? '新增要辦的事' : '新增物品')))),
+        addItemForm('pack:' + c.name, (v) => {
+          if (!ensureToken()) return false;
+          const col = nextEmpty(c.row, buyCol);
+          queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: col + 1, v, old: '' }], { now: true, reload: true });
+          queue.what = '已新增'; setSaveState('儲存中…');
+          setLocal(S, c.r, col, v);
+        }, c === prep ? '新增要辦的事' : '新增物品')))),
       buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
-        addItemForm('buy', (v) => ensureToken() && queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true }), '新增要買的東西'))) : null]),
+        addItemForm('buy', (v) => {
+          if (!ensureToken()) return false;
+          queueOps([{ op: 'append', sheet: S, col: buyCol + 1, startRow: 2, v }], { now: true, reload: true });
+          appendLocal(S, 1, buyCol, v);
+        }, '新增要買的東西'))) : null]),
       !started ? h('button', { class: 'add-sec pack-suggest', onclick: suggestPack }, '✨ 依目的地和季節補上建議行李', h('small', null, '只補還沒有的，例如冬天的發熱衣、手套')) : null,
       h('button', { class: 'add-sec', onclick: async () => {
         if (!ensureToken()) return;
@@ -3678,7 +3747,7 @@ function renderNotes() {
     const more = name === S && cells.filter((x) => x?.v).length > 1;
     if (!(await askOk(`刪除「${text.length > 40 ? text.slice(0, 40) + '…' : text}」？`, { ok: '刪除', danger: true, text: more ? '這一則的內容和連結會一起刪掉。' : '' }))) return;
     if (!ensureToken()) return;
-    queueOps([{ op: 'deleteRow', sheet: name, row: r + 1, col: c + 1, old }], { now: true, reload: true });
+    deleteRowNow(name, r, c, old);
   } }, '✕');
   const noteRow = (n) => {
     const li = h('li', state.edit ? { class: 'note-edit' } : null, n.cells.map((x) => {
@@ -3694,7 +3763,7 @@ function renderNotes() {
   return [
     ...sortCards('notes', [sortCard('notes', 'notes', h('section', { class: 'card' }, h('h2', null, ico('memo'), '備註', addBtn('note', '備註')),
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
-      state.edit ? addItemForm('note', (v, l) => queueOps([{ op: 'append', sheet: S, col: 1, startRow: 1, v: l && !v ? l : v, l }], { now: true, reload: true }), '新增備註') : null)),
+      state.edit ? addItemForm('note', (v, l) => { saveNote(v, l); }, '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語', addBtn('phrase', '日常用語')),
       ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => h('tr', state.edit ? { class: 'phrase-edit' } : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
         h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true, placeholder: '當地語言' }),
@@ -3900,6 +3969,7 @@ function addPhraseForm() {
     queueOps([{ op: 'insert', sheet: '日常用語', startRow: 2, cols, checkCols: [1, 2, 3] }], { now: true, reload: true });
     all.forEach((x) => { if (x) x.value = ''; });
     auto.clear();
+    document.activeElement?.blur?.(); // 游標還在輸入框的話，存好後畫面不會更新
     if (state.addOpen === 'phrase') { toast('日常用語新增中…'); openAdd(null); }
   };
   phraseForm?.all.forEach((x, c) => { if (x?.value && all[c]) all[c].value = x.value; }); // 標題或國家剛載入完：字搬過來
@@ -4583,7 +4653,7 @@ document.getElementById('tabs').addEventListener('click', (e) => {
 document.getElementById('editBtn').addEventListener('click', () => setEdit(!state.edit));
 document.getElementById('editDone').addEventListener('click', () => setEdit(false));
 document.getElementById('refreshBtn').addEventListener('click', () => {
-  if (queuePending() || queue.busy) return toast('還有修改在儲存中，請稍候');
+  if (queuePending() || queue.busy) return toast('還在儲存，存好後畫面會自動更新');
   load._last = Date.now();
   const btn = document.getElementById('refreshBtn');
   btn.classList.add('spinning');
