@@ -133,6 +133,26 @@ function appendLocal(name, r, c, v, l) {
   while (rows[r]?.[c]?.v) r++;
   setLocal(name, r, c, v, l || undefined);
 }
+/** 新增一整列：畫面上馬上出現（標「儲存中」，存好前不能改），背景只寫一次試算表。
+ * 位置照 WebApi.gs 的 findTargetRow_、worker/src/ops.js 的 findTargetRow 找，後面接著改別列時列號才對得上；存好後換成後端的內容 */
+function insertNow(ops) {
+  queueOps(ops, { now: true, reload: true });
+  for (const o of ops) {
+    if (o.op !== 'insert') { setLocal(o.sheet, o.row - 1, o.col - 1, o.v); continue; } // 記帳第一次用時補的欄位標題
+    setLocal(o.sheet, 0, 0, val(o.sheet, 0, 0)); // 分頁還沒有資料時先建起來
+    const rows = sheet(o.sheet).rows, check = o.checkCols?.length ? o.checkCols : Object.keys(o.cols).map(Number);
+    const end = o.endRow ? o.endRow - 1 : rows.length;
+    let r = o.startRow - 1;
+    while (r < end && check.some((c) => rows[r]?.[c - 1]?.v)) r++;
+    if (r >= end) { r = end; if (o.endRow) rows.splice(r, 0, []); }
+    for (const [c, x] of Object.entries(o.cols)) { setLocal(o.sheet, r, c - 1, x.v, x.l); rows[r][c - 1].tmp = 1; }
+  }
+}
+const savingCard = (rf, el) => (cell(rf.sheet, rf.r, rf.c)?.tmp ? markSaving(el) : el);
+const rowSaving = (name, r) => !!sheet(name).rows[r]?.some((x) => x?.tmp);
+const savingTag = () => h('span', { class: 'pill saving-tag' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), '儲存中');
+/** 還沒存好的那一項：淡一點、不能按 */
+function markSaving(el) { el.classList.add('saving'); el.inert = true; return el; }
 /** 刪掉整列（記帳、美食景點、備註、日常用語的 ✕）：畫面上馬上拿掉，上方的標籤顯示「已刪除，儲存中…」 */
 function deleteRowNow(name, r, c, old) {
   queueOps([{ op: 'deleteRow', sheet: name, row: r + 1, col: c + 1, old }], { now: true, reload: true });
@@ -437,9 +457,17 @@ async function load(force, quiet, auto) {
 /** 新增、刪除住宿／交通／航班、改天數前先拿最新的資料（還沒存完的先存完），列號才不會錯。
  * 拿不到（沒網路、密碼要重打）回傳 false：這時不能改，不然照舊的列號寫，會寫到別列 */
 async function freshData() {
+  let ok = false;
+  try { return (ok = await fetchFresh()); } finally {
+    // 接下來就會存檔，標籤繼續轉；沒有要存（連不上、剛被別人改過）就收起來
+    setTimeout(() => { if (!queue.busy && !queuePending()) setSaveState(''); }, ok ? 500 : 0);
+  }
+}
+async function fetchFresh() {
   if (!queue.busy) await flush();
   while (queue.busy) await new Promise((r) => setTimeout(r, 200));
   if (queuePending()) return false;
+  queue.what = ''; setSaveState('儲存中…'); // 從按下去就開始轉
   const at = state.syncedAt;
   await load(true, true).catch(() => {});
   return state.syncedAt !== at;
@@ -1326,7 +1354,7 @@ function setEdit(on) {
 function field(rf, opts = {}) {
   if (!rf) return null;
   const { placeholder = '', multiline = false, cls = '', display } = opts;
-  if (!state.edit || rf.f) {
+  if (!state.edit || rf.f || rowSaving(rf.sheet, rf.r)) { // 還沒存好的那一列先不能改
     if (!rf.v) return opts.empty ?? null;
     const text = display ? display(rf.v) : rf.v;
     return rf.l
@@ -2914,8 +2942,9 @@ function renderPlaces() {
         ` 只看已排入 ${md(sel.date)} 行程的`) : null,
       h('div', { class: 'tags' }, chip('kind', 'all', '全部'), chip('kind', '吃', [ico('onigiri'), '美食']), chip('kind', '景點', [ico('mountain'), '景點']), cats.map((c) => chip('kind', c, c))),
       regions.length > 1 ? h('div', { class: 'tags' }, chip('region', 'all', '所有地區'), regions.map((r) => chip('region', r, r))) : null),
-    shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => placeSort(p, h('article', { class: 'card place' },
+    shown.length ? h('div', { class: 'place-grid' }, shown.map((p) => placeSort(p, savingCard(p.name, h('article', { class: 'card place' },
       h('div', { class: 'place-head' }, h('div', { class: 'place-tags' },
+        cell(p.sheet, p.r, p.name.c)?.tmp ? savingTag() : null,
         h('span', { class: 'pill ' + (p.sheet === '吃' ? 'food' : 'spot') }, p.sheet === '吃' ? (p.cat || '美食') : (p.cat || '景點')),
         p.region?.v && !state.edit ? h('span', { class: 'pill' }, p.region.v) : null,
         days.filter((d) => plannedOn(p, d)).map((d) => h('span', { class: 'pill planned' }, `📌 ${md(d.date)}`))),
@@ -2933,7 +2962,7 @@ function renderPlaces() {
         h('a', { class: 'btn', href: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.addr?.v || p.local?.v || p.name.v), target: '_blank', rel: 'noopener' }, '🧭 導航'),
         h('button', { class: 'btn', onclick: () => showOnMap(p) }, '🗺️ 地圖上看'),
         driverBtn({ name: p.name.v, local: p.local?.v || '', addr: p.addr?.v || '', q: placeQuery(p) }, '🚕 給司機看'),
-        rPlan >= 0 ? h('button', { class: 'btn add-day', onclick: () => { state.addPlace = placeKey(p); render(); } }, '＋ 加入行程') : null))))) : emptyHint('找不到符合的美食或景點 😭'),
+        rPlan >= 0 ? h('button', { class: 'btn add-day', onclick: () => { state.addPlace = placeKey(p); render(); } }, '＋ 加入行程') : null)))))) : emptyHint('找不到符合的美食或景點 😭'),
     state.edit ? addPlaceForm(groups) : null,
     placesMapCard(shown, P, sel), // 地圖排最後
     state.addPlace ? addToPlanSheet(list.find((p) => placeKey(p) === state.addPlace), P, sel) : null,
@@ -3034,19 +3063,20 @@ function addPlaceForm(groups) {
     if (cat.value === 'new' && newCat) {
       // 新分類：在最後面加一列分類標題（只有 A 欄有字），下一列放這個地點
       const last = sheet(S).rows.length;
-      queueOps([
+      insertNow([
         { op: 'insert', sheet: S, startRow: last + 2, cols: { 1: { v: newCat } } },
         { op: 'insert', sheet: S, startRow: last + 3, cols },
-      ], { now: true, reload: true });
+      ]);
       newCat = '';
     } else {
-      queueOps([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }], { now: true, reload: true });
+      insertNow([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }]);
     }
+    const added = name.value.trim();
     [name, link, local, region, addr].forEach((x) => (x.value = ''));
     drafts.delete('place'); drafts.delete('place:cat');
     document.activeElement?.blur?.(); // 游標還在輸入框的話，存好後畫面不會更新
-    toast('新增中…');
-    if (state.addOpen) openAdd(null);
+    toast(`已新增「${added}」`);
+    if (state.addOpen) openAdd(null); else render();
   };
   return h('section', { class: 'card add-form' }, h('h2', null, '＋ 新增美食 / 景點'),
     h('div', { class: 'form-grid' }, kind, cat, name, link, local, region, addr), linkTip(), h('button', { class: 'primary', onclick: submit }, say('新增到試算表', '新增')));
@@ -3124,19 +3154,21 @@ function headerOpsOnce(M) {
 }
 
 function expenseRow(it, M, mode) {
-  const { names } = M;
+  const { names } = M, saving = rowSaving('記帳', it.r);
   const payers = it.paid.map((p, i) => ({ p, name: names[i] })).filter((x) => x.p.v);
   const shared = it.parts.length < names.length ? '👥 ' + it.parts.map((i) => names[i]).join('、') + ' 分攤' : '';
-  if (!state.edit) {
-    return h('li', null,
+  if (!state.edit || saving) {
+    const li = h('li', null,
       h('div', { class: 'exp-main' },
         h('div', null, field(it.item)),
         h('div', { class: 'exp-meta' },
+          saving ? savingTag() : null,
           mode === 'date' && it.sec ? h('span', { class: 'pill' }, it.sec) : null,
           mode === 'cat' && it.d ? h('span', { class: 'pill' }, md(it.d)) : null,
           shared ? h('span', { class: 'pill split' }, shared) : null),
         it.note.v ? h('small', { class: 'muted' }, field(it.note, { display: (v) => (v.length > 40 ? v.slice(0, 40) + '…' : v) })) : null),
       h('div', { class: 'exp-amt' }, payers.map((x) => h('div', null, h('small', { class: 'muted' }, x.name + ' '), fmtMoney(num(x.p.v))))));
+    return saving ? markSaving(li) : li;
   }
   // 編輯模式：日期、分攤對象、每人付的金額都可以改
   const dateIn = h('input', { type: 'date', class: 'in date-in', 'aria-label': '消費日期' });
@@ -3265,10 +3297,12 @@ function addExpenseForm(M, secs) {
     if (link) Object.assign(D.linkTo === 'note' && memo ? cols[M.noteCol + 1] : cols[2], { l: link });
     const st = splitText(parts, names);
     if (st) cols[M.splitCol + 1] = { v: st };
-    queueOps([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2], ...(M.mv !== undefined ? { mv: M.mv } : {}) }], { now: true, reload: true });
-    toast(`新增中…（${money(twd())}）`);
+    const total = money(twd());
+    insertNow([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2], ...(M.mv !== undefined ? { mv: M.mv } : {}) }]);
+    toast(`已記一筆 ${total}`);
     state.expenseOpen = false; document.body.classList.remove('sheet-open');
     state.expenseDraft = { sec: D.sec, payer: D.payer, date: D.date, mv: D.mv }; // 下一筆沿用分類、付款人、日期
+    render();
   };
   if (!item.value) state.afterRender.push(() => item.focus());
   return h('section', { class: 'add-form' },
@@ -3523,8 +3557,8 @@ function addPrep() {
   let c = 1;
   for (const v of items) { c++; if (c - 1 === buyCol) c++; cols[c] = { v }; }
   const keys = Object.keys(cols).map(Number);
-  queueOps([{ op: 'insert', sheet: '物品', startRow: 1, cols, checkCols: keys }], { now: true, reload: true });
-  toast('加入出發前檢查清單中…');
+  insertNow([{ op: 'insert', sheet: '物品', startRow: 1, cols, checkCols: keys }]);
+  render(); toast('已加入出發前檢查清單');
 }
 
 /* 建議行李跟自己寫的清單比對：寫法不一樣、意思一樣的也算有了 */
@@ -3657,7 +3691,7 @@ function renderPack() {
     h('div', { class: 'pack-grid' },
       carTip,
       !prep && !started ? h('button', { class: 'add-sec prep-add', onclick: addPrep }, `＋ 加入出發前檢查清單${country ? `（${country}）` : ''}`, h('small', null, 'eSIM、入境登記、換錢、保險…')) : null,
-      sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name,
+      sortCards('pack', [...cats.map((c) => sortCard('pack', 'cat:' + c.name, savingCard(ref(S, c.r, 0), h('section', { class: 'card' + (c === prep ? ' prep-card' : '') }, h('h2', null, state.edit ? packCatInput(c, cats) : c.name, c.row[0].tmp ? savingTag() : null,
           c === prep && !state.edit ? h('small', { class: 'muted' }, ` ${c.items.filter((x) => checked[x.v]).length + (carItem && checked[carItem] ? 1 : 0)} / ${c.items.length + (carItem ? 1 : 0)}`) : null),
         h('ul', { class: 'checklist' }, c.items.map(item), c === prep && carItem ? autoLi(carItem) : null),
         addItemForm('pack:' + c.name, (v) => {
@@ -3666,7 +3700,7 @@ function renderPack() {
           queueOps([{ op: 'set', sheet: S, row: c.r + 1, col: col + 1, v, old: '' }], { now: true, reload: true });
           queue.what = '已新增'; setSaveState('儲存中…');
           setLocal(S, c.r, col, v);
-        }, c === prep ? '新增要辦的事' : '新增物品')))),
+        }, c === prep ? '新增要辦的事' : '新增物品'))))),
       buyCol >= 0 ? sortCard('pack', 'buy', h('section', { class: 'card' }, h('h2', null, buy.name), h('ul', { class: 'checklist' }, buy.items.map(item)),
         addItemForm('buy', (v) => {
           if (!ensureToken()) return false;
@@ -3680,8 +3714,9 @@ function renderPack() {
         if (!name) return;
         if (cats.some((c) => c.name === name)) return toast(`已經有「${name}」這個分類`);
         // 寫在 A 欄第一個空的列（接在現有分類後面）
-        queueOps([{ op: 'insert', sheet: S, startRow: 1, cols: { 1: { v: name } }, checkCols: [1] }], { now: true, reload: true });
-        toast(`新增分類「${name}」中…`);
+        insertNow([{ op: 'insert', sheet: S, startRow: 1, cols: { 1: { v: name } }, checkCols: [1] }]);
+        render(); toast(`已新增分類「${name}」`);
+        document.querySelector('.card.saving')?.scrollIntoView({ block: 'center' });
       } }, '＋ 新增分類')),
   ];
 }
@@ -3765,7 +3800,7 @@ function renderNotes() {
       notes.length ? h('ul', { class: 'notes' }, notes.map(noteRow)) : emptyHint('沒有備註'),
       state.edit ? addItemForm('note', (v, l) => { saveNote(v, l); }, '新增備註') : null)),
     sortCard('notes', 'phrases', h('section', { class: 'card' }, h('h2', null, ico('chat'), '日常用語', addBtn('phrase', '日常用語')),
-      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => h('tr', state.edit ? { class: 'phrase-edit' } : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
+      ph.length ? h('table', { class: 'phrases' }, h('tbody', null, ph.map(({ r }, i) => rowSaving('日常用語', r) ? markSaving(h('tr', null, h('td', { translate: 'no' }, val('日常用語', r, 0), h('div', null, savingTag())), h('td', null, val('日常用語', r, 1)), h('td', null, val('日常用語', r, 2)), state.edit ? h('td') : null)) : h('tr', state.edit ? { class: 'phrase-edit' } : { class: 'tap', onclick: (e) => { if (!e.target.closest('a') && !String(getSelection())) openPhraseCard(ph.map((x) => x.r), i); } },
         h('td', { translate: 'no' }, field(ref('日常用語', r, 0), { noLink: true, placeholder: '當地語言' }),
           state.edit ? h('div', { class: 'phrase-roman-edit' }, field(ref('日常用語', r, 3), { noLink: true, placeholder: '拼音' }))
             : cell('日常用語', r, 3)?.v ? h('small', { class: 'phrase-roman' }, cell('日常用語', r, 3).v) : null),
@@ -3966,11 +4001,12 @@ function addPhraseForm() {
     if (!ensureToken(add)) return;
     const cols = {};
     all.forEach((x, c) => { if (x?.value.trim()) cols[c + 1] = { v: x.value.trim() }; });
-    queueOps([{ op: 'insert', sheet: '日常用語', startRow: 2, cols, checkCols: [1, 2, 3] }], { now: true, reload: true });
+    insertNow([{ op: 'insert', sheet: '日常用語', startRow: 2, cols, checkCols: [1, 2, 3] }]);
     all.forEach((x) => { if (x) x.value = ''; });
     auto.clear();
     document.activeElement?.blur?.(); // 游標還在輸入框的話，存好後畫面不會更新
-    if (state.addOpen === 'phrase') { toast('日常用語新增中…'); openAdd(null); }
+    toast('已加到日常用語');
+    if (state.addOpen === 'phrase') openAdd(null); else render();
   };
   phraseForm?.all.forEach((x, c) => { if (x?.value && all[c]) all[c].value = x.value; }); // 標題或國家剛載入完：字搬過來
   const el = h('div', { class: 'phrase-new' },
