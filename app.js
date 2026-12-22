@@ -3177,7 +3177,7 @@ function expSigs(items) {
 function expSeen(sigs) {
   let m = null;
   try { m = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch {}
-  if (!m || typeof m !== 'object') m = null;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) m = null; // 壞掉的資料（不是物件、是陣列）當成第一次打開
   const first = !m, now = Date.now(), out = {};
   for (const k of sigs) out[k] = first ? 0 : m[k] ?? now;
   if (first || sigs.some((k) => !(k in m)) || Object.keys(m).length !== Object.keys(out).length) {
