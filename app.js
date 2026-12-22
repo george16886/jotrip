@@ -479,7 +479,8 @@ function setData(data, { auto = false } = {}) {
   const changed = !state.data || JSON.stringify(state.data.sheets) !== JSON.stringify(data.sheets);
   state.data = data;
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch {}
-  if (!changed) { renderHeader(); return; } // 內容沒變只更新右上角時間，不重畫（避免畫面跳動）
+  // 內容沒變只更新右上角時間，不重畫（避免畫面跳動）；上次天氣沒抓到（網路不穩）或已經舊了，這時補抓
+  if (!changed) { renderHeader(); locateCities().then(loadWeather).catch(() => {}); return; }
   safeRender();
   if (auto) toast('🔄 行程已更新');
   locateCities().then(loadWeather).catch(() => {});
@@ -526,7 +527,15 @@ async function locateCities() {
   if (cities.length) await geocodeAll(cities);
   if (cities.filter((c) => geoCache[c]).length !== before) { loadFx(); safeRender(); }
 }
-async function loadWeather() {
+/** 抓行程城市的天氣：沒抓到的、超過 3 小時的才抓（每次拿到資料都會叫）。同時只跑一輪；跑的時候又被叫（例如剛加了城市），跑完再一輪 */
+function loadWeather() {
+  if (loadWeather.busy) { loadWeather.again = true; return loadWeather.busy; }
+  return (loadWeather.busy = loadWeather_().finally(() => {
+    loadWeather.busy = null;
+    if (loadWeather.again) { loadWeather.again = false; loadWeather(); }
+  }));
+}
+async function loadWeather_() {
   const { days } = parsePlan();
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const soon = days.filter((d) => d.date >= today && (d.date - today) / 864e5 < 16);
@@ -535,11 +544,11 @@ async function loadWeather() {
   loadTz(days);
   let changed = false;
   for (const [name, [lat, lon]] of places) {
-    if (state.weather[name]) continue;
+    if (state.weather[name] && Date.now() - state.weather[name].at < 3 * 36e5) continue;
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum&timezone=auto&forecast_days=16`;
       const j = await (await fetch(u)).json();
-      const m = {};
+      const m = { at: Date.now() }; // 抓到的時間（不會跟日期撞到）
       j.daily.time.forEach((t, i) => (m[t] = {
         code: j.daily.weather_code[i], max: j.daily.temperature_2m_max[i], min: j.daily.temperature_2m_min[i],
         pop: j.daily.precipitation_probability_max[i], snow: j.daily.snowfall_sum[i],
