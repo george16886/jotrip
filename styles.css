@@ -331,6 +331,7 @@ body.editing .fl-who .edit-field { flex: 1; }
 /* 其他分頁的小條按下去：日期、分類一次列出來 */
 .mini-panel { flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 12px; max-height: 60vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(10, 30, 55, 0.25); }
 .mini-panel .tag { padding: 7px 14px; }
+.mini-panel [hidden] { display: none; }
 .jump-to { scroll-margin-top: calc(116px + env(safe-area-inset-top, 0px)); }
 .filter-mini, .mini-panel { display: none; }
 /* 左右滑換分頁：內容跟著手指動；右下角按鈕和上面的小條是固定的，不跟著移 */
@@ -342,11 +343,6 @@ body.editing .fl-who .edit-field { flex: 1; }
 /* 深色底白字，跟下面的卡片分得開；右邊是黃底的按鈕樣子，看得出來可以按 */
 body .card.filter-mini { background: var(--mini-bg, var(--navy)); color: var(--mini-text, #fff); box-shadow: 0 6px 20px rgba(10, 30, 55, 0.35); }
 body .card.filter-mini small { flex: 0 0 auto; background: var(--mini-tag, #ffd866); color: var(--mini-tag-text, #3a2c00); border-radius: 999px; padding: 3px 11px; font-size: 0.8rem; font-weight: 700; }
-.mini-row { gap: 6px; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; padding: 8px 10px; }
-.mini-row::-webkit-scrollbar { display: none; }
-@media (min-width: 900px), (hover: hover) and (pointer: fine) { .mini-row { flex-wrap: wrap; overflow-x: visible; } } /* 電腦不能左右滑：放不下就換到下一排 */
-body .card.mini-row .tag { flex: 0 0 auto; white-space: nowrap; background: rgba(255, 255, 255, 0.16); color: inherit; padding: 6px 12px; font-weight: 600; }
-body .card.mini-row .tag.active { background: var(--mini-tag, #ffd866); color: var(--mini-tag-text, #3a2c00); }
 .mini-wx { white-space: nowrap; margin-left: auto; font-weight: 600; flex: 0 0 auto; }
 .filter-mini .fm-text { flex: 0 1 auto; }
 .mini-wx svg, .mini-wx img { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }

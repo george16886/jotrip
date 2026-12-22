@@ -2271,8 +2271,8 @@ function renderPlan() {
 
   const go = (c) => () => { state.day = c; render(); jumpTo(document.querySelector('.day-chips')); };
   const dayBtns = days.map((x) => [`${md(x.date)} ${WEEK[x.date.getDay()]}`, go(x.c), state.day === x.c]);
-  // 總覽：小條直接是一排日期按鈕；每一天：主題、天氣，按了可以換日期
-  if (state.day === 'all') return [miniBar('', '', dayBtns), chips, canDays() && state.edit ? h('button', { class: 'add-sec', onclick: editDays }, '📅 改日期、加減天數') : null, renderOverview(P)];
+  // 總覽：現在最需要知道的一句話（出發前倒數、旅行中今天在哪、回來後玩完了），按了跳到航班、住宿…；每一天：主題、天氣，按了可以換日期
+  if (state.day === 'all') return [overviewMini(P), chips, canDays() && state.edit ? h('button', { class: 'add-sec', onclick: editDays }, '📅 改日期、加減天數') : null, renderOverview(P)];
   const d = days.find((x) => x.c === state.day) || days[0];
   const idx = days.indexOf(d), w = weatherFor(d), theme = stripDone(d.theme?.v || '');
   const text = [`📅 ${md(d.date)} ${WEEK[d.date.getDay()]}`, theme ? `${themeIcon(theme)} ${theme}` : d.region?.v ? chipCity(d.region.v) : ''].filter(Boolean).join('・');
@@ -2899,6 +2899,32 @@ function showOnMap(p) {
   m.openPopup();
 }
 
+function overviewMini(P) {
+  const { days } = P;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const first = days[0].date, lastD = days.at(-1).date;
+  const left = Math.round((first - today) / 864e5);
+  const td = days.find((d) => sameDay(d.date, today));
+  const range = `${md(first)}–${md(lastD)}`;
+  let text = `📅 ${range}・${days.length} 天`, wx = null;
+  if (left > 0) text = `📅 倒數 ${left} 天・${range}・${days.length} 天`; // 手機放不下時截掉後面，倒數最重要放前面
+  else if (today > lastD) text = `✓ ${days.length} 天玩完了・${range}`;
+  else if (td) {
+    const w = weatherFor(td), theme = stripDone(td.theme?.v || '');
+    text = [`📍 今天 Day ${days.indexOf(td) + 1}`, td.region?.v ? chipCity(td.region.v) : theme ? `${themeIcon(theme)} ${theme}` : ''].filter(Boolean).join('・');
+    if (w) wx = h('span', { class: 'mini-wx' }, wIco(w.code), ` ${Math.round(w.min)}°/${Math.round(w.max)}°`);
+  } else text = `📍 旅途第 ${Math.round((today - first) / 864e5) + 1} 天・${range}`;
+  const card = (k) => () => jumpTo(document.querySelector(`.overview [data-card="${k}"]`));
+  const has = (k) => () => document.querySelector(`.overview [data-card="${k}"]`);
+  // 跳到哪些卡片要等畫好才知道有沒有（沒有航班、住宿就不列）；先全部列，畫完把沒有的藏起來
+  state.afterRender.push(() => document.querySelectorAll('.mini-panel [data-to]').forEach((b) => { b.hidden = !has(b.dataset.to)(); }));
+  const J = [td && ['📍 今天', () => { state.day = td.c; render(); jumpTo(document.querySelector('.day-chips')); }],
+    ...[['✈️ 航班', 'flights'], ['🏠 住宿', 'stays'], ['🚃 交通', 'transport'], ['📅 每日行程', 'days'], ['🗺️ 大地圖', 'map']].map(([l, k]) => [l, card(k), false, k])].filter(Boolean);
+  const bar = miniBar([text, wx], '跳到', J);
+  bar.querySelectorAll('.mini-panel button').forEach((b, i) => { if (J[i][3]) b.dataset.to = J[i][3]; });
+  return bar;
+}
+
 /* 手機的篩選卡片：不再整張黏在畫面上方（會佔掉三分之一），滑過去後縮成一小條。
  * 展開用 position: sticky，卡片在頁面上佔的位置不變，下面的清單不會跳 */
 const FILTERS = {
@@ -2918,11 +2944,6 @@ const FILTERS = {
 };
 /** 其他分頁的小條：寫出現在看的是什麼，按下去可以跳到別的日期、分類。jumps：[名稱, 要跳去的卡片或要做的事, 是不是現在這個] */
 function miniBar(text, side, jumps) {
-  if (!side) { // 沒有「▾」：選項直接排在小條裡，左右滑著選（行程總覽的日期）
-    const row = h('div', { class: 'card filter-mini jump mini-row' }, jumps.filter(Boolean).map(([label, to, on]) =>
-      h('button', { class: 'tag' + (on ? ' active' : ''), onclick: to }, label)));
-    return h('div', { class: 'filter-mini-wrap' }, row);
-  }
   return h('div', { class: 'filter-mini-wrap' },
     h('button', { class: 'card filter-mini jump', onclick: () => FILTERS.open() }, h('span', { class: 'fm-text' }, [text].flat()[0]), [text].flat()[1], h('small', { class: 'muted' }, side + ' ▾')),
     h('div', { class: 'card mini-panel' }, jumps.filter(Boolean).map(([label, to, on]) =>
@@ -3136,7 +3157,25 @@ function addPlaceForm(groups) {
 
 /* ---------- 頁面：記帳 ---------- */
 
-const LAST_EXP_KEY = NS + 'last-expense'; // 這支手機最後記的一筆（上面小條顯示）
+/* 試算表沒有記每一筆是什麼時候輸入的：每次拿到資料就比對，新出現的那筆記下這支手機第一次看到的時間。
+ * 誰記的都算（直接在試算表加的也算）；第一次打開網頁時全部當成舊的 */
+const SEEN_KEY = NS + 'expense-seen';
+/** 每一筆的代號：項目|日期|同名同日期的第幾筆（不含金額：改金額不算新的一筆；同一天記第二碗拉麵算新的） */
+function expSigs(items) {
+  const n = {};
+  return items.map((it) => { const k = `${it.item.v}|${it.date.v}`; n[k] = (n[k] || 0) + 1; return k + '|' + n[k]; });
+}
+function expSeen(sigs) {
+  let m = null;
+  try { m = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch {}
+  if (!m || typeof m !== 'object') m = null;
+  const first = !m, now = Date.now(), out = {};
+  for (const k of sigs) out[k] = first ? 0 : m[k] ?? now;
+  if (first || sigs.some((k) => !(k in m)) || Object.keys(m).length !== Object.keys(out).length) {
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(out)); } catch {}
+  }
+  return out;
+}
 function renderMoney() {
   const M = parseMoney();
   if (!M.people.length) return [emptyHint('記帳分頁第一列找不到成員名字。')];
@@ -3195,10 +3234,10 @@ function renderMoney() {
   const fab = h('button', { class: 'fab', onclick: () => openExpense(true), 'aria-label': '新增記帳' }, '＋ 記一筆');
   const hint = state.edit && mode === 'date' ? h('p', { class: 'muted edit-hint' }, '💡 切到「🏷️ 依分類」可以改分類名稱') : null;
   const top = sortCards('money', [sortCard('money', 'today', todayCard()), sortCard('money', 'summary', summary), sortCard('money', 'fx', converterCard())]);
-  // 小條：這支手機最後記的那一筆；找不到（別人記的、已刪掉）就用日期最晚的，同一天取試算表裡最下面的
-  let mine = null;
-  try { const k = JSON.parse(localStorage.getItem(LAST_EXP_KEY) || 'null'); mine = k && M.items.findLast((it) => it.item.v === k.item && Math.abs(it.total - k.total) < 0.01); } catch {}
-  const last = mine || M.items.reduce((a, it) => (!a || (it.d || 0) - (a.d || 0) > 0 || ((it.d || 0) - (a.d || 0) === 0 && it.r > a.r) ? it : a), null);
+  // 小條：大家最新輸入的那一筆（這支手機第一次看到它的時間最晚）；分不出來時用日期最晚的，同一天取試算表裡最下面的
+  const sigs = expSigs(M.items), seen = expSeen(sigs);
+  const newest = M.items.reduce((a, it, i) => ((seen[sigs[i]] || 0) > (a ? seen[sigs[a.i]] || 0 : 0) ? { it, i } : a), null)?.it;
+  const last = newest || M.items.reduce((a, it) => (!a || (it.d || 0) - (a.d || 0) > 0 || ((it.d || 0) - (a.d || 0) === 0 && it.r > a.r) ? it : a), null);
   const mini = miniBar(last ? `💰 最新：${last.item.v}・${money(last.total)}${last.d ? '・' + md(last.d) : ''}` : `💰 總花費 ${money(M.total)}`, '跳到',
     [['結算', summary], ...groups.map((g, i) => [g.title, lists[i]])]);
   return [mini, ...top, h('div', { class: 'list-head' }, h('b', null, ico('coin'), '支出明細'), toggle), hint, ...lists, fab,
@@ -3357,7 +3396,6 @@ function addExpenseForm(M, secs) {
     const st = splitText(parts, names);
     if (st) cols[M.splitCol + 1] = { v: st };
     const total = money(twd());
-    try { localStorage.setItem(LAST_EXP_KEY, JSON.stringify({ item: item.value.trim(), total: twd() })); } catch {}
     insertNow([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2], ...(M.mv !== undefined ? { mv: M.mv } : {}) }]);
     toast(`已記一筆 ${total}`);
     state.expenseOpen = false; document.body.classList.remove('sheet-open');
