@@ -131,14 +131,21 @@ body.editing .hero-actions { display: none; }
   body.scrolled .hero-actions .icon-btn { width: 38px; height: 38px; border-color: var(--ice-2); box-shadow: none; }
   body.scrolled .hero-actions .icon-btn svg { width: 22px; height: 22px; }
   body.scrolled.bar-hide .hero-actions { transform: translateY(-110%); }
-  /* 篩選卡片滑過去後縮成一小條；按下去展開（app.js 的 FILTERS） */
-  .filter-mini-wrap { position: sticky; top: calc(6px + env(safe-area-inset-top, 0px)); height: 0; z-index: 6; transition: top 0.2s ease; }
-  body.filters-past:not(.filters-open) .filter-mini, body.filters-past .filter-mini.jump { display: flex; }
-  body.filters-past.filters-open .mini-panel { display: flex; }
-  body:not(.filters-open) .filters { position: static; }
-  body.filters-open .filters { position: sticky; top: calc(6px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 150px); overflow-y: auto; }
   body.scrolled:not(.bar-hide):not(.editing):is(.filters-open, .filters-past) :is(body.filters-open .filters, .filter-mini-wrap) { top: calc(57px + env(safe-area-inset-top, 0px)); }
   body.editing :is(body.filters-open .filters, .filter-mini-wrap) { top: calc(60px + env(safe-area-inset-top, 0px)); }
+}
+/* 往下滑過篩選卡片（或第一張卡片）後縮成上面一小條；按下去展開（app.js 的 FILTERS）。手機、電腦都一樣，只有停的高度不同 */
+.filter-mini-wrap { position: sticky; top: calc(6px + env(safe-area-inset-top, 0px)); height: 0; z-index: 6; transition: top 0.2s ease; }
+body.filters-past:not(.filters-open) .filter-mini, body.filters-past .filter-mini.jump { display: flex; }
+body.filters-past.filters-open .mini-panel { display: flex; }
+body:not(.filters-open) .filters { position: static; }
+body.filters-open .filters { position: sticky; z-index: 5; top: calc(6px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 150px); overflow-y: auto; }
+@media (min-width: 900px) { /* 電腦版上面有分頁列（編輯時還有編輯列），停在它們下面 */
+  :is(.filter-mini-wrap, body.filters-open .filters) { top: 60px; }
+  body.editing :is(.filter-mini-wrap, body.filters-open .filters) { top: 112px; }
+  .jump-to { scroll-margin-top: 120px; }
+  body.editing .jump-to { scroll-margin-top: 172px; }
+  .mini-panel { max-width: 760px; }
 }
 .edit-bar { min-height: 52px; }
 .edit-bar button { border: 0; background: #6b5300; color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 700; font-size: 0.92rem;
@@ -321,13 +328,11 @@ body.editing .fl-who .edit-field { flex: 1; }
 .tl-weather small { font-size: 0.7rem; color: var(--muted); }
 
 /* 美食景點 */
-.filters { position: sticky; top: 0; z-index: 5; }
 /* 其他分頁的小條按下去：日期、分類一次列出來 */
 .mini-panel { flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 12px; max-height: 60vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(10, 30, 55, 0.25); }
 .mini-panel .tag { padding: 7px 14px; }
 .jump-to { scroll-margin-top: calc(116px + env(safe-area-inset-top, 0px)); }
 .filter-mini, .mini-panel { display: none; }
-@media (min-width: 900px) { .filter-mini-wrap { display: none; } }
 /* 左右滑換分頁：內容跟著手指動；右下角按鈕和上面的小條是固定的，不跟著移 */
 #app.swiping-tab { overflow-x: clip; }
 #app.swiping-tab > :not(.fab, .filter-mini-wrap) { transform: translateX(var(--sx, 0)); }
@@ -337,9 +342,16 @@ body.editing .fl-who .edit-field { flex: 1; }
 /* 深色底白字，跟下面的卡片分得開；右邊是黃底的按鈕樣子，看得出來可以按 */
 body .card.filter-mini { background: var(--mini-bg, var(--navy)); color: var(--mini-text, #fff); box-shadow: 0 6px 20px rgba(10, 30, 55, 0.35); }
 body .card.filter-mini small { flex: 0 0 auto; background: var(--mini-tag, #ffd866); color: var(--mini-tag-text, #3a2c00); border-radius: 999px; padding: 3px 11px; font-size: 0.8rem; font-weight: 700; }
+.mini-row { gap: 6px; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; padding: 8px 10px; }
+.mini-row::-webkit-scrollbar { display: none; }
+@media (min-width: 900px), (hover: hover) and (pointer: fine) { .mini-row { flex-wrap: wrap; overflow-x: visible; } } /* 電腦不能左右滑：放不下就換到下一排 */
+body .card.mini-row .tag { flex: 0 0 auto; white-space: nowrap; background: rgba(255, 255, 255, 0.16); color: inherit; padding: 6px 12px; font-weight: 600; }
+body .card.mini-row .tag.active { background: var(--mini-tag, #ffd866); color: var(--mini-tag-text, #3a2c00); }
+.mini-wx { white-space: nowrap; margin-left: auto; font-weight: 600; flex: 0 0 auto; }
+.filter-mini .fm-text { flex: 0 1 auto; }
+.mini-wx svg, .mini-wx img { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }
 .fm-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .filter-mini small { white-space: nowrap; }
-@media (min-width: 900px) { .filters { top: 52px; } body.editing .filters { top: 92px; } }
 .search { width: 100%; border: 1px solid var(--ice-2); border-radius: 10px; padding: 10px 12px; background: var(--ice); }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .tag { border: 0; background: var(--ice); border-radius: 999px; padding: 4px 12px; font-size: 0.85rem; }
@@ -964,6 +976,15 @@ body .pv h1, body .pv h2, body .pv h3, body .pv h4, body .pv b, body .pv dt { fo
 .theme-card .theme-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; max-width: 420px; border-radius: 16px; }
 .theme-card .theme-seg button { border-radius: 12px; padding: 7px 4px; }
 .theme-card .theme-seg button:first-child:nth-last-child(7) { grid-column: 1 / -1; }
+/* 電腦版：每一列排成一排；兩列的風格名稱上下對齊，「跟著旅行」那格比較寬 */
+@media (min-width: 900px) {
+  .theme-card .theme-row { flex-wrap: nowrap; }
+  .theme-card .theme-row > b { flex: 0 0 8.5em; }
+  .theme-card .theme-seg { grid-template-columns: 1.7fr repeat(6, 1fr); max-width: none; flex: 1; }
+  .theme-card .theme-seg button:first-child:nth-last-child(7) { grid-column: auto; }
+  .theme-card .theme-seg button:first-child:nth-last-child(6) { grid-column: 2; }
+  .theme-card .theme-seg button { white-space: nowrap; padding: 8px 6px; }
+}
 
 /* ---------- 交通：圖示、查路線、租車、總覽的交通一覽 ---------- */
 .ground-leg + .ground-leg { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ice-2); }
