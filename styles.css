@@ -763,6 +763,8 @@ button.foot-tool { border: 0; }
 .share-acts { display: flex; flex-direction: column; gap: 8px; }
 .share-acts .btn, .share-done .btn { width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; }
 .share-acts .btn.danger { color: var(--warm); }
+.ui-dialog-box p.share-terms { flex: none; margin: 0; font-size: 0.8rem; text-align: right; }
+.share-terms a { margin: 0 2px; }
 .share-done { display: flex; flex-direction: column; gap: 10px; }
 .share-form { flex: none; }
 /* 預覽很長：自己捲動，「發布」按鈕一直看得到 */

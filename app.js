@@ -4282,7 +4282,8 @@ const SHARE_AUTHOR_KEY = 'tk-share-author';
 const canShare = () => !!CFG.SHARE_API && !CFG.IS_DEMO && canEdit();
 const shareSaved = () => { try { const x = JSON.parse(localStorage.getItem(SHARE_KEY) || 'null'); return x?.id && x?.manage ? x : null; } catch { return null; } };
 /** 公開行程頁：API 網址去掉 /api，加上 /t/代號 */
-const shareUrl = (id) => CFG.SHARE_API.replace(/\/$/, '').replace(/\/api$/, '') + '/t/' + encodeURIComponent(id);
+const shareSite = () => CFG.SHARE_API.replace(/\/$/, '').replace(/\/api$/, '');
+const shareUrl = (id) => shareSite() + '/t/' + encodeURIComponent(id);
 const isGmapLink = (l) => /^https?:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(?:www\.|maps\.)?google\.(?:com|[a-z]{2}|com?\.[a-z]{2})\/maps(?!\/dir))/i.test(l || '');
 
 /** 拿掉成員名字和飯店（名稱、簡稱、地址、飯店的地圖連結）；count 記拿掉幾處，預覽時提醒 */
@@ -4452,7 +4453,10 @@ async function shareToPlatform() {
     let res = null;
     const ok = await uiDialog({
       title: '預覽：發布後任何人都看得到',
-      body: sharePreview(preview, built),
+      // 發布按鈕上面：同意平台的條款（新分頁開，預覽不會不見）
+      body: [sharePreview(preview, built), h('p', { class: 'share-terms' }, (cur ? '更新' : '發布') + '就表示同意',
+        h('a', { href: shareSite() + '/terms', target: '_blank', rel: 'noopener' }, '使用條款'), '和',
+        h('a', { href: shareSite() + '/privacy', target: '_blank', rel: 'noopener' }, '隱私說明'))],
       ok: cur ? '更新' : '發布', cancel: '回去修改',
       check: async () => {
         try {
