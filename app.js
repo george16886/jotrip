@@ -3875,6 +3875,7 @@ function footTools() {
       footTool('⬇️', '下載備份', downloadBackup),
       window.openPrint ? footTool('🖨️', '列印 / 存 PDF', () => window.openPrint()) : null,
       sheetLinkBtn()]),
+    canShare() ? group('公開行程', [footTool('🌏', shareSaved() ? '平台上的行程（更新、下架）' : '分享到 createjotrip.com', shareToPlatform)]) : null,
     group('旅行設定', [
       canRename() ? footTool('🏷️', '改旅行名稱', renameTrip) : null,
       canDays() ? footTool('📅', '改日期、加減天數', editDays) : null,
@@ -4269,6 +4270,283 @@ async function shareTripLink() {
     if (navigator.share) await navigator.share({ title, url });
     else { await navigator.clipboard.writeText(url); toast('已複製網址，貼到 LINE 群組就好'); }
   } catch (e) { if (e?.name !== 'AbortError') showCopy('複製這個網址分享給朋友', url); }
+}
+
+/* ---------- 分享到平台（createjotrip.com）：整理成公開的行程快照，預覽後發布 ----------
+ * 只送每天的區域、主題、行程、交通，住宿是第幾天到第幾天，和美食景點；行李、日常用語、備註要使用者勾選才送。
+ * 成員、記帳、航班、價格、住宿地址、確切日期、旅行代號、密碼都不送。
+ * 伺服器會再整理一次（只留 Google 地圖地點連結，拿掉電話、email、訂位代號），但它不知道成員叫什麼、住哪間飯店，所以這裡先拿掉。
+ * 公開代號和管理密碼只記在這支手機（不寫進旅行資料，不然同行的人都看得到管理密碼） */
+const SHARE_KEY = NS + 'share';
+const SHARE_AUTHOR_KEY = 'tk-share-author';
+const canShare = () => !!CFG.SHARE_API && !CFG.IS_DEMO && canEdit();
+const shareSaved = () => { try { const x = JSON.parse(localStorage.getItem(SHARE_KEY) || 'null'); return x?.id && x?.manage ? x : null; } catch { return null; } };
+/** 公開行程頁：API 網址去掉 /api，加上 /t/代號 */
+const shareUrl = (id) => CFG.SHARE_API.replace(/\/$/, '').replace(/\/api$/, '') + '/t/' + encodeURIComponent(id);
+const isGmapLink = (l) => /^https?:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(?:www\.|maps\.)?google\.(?:com|[a-z]{2}|com?\.[a-z]{2})\/maps(?!\/dir))/i.test(l || '');
+
+/** 拿掉成員名字和飯店（名稱、簡稱、地址、飯店的地圖連結）；count 記拿掉幾處，預覽時提醒 */
+function shareScrubber(hotels) {
+  const P = parsePlan();
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const len = (s) => [...s].length;
+  // 英文名字要整個字才算（Al 不會拿掉 Albert 的 Al）
+  const pat = (s) => (/^[\x20-\x7e]+$/.test(s) ? `(?<![A-Za-z0-9])${esc(s)}(?![A-Za-z0-9])` : esc(s));
+  const mk = (list) => (list.length ? new RegExp([...list].sort((a, b) => b.length - a.length).map(pat).join('|'), 'gi') : null);
+  const names = [...new Set(parseMoney().names.map((n) => String(n || '').trim()).filter(Boolean))];
+  const regions = P.days.map((d) => d.region?.v || '').join('\n');
+  // 簡稱常常只寫地名（「淺草」「新宿」）：4 個字以內的不拿掉，區域裡有的字也不拿掉，不然「淺草寺」會變成「寺」
+  const hotelTexts = hotels ? [] : [...new Set(P.stays.flatMap((s) => [s.name?.v, s.addr?.v, len(String(s.hotel?.v || '').trim()) > 4 ? s.hotel.v : ''])
+    .map((x) => String(x || '').trim()).filter((x) => len(x) >= 2 && !regions.includes(x)))];
+  const hotelLinks = new Set(hotels ? [] : P.stays.flatMap((s) => [s.name?.l, s.hotel?.l, s.addr?.l]).filter(Boolean));
+  const reN = mk(names.filter((n) => len(n) >= 2)), reH = mk(hotelTexts);
+  const count = { names: 0, hotels: 0 };
+  const clean = (s) => {
+    s = String(s ?? '');
+    // 換成「飯店」「旅伴」，句子還讀得通（「晚上回飯店休息」「和旅伴吃早餐」）
+    if (reH) s = s.replace(reH, () => (count.hotels++, '飯店'));
+    if (reN) s = s.replace(reN, () => (count.names++, '旅伴'));
+    return s.replace(/[ \t\u3000]{2,}/g, ' ').trim();
+  };
+  const link = (l) => {
+    if (!l) return '';
+    if (hotelLinks.has(l)) { count.hotels++; return ''; }
+    return isGmapLink(l) ? l : '';
+  };
+  // 預設的行程名稱：名字直接拿掉（「小明家」不要變成「旅伴家」）
+  const strip = (s) => (reN ? String(s ?? '').replace(reN, ' ') : String(s ?? '')).replace(/[ \t\u3000]{2,}/g, ' ').trim();
+  return { clean, strip, link, count, short: names.filter((n) => len(n) < 2) };
+}
+
+/** 備註裡可以勾選的每一則：第一格當標題（有兩格以上時），其他文字是內容；連結伺服器會拿掉 */
+function shareNotes() {
+  return sheet('備註').rows.map((row) => (row || []).map((x) => String(x?.v || '').trim()).filter((v) => v && !/^https?:\/\/\S+$/.test(v)))
+    .filter((cells) => cells.length)
+    .map((cells) => ({ key: cells.join('\n'), title: cells.length > 1 ? cells[0] : '', text: (cells.length > 1 ? cells.slice(1) : cells).join('\n') }));
+}
+const sharePacking = () => {
+  const rows = sheet('物品').rows;
+  const buyCol = (rows[0] || []).findIndex((x) => x?.v === '須採購');
+  return rows.map((row) => ({ cat: String(row?.[0]?.v || '').trim(), items: (row || []).slice(1).filter((x, i) => x?.v && i + 1 !== buyCol).map((x) => String(x.v)) }))
+    .filter((x) => x.cat && x.items.length);
+};
+const sharePhrases = () => sheet('日常用語').rows.slice(1).map((row) => ({ local: row?.[0]?.v || '', en: row?.[1]?.v || '', zh: row?.[2]?.v || '' }))
+  .filter((p) => String(p.local).trim() || String(p.en).trim() || String(p.zh).trim());
+
+/** 整理成平台的快照格式（v1，見 createjotrip.com README 第 6 節） */
+function buildShareSnapshot(opt) {
+  const P = parsePlan(), X = shareScrubber(opt.hotels);
+  const stop = (x) => {
+    const raw = stripDone(x?.v).trim();
+    if (!raw || isUnsure(raw) || isBlankEnd(raw)) return null; // 範本的提示格（「？」「（例如…）」「起點：」）不算
+    const t = X.clean(raw);
+    if (!t) return null;
+    const map = X.link(x.l);
+    return map ? { t, map } : { t };
+  };
+  const days = P.days.map((d) => {
+    const theme = stripDone(d.theme?.v).trim();
+    return {
+      region: X.clean(d.region?.v),
+      theme: isUnsure(theme) ? '' : X.clean(theme),
+      items: d.items.map(stop).filter(Boolean).slice(0, 60),
+      // 合併好幾天的交通格（例如租車）每一天都會讀到，平台上每天都看得到
+      transport: d.legs.flatMap((l) => l.ground).map(stop).filter(Boolean).slice(0, 30),
+    };
+  });
+  const stays = [];
+  for (const s of P.stays) {
+    let a = -1, b = -1;
+    P.days.forEach((d, i) => { if (d.c >= s.s && d.c <= s.e) { if (a < 0) a = i; b = i; } });
+    if (a < 0) continue;
+    const o = { from: a + 1, to: b + 1 };
+    const name = opt.hotels ? X.clean(s.name?.v || s.hotel?.v) : '';
+    if (name) o.name = name;
+    stays.push(o);
+  }
+  const place = (p) => {
+    const o = { cat: X.clean(p.cat), region: X.clean(p.region?.v), name: X.clean(stripDone(p.name.v)), local: X.clean(p.local?.v), addr: X.clean(p.addr?.v) };
+    const map = X.link(p.name.l);
+    if (map) o.map = map;
+    return o;
+  };
+  const places = parsePlaces().list;
+  const snap = {
+    v: 1,
+    title: String(opt.title || '').trim(),
+    author: String(opt.author || '').trim(),
+    country: tripCountry() || '',
+    month: P.days[0]?.date ? P.days[0].date.getMonth() + 1 : null,
+    days, stays,
+    food: places.filter((p) => p.sheet === '吃').map(place).filter((p) => p.name).slice(0, 300),
+    spots: places.filter((p) => p.sheet === '景點').map(place).filter((p) => p.name).slice(0, 300),
+  };
+  if (opt.packing) snap.packing = sharePacking().map((c) => ({ cat: X.clean(c.cat), items: c.items.map(X.clean).filter(Boolean) })).filter((c) => c.items.length).slice(0, 40);
+  if (opt.phrases) snap.phrases = sharePhrases().map((p) => ({ local: X.clean(p.local), en: X.clean(p.en), zh: X.clean(p.zh) })).slice(0, 200);
+  const picked = new Set(opt.notes || []);
+  const notes = shareNotes().filter((n) => picked.has(n.key)).map((n) => ({ title: X.clean(n.title), text: X.clean(n.text) })).filter((n) => n.title || n.text);
+  if (notes.length) snap.notes = notes.slice(0, 50);
+  return { snap, count: X.count, short: X.short };
+}
+
+/** 呼叫平台的 API；失敗丟出可以直接給使用者看的錯誤（平台回的中文） */
+async function shareApi(method, path, body, manage) {
+  let res, j = null;
+  try {
+    res = await fetch(CFG.SHARE_API.replace(/\/$/, '') + path, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(manage ? { Authorization: 'Bearer ' + manage } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw Object.assign(new Error('連不上分享平台，請檢查網路再試'), { status: 0, code: 'network' }); }
+  try { j = await res.json(); } catch {}
+  if (!res.ok || !j?.ok) throw Object.assign(new Error(j?.error || `分享平台出了問題（${res.status}），請稍後再試`), { status: res.status, code: j?.code || '' });
+  return j;
+}
+
+/** 「🌏 分享到平台」：分享過就可以更新、下架 */
+async function shareToPlatform() {
+  if (!ensureToken(shareToPlatform)) return;
+  const cur = shareSaved();
+  if (cur) {
+    const act = await uiDialog({
+      title: '這趟旅行已經分享到平台',
+      text: `「${cur.title}」`,
+      body: (close) => h('div', { class: 'share-acts' },
+        h('a', { class: 'btn', href: shareUrl(cur.id), target: '_blank', rel: 'noopener' }, '👀 打開公開頁'),
+        h('button', { type: 'button', class: 'btn primary-btn', onclick: () => close('update') }, '🔄 更新成現在的行程'),
+        h('button', { type: 'button', class: 'btn', onclick: () => close('pass') }, '🔑 看管理密碼'),
+        h('button', { type: 'button', class: 'btn danger', onclick: () => close('delete') }, '🗑️ 從平台下架')),
+      ok: '關閉', cancel: '',
+    });
+    if (act === 'pass') return showCopy('管理密碼（更新、下架要用，請另外存好）', cur.manage);
+    if (act === 'delete') return shareDelete(cur);
+    if (act !== 'update') return;
+  }
+  const notes = shareNotes();
+  const keep = new Set(cur?.opt?.notes || []);
+  let opt = {
+    title: cur?.title || shareScrubber(true).strip(state.data?.title || ''),
+    author: cur ? cur.opt?.author || '' : localStorage.getItem(SHARE_AUTHOR_KEY) || '',
+    hotels: !!cur?.opt?.hotels,
+    packing: cur?.opt ? !!cur.opt.packing : true,
+    phrases: cur?.opt ? !!cur.opt.phrases : true,
+    notes: notes.filter((n) => keep.has(n.key)).map((n) => n.key),
+  };
+  for (;;) {
+    let built = null, preview = null;
+    const form = shareForm(opt, notes);
+    const go = await uiDialog({
+      title: cur ? '更新平台上的行程' : '分享到 createjotrip.com',
+      text: '其他人可以看、收藏，也能複製到自己的旅行。',
+      body: form.el, ok: '下一步：預覽',
+      check: async () => {
+        opt = form.read();
+        if (!opt.title) return { msg: '請填行程名稱' };
+        built = buildShareSnapshot(opt);
+        try { preview = (await shareApi('POST', '/shares/preview', { snapshot: built.snap })).snapshot; } catch (e) { return { msg: e.message }; }
+      },
+    });
+    if (!go) return;
+    localStorage.setItem(SHARE_AUTHOR_KEY, opt.author);
+    let res = null;
+    const ok = await uiDialog({
+      title: '預覽：發布後任何人都看得到',
+      body: sharePreview(preview, built),
+      ok: cur ? '更新' : '發布', cancel: '回去修改',
+      check: async () => {
+        try {
+          res = cur ? await shareApi('PUT', '/shares/' + cur.id, { snapshot: built.snap }, cur.manage)
+            : await shareApi('POST', '/shares', { snapshot: built.snap });
+        } catch (e) {
+          if (cur && e.code === 'not_found') { localStorage.removeItem(SHARE_KEY); return { msg: '平台上已經沒有這份行程了（可能已經下架），請關掉再按一次「分享到平台」重新發布' }; }
+          return { msg: e.message };
+        }
+      },
+    });
+    if (!ok) continue; // 回去修改：剛才填的都留著
+    const saved = { id: cur?.id || res.id, manage: cur?.manage || res.manage, title: preview.title, at: Date.now(), opt };
+    localStorage.setItem(SHARE_KEY, JSON.stringify(saved));
+    if (cur) return toast('已更新平台上的行程');
+    await uiDialog({
+      title: '🎉 已經分享到平台',
+      body: h('div', { class: 'share-done' },
+        h('a', { class: 'btn primary-btn', href: shareUrl(saved.id), target: '_blank', rel: 'noopener' }, '👀 打開公開頁'),
+        h('p', null, '下面是管理密碼，之後更新、下架要用。已經記在這支手機，但換手機、清掉瀏覽器資料就不見了，也沒辦法找回，請另外存起來。')),
+      input: true, value: saved.manage, readonly: true, ok: '我存好了', cancel: '',
+    });
+    return;
+  }
+}
+
+/** 第一步：名稱、暱稱、要一起公開哪些 */
+function shareForm(opt, notes) {
+  const title = h('input', { class: 'in', maxlength: 60, autocomplete: 'off' });
+  const author = h('input', { class: 'in', maxlength: 20, autocomplete: 'off', placeholder: '不填就是匿名' });
+  title.value = opt.title; author.value = opt.author;
+  const box = (on, label, hint) => {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = !!on;
+    return { el, wrap: h('label', { class: 'check' }, el, h('span', null, label, hint ? h('small', { class: 'muted' }, ' ' + hint) : null)) };
+  };
+  const hasPack = sharePacking().length, hasPhr = sharePhrases().length;
+  const hotels = box(opt.hotels, '飯店名稱', '（預設不公開）');
+  const packing = hasPack ? box(opt.packing, '行李清單') : null;
+  const phrases = hasPhr ? box(opt.phrases, '日常用語') : null;
+  const picked = new Set(opt.notes);
+  const noteBoxes = notes.map((n) => ({ n, ...box(picked.has(n.key), n.key.replace(/\n/g, '：').slice(0, 40) + (n.key.length > 40 ? '…' : '')) }));
+  const el = h('div', { class: 'share-form' },
+    h('label', { class: 'ui-field' }, h('span', null, '行程名稱', h('small', null, '會公開，別寫成員名字')), title),
+    h('label', { class: 'ui-field' }, h('span', null, '你的暱稱', h('small', null, '選填')), author),
+    h('div', { class: 'share-picks' }, h('b', null, '一起公開：'), hotels.wrap, packing?.wrap, phrases?.wrap),
+    noteBoxes.length ? h('div', { class: 'share-picks' }, h('b', null, '備註（勾選要公開的）：'), noteBoxes.map((x) => x.wrap)) : null,
+    h('p', { class: 'muted share-no' }, '不會公開：成員名字、記帳、航班、價格、住宿地址、確切日期和這趟旅行的網址。'));
+  // 打開時從最上面看起（對話框會先把游標放在按鈕上、捲到最下面）；不自動跳鍵盤，名稱多半不用改
+  setTimeout(() => { const box = el.closest('.ui-dialog-box'); if (box) box.scrollTop = 0; });
+  return {
+    el,
+    read: () => ({
+      title: title.value.trim(), author: author.value.trim(), hotels: hotels.el.checked,
+      packing: !!packing?.el.checked, phrases: !!phrases?.el.checked,
+      notes: noteBoxes.filter((x) => x.el.checked).map((x) => x.n.key),
+    }),
+  };
+}
+
+/** 第二步：平台整理過的樣子（伺服器回傳的那份），加上自動拿掉了什麼 */
+function sharePreview(s, built) {
+  const { count, short } = built;
+  const warn = ['請從頭到尾看一次，有不想公開的內容就「回去修改」，或先在行程裡改掉。'];
+  if (count.names) warn.push(`${count.names} 處成員名字換成了「旅伴」。`);
+  if (count.hotels) warn.push(`${count.hotels} 處飯店名稱、地址換成了「飯店」，或拿掉了飯店的地圖連結。`);
+  if (short.length) warn.push(`成員「${short.join('」「')}」的名字只有一個字，沒辦法自動拿掉，請自己檢查。`);
+  const pin = (x) => (x.map ? h('a', { href: x.map, target: '_blank', rel: 'noopener' }, x.t) : x.t);
+  const meta = [s.author ? `by ${s.author}` : '匿名', `${s.days.length} 天`, s.month ? `${s.month} 月出發` : '', s.country ? (PREP[s.country]?.[0] || s.country) : ''].filter(Boolean).join(' · ');
+  const more = (label, n, list) => (n ? h('details', { class: 'share-more' }, h('summary', null, `${label}（${n}）`), list) : null);
+  const stayText = (x) => `${x.from === x.to ? `Day ${x.from}` : `Day ${x.from}–${x.to}`}　${x.area || ''}${x.name ? '　' + x.name : ''}`;
+  return h('div', { class: 'share-preview' },
+    h('div', { class: 'share-warn' }, warn.map((t) => h('p', null, t))),
+    h('h4', null, s.title), h('p', { class: 'muted' }, meta),
+    s.days.map((d, i) => h('section', { class: 'share-day' },
+      h('h5', null, `Day ${i + 1}`, d.region ? h('span', null, d.region) : null),
+      d.theme ? h('p', { class: 'share-theme' }, d.theme) : null,
+      d.transport.length ? h('ul', { class: 'share-tr' }, d.transport.map((x) => h('li', null, pin(x)))) : null,
+      d.items.length ? h('ul', null, d.items.map((x) => h('li', null, pin(x)))) : null)),
+    s.stays.length ? h('section', { class: 'share-day' }, h('h5', null, '🏨 住宿'), h('ul', null, s.stays.map((x) => h('li', null, stayText(x))))) : null,
+    more('🍜 美食', s.food.length, h('ul', null, s.food.map((p) => h('li', null, pin({ t: p.name, map: p.map }), p.region ? h('small', { class: 'muted' }, ' ' + p.region) : null)))),
+    more('📍 景點', s.spots.length, h('ul', null, s.spots.map((p) => h('li', null, pin({ t: p.name, map: p.map }), p.region ? h('small', { class: 'muted' }, ' ' + p.region) : null)))),
+    more('🧳 行李清單', s.packing?.length || 0, h('ul', null, (s.packing || []).map((c) => h('li', null, h('b', null, c.cat), '：', c.items.join('、'))))),
+    more('💬 日常用語', s.phrases?.length || 0, h('ul', null, (s.phrases || []).map((p) => h('li', null, [p.zh, p.local, p.en].filter(Boolean).join('｜'))))),
+    more('📝 備註', s.notes?.length || 0, h('ul', null, (s.notes || []).map((n) => h('li', null, n.title ? h('b', null, n.title + '：') : null, n.text)))));
+}
+
+async function shareDelete(cur) {
+  if (!(await askOk('從平台下架？', { text: `「${cur.title}」會從平台上刪掉，收藏的人也看不到了，救不回來。你自己的旅行不會受影響。`, ok: '下架', danger: true }))) return;
+  try { await shareApi('DELETE', '/shares/' + cur.id, null, cur.manage); } catch (e) {
+    if (e.code !== 'not_found') return toast(e.message, 5000);
+  }
+  localStorage.removeItem(SHARE_KEY);
+  toast('已經從平台下架');
 }
 
 /** 貼上的東西 → 旅行代號：可以是整個網站網址（?trip=）、/exec 網址，或部署 ID */

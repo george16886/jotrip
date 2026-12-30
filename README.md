@@ -27,6 +27,8 @@
 不想先建立旅行的話，可以 [先看範例旅行](https://george16886.github.io/jotrip/?demo)。
 
 > createjotrip.com 是另一個網站（規劃中的行程共享平台，目前是「即將推出」頁），程式不在這個 repo。JoTrip 的網址還是 https://george16886.github.io/jotrip/ 。
+>
+> 「更多」頁的「🌏 分享到 createjotrip.com」程式已經寫好，`config.js` 的 `SHARE_API` 填平台的 API 網址（`https://createjotrip.com/api`）才會出現；目前留空，要上線時再填。發布後會給公開網址 `https://createjotrip.com/t/<代號>`。分享時只送每天的區域、主題、行程、交通、住宿是第幾天到第幾天和美食景點，行李、日常用語、備註要勾選才送；成員名字換成「旅伴」，飯店名稱、地址換成「飯店」（可以選擇公開飯店名稱），記帳、航班、價格、確切日期、旅行網址都不送。發布前一定先看平台整理過的預覽。公開代號和管理密碼只記在發布的那支手機，之後可以更新或下架。
 
 ## 兩種存資料的方式
 

@@ -27,6 +27,9 @@ window.TRIP_CONFIG = {
   SPONSOR_URL: 'https://portaly.cc/george16886/support',
   SPONSOR_TEXT: '☕ 喜歡 JoTrip 嗎？請作者喝杯咖啡',
 
+  // 行程共享平台的 API（createjotrip.com）：「更多」頁出現「分享到 createjotrip.com」。留空就不顯示（範例旅行也不顯示）
+  SHARE_API: '',
+
   // 網頁開著時每隔幾分鐘自動抓一次試算表（編輯中不會抓）
   REFRESH_MINUTES: 3,
 
