@@ -4330,7 +4330,7 @@ const sharePacking = () => {
   return rows.map((row) => ({ cat: String(row?.[0]?.v || '').trim(), items: (row || []).slice(1).filter((x, i) => x?.v && i + 1 !== buyCol).map((x) => String(x.v)) }))
     .filter((x) => x.cat && x.items.length);
 };
-const sharePhrases = () => sheet('日常用語').rows.slice(1).map((row) => ({ local: row?.[0]?.v || '', en: row?.[1]?.v || '', zh: row?.[2]?.v || '' }))
+const sharePhrases = () => sheet('日常用語').rows.slice(1).map((row) => ({ local: row?.[0]?.v || '', en: row?.[1]?.v || '', zh: row?.[2]?.v || '', rom: row?.[3]?.v || '' }))
   .filter((p) => String(p.local).trim() || String(p.en).trim() || String(p.zh).trim());
 
 /** 整理成平台的快照格式（v1，見 createjotrip.com README 第 6 節） */
@@ -4382,7 +4382,7 @@ function buildShareSnapshot(opt) {
     spots: places.filter((p) => p.sheet === '景點').map(place).filter((p) => p.name).slice(0, 300),
   };
   if (opt.packing) snap.packing = sharePacking().map((c) => ({ cat: X.clean(c.cat), items: c.items.map(X.clean).filter(Boolean) })).filter((c) => c.items.length).slice(0, 40);
-  if (opt.phrases) snap.phrases = sharePhrases().map((p) => ({ local: X.clean(p.local), en: X.clean(p.en), zh: X.clean(p.zh) })).slice(0, 200);
+  if (opt.phrases) snap.phrases = sharePhrases().map((p) => ({ local: X.clean(p.local), en: X.clean(p.en), zh: X.clean(p.zh), rom: X.clean(p.rom) })).slice(0, 200);
   const picked = new Set(opt.notes || []);
   const notes = shareNotes().filter((n) => picked.has(n.key)).map((n) => ({ title: X.clean(n.title), text: X.clean(n.text) })).filter((n) => n.title || n.text);
   if (notes.length) snap.notes = notes.slice(0, 50);
@@ -4536,7 +4536,7 @@ function sharePreview(s, built) {
     more('🍜 美食', s.food.length, h('ul', null, s.food.map((p) => h('li', null, pin({ t: p.name, map: p.map }), p.region ? h('small', { class: 'muted' }, ' ' + p.region) : null)))),
     more('📍 景點', s.spots.length, h('ul', null, s.spots.map((p) => h('li', null, pin({ t: p.name, map: p.map }), p.region ? h('small', { class: 'muted' }, ' ' + p.region) : null)))),
     more('🧳 行李清單', s.packing?.length || 0, h('ul', null, (s.packing || []).map((c) => h('li', null, h('b', null, c.cat), '：', c.items.join('、'))))),
-    more('💬 日常用語', s.phrases?.length || 0, h('ul', null, (s.phrases || []).map((p) => h('li', null, [p.zh, p.local, p.en].filter(Boolean).join('｜'))))),
+    more('💬 日常用語', s.phrases?.length || 0, h('ul', null, (s.phrases || []).map((p) => h('li', null, [p.zh, p.local, p.rom, p.en].filter(Boolean).join('｜'))))),
     more('📝 備註', s.notes?.length || 0, h('ul', null, (s.notes || []).map((n) => h('li', null, n.title ? h('b', null, n.title + '：') : null, n.text)))));
 }
 
