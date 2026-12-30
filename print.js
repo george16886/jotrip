@@ -33,7 +33,7 @@
             const sub = p ? [txt(p.local), txt(p.addr)].filter(Boolean).join('・') : '';
             return h('li', null, h('span', { class: 'pv-box' }), h('span', null, t, sub ? h('small', null, sub) : null));
           })) : h('p', { class: 'pv-muted' }, '（還沒有排行程）'),
-          d.ground.filter((g) => !blank(txt(g))).map((g) => h('p', { class: 'pv-line' }, '🚆 ' + txt(g))),
+          d.ground.filter((g) => !blank(txt(g))).map((g) => h('p', { class: 'pv-line' }, (isCar(g.v) ? '🚗 ' : '🚆 ') + txt({ v: spanText(g, d) }))),
           d.checkout && d.checkout !== s ? h('p', { class: 'pv-line' }, '🧳 退房：' + (txt(d.checkout.hotel) || txt(d.checkout.name))) : null,
           s ? h('p', { class: 'pv-line pv-stay' }, s.s === d.c ? '🏠 住宿：' : `🏠 續住第 ${d.c - s.s + 1} 晚：`, h('b', null, txt(s.name) || txt(s.hotel)),
             s.s === d.c && txt(s.addr) ? h('small', null, txt(s.addr)) : null) : null);

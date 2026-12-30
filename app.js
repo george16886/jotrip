@@ -2538,6 +2538,13 @@ function routeEnds(t) {
   const from = p[0].split(/\s+/).at(-1), to = p.at(-1).split(/\s+/)[0].replace(/[（(].*$/, '');
   return from && to && from !== to ? [from, to] : null;
 }
+/** 合併好幾天的交通（例如「租車 札幌 → 洞爺湖」合併 12/29～1/3）：第二天以後拿掉「A → B」那段，
+ * 不然每天看起來都像要從札幌開到洞爺湖；只剩路線的話照原文。編輯模式、第一天都是原文 */
+function spanText(g, d) {
+  if (!g?.v || !g.span || g.span[0] === d.c || !routeEnds(g.v)) return g?.v || '';
+  const t = g.v.replace(/\S+(?:\s*(?:→|->|➡️?|⇒|➝)\s*\S+)+/, '').replace(/\s+/g, ' ').trim();
+  return t || g.v;
+}
 const routeUrl = ([from, to], mode) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from) +
   '&destination=' + encodeURIComponent(to) + '&travelmode=' + mode;
 function routeBtn(ends, car) {
@@ -2713,7 +2720,10 @@ function renderDay(d, idx, P) {
   const spanNote = (g) => {
     if (!g?.span || !g.v) return null;
     const a = P.days.find((x) => x.c === g.span[0]), b = P.days.find((x) => x.c === g.span[1]);
-    return a && b ? h('small', { class: 'muted span-note' }, ` ${md(a.date)}–${md(b.date)}・${g.span[1] - g.span[0] + 1} 天`) : null;
+    if (!a || !b) return null;
+    const n = g.span[1] - g.span[0] + 1;
+    // 第一天寫共幾天；之後幾天寫是第幾天
+    return h('small', { class: 'muted span-note' }, ` ${md(a.date)}–${md(b.date)}・${g.span[0] === d.c ? `${n} 天` : `第 ${d.c - g.span[0] + 1} / ${n} 天`}`);
   };
   const car = carSpan(d);
   // 交通格子沒寫箭頭、但這天區域是「A -> B」（換地方住）：用區域查路線；租車那幾天查開車路線
@@ -2729,7 +2739,7 @@ function renderDay(d, idx, P) {
         // 改了文字（例如剛寫上「租車」）：選單馬上出現或消失
         return h('li', { onchange: (e) => { if (e.target.tagName !== 'SELECT') daysBox.replaceChildren(...[carDaysEditor(g, P)].filter(Boolean)); } },
         g.v && !state.edit ? h('span', { class: 'tr-icon' }, isUnsure(g.v) ? '' : transportIcon(g.v)) : null,
-        field(g, { placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
+        field(g, { display: () => spanText(g, d), placeholder: i === 0 ? '例如：JR 快速 エアポート 新千歲→小樽' : car ? '例如：取車 新千歲機場 10:00・預約編號 ABC123' : '' }), spanNote(g),
         routeBtn(legEnds(g), driveFor(g.v, !!car)), state.edit ? daysBox : null);
       })),
       l.price && (l.price.v || state.edit) ? h('p', { class: 'muted' }, `交通費 ${homeCur().sym} `, field(l.price, { numeric: true, noLink: true }), l.price.span && l.price.v ? '（整段）' : null,
@@ -4359,7 +4369,7 @@ function buildShareSnapshot(opt) {
       theme: isUnsure(theme) ? '' : X.clean(theme),
       items: d.items.map(stop).filter(Boolean).slice(0, 60),
       // 合併好幾天的交通格（例如租車）每一天都會讀到，平台上每天都看得到
-      transport: d.legs.flatMap((l) => l.ground).map(stop).filter(Boolean).slice(0, 30),
+      transport: d.legs.flatMap((l) => l.ground).map((g) => (g.v ? { ...g, v: spanText(g, d) } : g)).map(stop).filter(Boolean).slice(0, 30),
     };
   });
   const stays = [];
