@@ -26,6 +26,8 @@
 
 不想先建立旅行的話，可以 [先看範例旅行](https://george16886.github.io/jotrip/?demo)。
 
+> createjotrip.com 是另一個網站（規劃中的行程共享平台，目前是「即將推出」頁），程式不在這個 repo。JoTrip 的網址還是 https://george16886.github.io/jotrip/ 。
+
 ## 兩種存資料的方式
 
 兩種共用同一個網站，讀寫格式一樣，平常用起來也一樣：記帳、行程、住宿、交通、航班、美食景點、行李、日常用語（單字卡、自動帶入）、地圖、天氣、外觀、離線補存、分享圖和列印兩種都有。**不確定就用 Cloudflare 版**；想把資料放在自己的雲端硬碟、長期保留，或想直接用試算表編輯，再選 Google 試算表版。
@@ -103,6 +105,7 @@
 | `icon.svg`、`apple-touch-icon.png`、`icon-512.png` | 主圖示（行李箱寶寶站在地球上）：主畫面、分享用；PNG 給 iPhone（不吃 SVG）和 Android |
 | `icon-spring.svg` 等四季 | 分頁小圖示，`scene.js` 跟著頁首季節換；全部圖示都由 `node tools/make_icons.js` 產生，不要手改 |
 | `og.png` | 連結貼到 LINE、Threads 等 App 時的預覽圖（1200×630），由 `node tools/make_og.js` 截範例旅行產生；標題和說明寫在 `index.html`、`help.html` 開頭的 `og:` 標籤，每趟旅行都一樣，不會露出行程內容。不要加 `og:url`：有些 App 可能會把旅行連結當成首頁 |
+| `sitemap.xml` | 給搜尋引擎的網址清單（首頁、使用說明、範例旅行），已在 Google Search Console 提交；各趟旅行的網址是私人的，不要放進來。`index.html` 裡的 `google-site-verification` 是 Search Console 的驗證標記，刪掉會被取消驗證 |
 | `worker/` | Cloudflare 版後端（見下面） |
 | `apps-script/WebApi.gs` | 試算表 API（讀、寫、地理編碼）和範本產生器 |
 | `apps-script/Setup.gs` | 試算表上方的「🧳 旅行網頁」選單：建立（含發布引導）、分享網址、更改密碼 |
