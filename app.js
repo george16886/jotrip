@@ -1529,10 +1529,15 @@ function geocodeAll(queries) {
   if (!geoInflight.has(key)) geoInflight.set(key, geocodeFetch(queries).finally(() => geoInflight.delete(key)));
   return geoInflight.get(key);
 }
+/* 查座標失敗（連不上、伺服器回錯誤、被擋下）時先停 30 分鐘：網頁每 3 分鐘自動更新都會補查，
+ * 不停的話每個開著網頁的人都會每 3 分鐘打一次。按右上角 ⟳ 會馬上再試 */
+const GEO_PAUSE = 30 * 60e3;
+let geoPauseUntil = 0;
+const geoPause = () => { geoPauseUntil = Date.now() + GEO_PAUSE; };
 async function geocodeFetch(queries, tries = 0) {
   // 沒查過的要查；查不到的隔一天再試
   const need = [...new Set(queries)].filter((q) => q && (geoCache[q] === undefined || (geoCache[q] === null && Date.now() - (geoCache['miss:' + q] || 0) > 864e5)));
-  if (!need.length || !CFG.APPS_SCRIPT_URL) return;
+  if (!need.length || !CFG.APPS_SCRIPT_URL || Date.now() < geoPauseUntil) return;
   // 一次最多 25 個、網址不要太長（地點一多，整串放進網址會超過伺服器的上限）
   const batch = [];
   for (let i = 0, len = 0; i < need.length && batch.length < 25; i++) {
@@ -1540,10 +1545,15 @@ async function geocodeFetch(queries, tries = 0) {
     if (batch.length && len + l > 6000) break;
     batch.push(need[i]); len += l;
   }
-  const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(batch))));
-  if (!res.ok) return; // 查太多次、伺服器忙：這次先不查
-  const j = await res.json();
-  if (!j.geo) { state.geoOutdated = true; return; }
+  let j;
+  try {
+    const res = await fetch(withBookmark(CFG.APPS_SCRIPT_URL + '?geocode=' + encodeURIComponent(JSON.stringify(batch))));
+    if (!res.ok) return geoPause(); // 查太多次、伺服器忙
+    j = await res.json();
+  } catch { return geoPause(); } // 連不上、回來的不是 JSON
+  if (!j || typeof j !== 'object') return geoPause();
+  if (!j.geo) { state.geoOutdated = true; return geoPause(); } // 舊版 Apps Script 不會查座標，更新前不用一直問
+  geoPauseUntil = 0;
   if (batch.length < need.length) j.more = true;
   let got = 0;
   for (const q of batch) {
@@ -1555,7 +1565,8 @@ async function geocodeFetch(queries, tries = 0) {
   try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch {}
   if (j.more) {
     // 後端在排隊（大家共用 OpenStreetMap 每秒 1 次）而且這次一個都沒查到：等一下再問，越等越久，最多再問 5 次
-    if (j.busy && !got) { if (tries >= 5) return; await new Promise((ok) => setTimeout(ok, 4000 * (tries + 1))); }
+    if (!got && tries >= 5) return; // 一直沒查到：這次先停（不論後端說不說在排隊）
+    if (j.busy && !got) await new Promise((ok) => setTimeout(ok, 4000 * (tries + 1)));
     await geocodeFetch(need.filter((q) => !batch.includes(q) || geoCache[q] === undefined), got ? 0 : tries + 1);
     safeRender();
   }
@@ -4866,6 +4877,7 @@ document.getElementById('editDone').addEventListener('click', () => setEdit(fals
 document.getElementById('refreshBtn').addEventListener('click', () => {
   if (queuePending() || queue.busy) return toast('還在儲存，存好後畫面會自動更新');
   load._last = Date.now();
+  geoPauseUntil = 0; // 查座標失敗後停的 30 分鐘：自己按重新整理就馬上再試
   const btn = document.getElementById('refreshBtn');
   btn.classList.add('spinning');
   Promise.resolve(load(true)).catch(() => {}).finally(() => setTimeout(() => btn.classList.remove('spinning'), 400));
