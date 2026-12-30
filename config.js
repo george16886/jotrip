@@ -50,6 +50,17 @@ window.TRIP_CONFIG = {
   // ?new：打開首頁（建立新旅行），不要自動進上次那一趟
   var wantNew = false;
   try { wantNew = new URLSearchParams(location.search).has('new'); } catch (e) {}
+  // ?import=公開行程代號&day=第幾天：從 createjotrip.com 複製一天，顯示接收畫面，不打開上次那趟
+  var imp = null;
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.has('import')) {
+      var iid = q.get('import') || '', iday = Number(q.get('day'));
+      imp = /^[A-Za-z0-9]{12}$/.test(iid) && Number.isInteger(iday) && iday >= 1 && iday <= 60 ? { id: iid, day: iday } : { bad: true };
+      wantNew = true; raw = '';
+    }
+  } catch (e) {}
+  C.IMPORT = imp;
   if (!raw && !wantNew) try { raw = localStorage.getItem(LAST) || ''; } catch (e) {}
   // ?demo：範例旅行（demo.js 在瀏覽器裡假裝成 Cloudflare 後端，改了不會存）
   var demo = false;

@@ -37,6 +37,12 @@ const state = {
   afterRender: [],
   geoOutdated: false,
 };
+// 剛從「複製某一天」加進來：打開那一天，說加到第幾天
+try {
+  const o = JSON.parse(sessionStorage.getItem('tk-open-day') || 'null');
+  if (o && o.id === CFG.TRIP_ID) { state.view = 'plan'; state.day = o.c; setTimeout(() => toast(o.msg, 4500), 800); }
+  sessionStorage.removeItem('tk-open-day');
+} catch {}
 
 /* ---------- 小工具 ---------- */
 
@@ -479,6 +485,7 @@ function setData(data, { auto = false } = {}) {
   const changed = !state.data || JSON.stringify(state.data.sheets) !== JSON.stringify(data.sheets);
   state.data = data;
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch {}
+  rememberTrip(data.title);
   // 內容沒變只更新右上角時間，不重畫（避免畫面跳動）；上次天氣沒抓到（網路不穩）或已經舊了，這時補抓
   if (!changed) { renderHeader(); locateCities().then(loadWeather).catch(() => {}); return; }
   safeRender();
@@ -5013,6 +5020,328 @@ function createTripForm() {
   return form;
 }
 
+/* ---------- 打開過的旅行（「複製某一天」選要放進哪一趟用） ----------
+ * 每次打開成功就記一筆（代號、名稱、時間）。以前打開過的 Cloudflare 版旅行，從手機暫存（tk:<12 碼>:data）找回來；
+ * Google 版的暫存名稱被截短，找不回原本的網址 */
+const TRIPS_KEY = 'tk-trips';
+function rememberTrip(title) {
+  if (!CFG.TRIP_PARAM || CFG.IS_DEMO) return;
+  try {
+    const list = JSON.parse(localStorage.getItem(TRIPS_KEY) || '[]').filter((x) => x?.p && x.p !== CFG.TRIP_PARAM);
+    list.unshift({ p: CFG.TRIP_PARAM, id: CFG.TRIP_ID, b: CFG.BACKEND, t: String(title || '').slice(0, 60), at: Date.now() });
+    localStorage.setItem(TRIPS_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {}
+}
+function knownTrips() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(TRIPS_KEY) || '[]').filter((x) => x?.p); } catch {}
+  const have = new Set(list.map((x) => x.id));
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const m = /^tk:([A-Za-z0-9]{12}):data$/.exec(localStorage.key(i) || '');
+      if (!m || have.has(m[1])) continue;
+      let t = '';
+      try { t = JSON.parse(localStorage.getItem(m[0]) || 'null')?.title || ''; } catch {}
+      list.push({ p: m[1], id: m[1], b: 'cf', t, at: 0 });
+      have.add(m[1]);
+    }
+  } catch {}
+  return list;
+}
+
+/* ---------- 複製某一天：createjotrip.com 公開行程的某一天放進自己的旅行（?import=代號&day=第幾天） ----------
+ * 只支援 Cloudflare 版。寫入前在瀏覽器用 Worker 同一份 ops.js 模擬一次，算出每一格的位置：
+ * 行程表的格子一律用 set 帶 old:''（別人剛寫了就不蓋掉）；加一天失敗的話，沒有日期的欄 Worker 會擋下（dayGone），不會寫到看不到的地方。
+ * 交通不夠格子時插入的是空白列，加一天失敗也不會留下內容。快照是別人寫的，只當文字顯示 */
+const importSite = () => (CFG.SHARE_API || 'https://createjotrip.com/api').replace(/\/$/, '').replace(/\/api$/, '');
+const tripKey = (id, k) => 'tk:' + String(id).slice(-16) + ':' + k;
+const impNameKey = (s) => stripDone(String(s || '')).trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** 用另一份資料跑 parsePlan / parsePlaces（接收畫面沒有打開的旅行） */
+function withSheets(sheets, fn) {
+  const keep = state.data;
+  state.data = { sheets };
+  try { return fn(); } finally { state.data = keep; }
+}
+async function tripApi(id, body) {
+  const url = CFG.CF_API.replace(/\/$/, '') + '/api/t/' + id;
+  let res, j = null;
+  try {
+    if (body) res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    else {
+      const b = localStorage.getItem(tripKey(id, 'd1-bookmark')) || '';
+      res = await fetch(url + (b ? '?b=' + encodeURIComponent(b) : ''), { cache: 'no-store' });
+    }
+  } catch { throw Object.assign(new Error('連不上網路，請檢查網路再試'), { net: true }); }
+  try { j = await res.json(); } catch {}
+  if (res.status === 404) throw new Error('找不到這趟旅行，可能已經被刪除');
+  if (!j || j.ok === false) throw Object.assign(new Error(j?.error || '讀取失敗，請再試一次'), { auth: j?.auth === false });
+  if (j.bookmark) try { localStorage.setItem(tripKey(id, 'd1-bookmark'), j.bookmark); } catch {}
+  return j;
+}
+
+/** 算出要送的操作：dayOps 一批（加一天＋行程表），placeOps 是美食景點（可能要分好幾批） */
+async function importOps(sheets, sday, target, picks) {
+  const { applyOp } = await import('./worker/src/ops.js');
+  const S = JSON.parse(JSON.stringify(sheets));
+  const T = '行程表';
+  const out = [];
+  const run = (op) => { const r = applyOp(S, op); if (!r.ok) throw new Error(r.error || '行程表的格式跟預期不一樣'); out.push(op); return r; };
+  const plan = () => withSheets(S, parsePlan);
+  const cellV = (sh, r, c) => S[sh]?.rows[r]?.[c]?.v ?? '';
+  // 被跨天合併蓋住、或合併好幾天的格子（租車）不能寫
+  const merged = (r, c) => (S[T].merges || []).some(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2 && (c2 > c1 || r2 > r1));
+  const free = (r, c) => cellV(T, r, c) === '' && !merged(r, c);
+  const skipped = { transport: 0 };
+  let P = plan(), c;
+  if (target === 'new') {
+    if (P.days.length >= 60) throw new Error('這趟旅行已經 60 天了，不能再加');
+    c = P.days.at(-1).c + 1;
+    run({ op: 'days', sheet: T, dates: P.days.map((d) => todayIso(d.date)), start: todayIso(P.days[0].date), days: P.days.length + 1 });
+    P = plan();
+  } else c = target;
+  const day = P.days.find((d) => d.c === c);
+  if (!day) throw new Error('那一天已經不在行程裡了，請重新選');
+  const isNew = target === 'new';
+  // 區域、主題：新加的那天直接寫（區域先沿用了最後一天的，要換掉）；現有的那天原本空白才寫
+  const rRegion = day.region ? day.region.r : -1, rPlan = P.rPlan;
+  if (rRegion >= 0 && sday.region) {
+    const now = cellV(T, rRegion, c);
+    if (isNew ? now !== sday.region : now === '') run({ op: 'set', sheet: T, row: rRegion + 1, col: c + 1, v: sday.region, old: now });
+  }
+  if (rPlan >= 0 && sday.theme && cellV(T, rPlan, c) === '') run({ op: 'set', sheet: T, row: rPlan + 1, col: c + 1, v: sday.theme, old: '' });
+  // 行程：接在這天最後一項的後面，照順序，保留地圖連結
+  if (rPlan >= 0) {
+    let r = rPlan + 1;
+    for (let k = S[T].rows.length - 1; k > rPlan; k--) if (cellV(T, k, c) !== '') { r = k + 1; break; }
+    for (const it of sday.items || []) {
+      while (!free(r, c)) r++;
+      run({ op: 'set', sheet: T, row: r + 1, col: c + 1, v: it.t, ...(it.map ? { l: it.map } : {}), old: '' });
+      r++;
+    }
+  }
+  // 交通：只寫進空的格子；不夠就在最後一段的 Price 前插入空白列
+  for (const it of sday.transport || []) {
+    const legs = plan().groundLegs;
+    if (!legs.length) { skipped.transport++; continue; }
+    let at = -1;
+    for (const L of legs) { for (let r = L.from; r < L.to; r++) if (free(r, c)) { at = r; break; } if (at >= 0) break; }
+    if (at < 0) {
+      const L = legs.at(-1), R = (L.price >= 0 ? L.price : L.to) + 1; // 從 1 開始
+      run({ op: 'insert', sheet: T, startRow: R, endRow: R, cols: { 1: { v: '' } } });
+      at = R - 1;
+    }
+    run({ op: 'set', sheet: T, row: at + 1, col: c + 1, v: it.t, ...(it.map ? { l: it.map } : {}), old: '' });
+  }
+  const dayOps = out.splice(0);
+  // 美食景點：有同名的分類就放進去，沒有就在最後新增；沒有分類的放「其他」
+  for (const [name, list] of [['吃', picks.food], ['景點', picks.spots]]) {
+    if (!list.length || !S[name]) continue;
+    for (const p of list) {
+      const { groups } = withSheets(S, parsePlaces);
+      const g = groups[name], C = g.C;
+      const cols = { [C.name + 1]: { v: p.name, ...(p.map ? { l: p.map } : {}) } };
+      if (C.region >= 0 && p.region) cols[C.region + 1] = { v: p.region };
+      if (C.local >= 0 && p.local) cols[C.local + 1] = { v: p.local };
+      if (C.addr >= 0 && p.addr) cols[C.addr + 1] = { v: p.addr };
+      if (C.region !== 0) { run({ op: 'insert', sheet: name, startRow: 2, cols, checkCols: [C.name + 1] }); continue; }
+      const cat = (p.cat || '其他').trim();
+      let gi = g.find((x) => String(x.name || '').trim() === cat);
+      if (!gi) {
+        const last = S[name].rows.length;
+        run({ op: 'set', sheet: name, row: last > 1 ? last + 2 : last + 1, col: 1, v: cat, old: '' });
+        gi = withSheets(S, parsePlaces).groups[name].find((x) => String(x.name || '').trim() === cat);
+      }
+      run({ op: 'insert', sheet: name, startRow: gi.r + 2, ...(gi.end != null ? { endRow: gi.end + 1 } : {}), cols, checkCols: [C.name + 1] });
+    }
+  }
+  const placeOps = [];
+  for (let i = 0; i < out.length; i += 200) placeOps.push(out.slice(i, i + 200));
+  return { dayOps, placeOps, c, skipped };
+}
+
+/** 接收畫面 */
+async function showImport() {
+  const I = CFG.IMPORT || {};
+  document.body.classList.add('landing');
+  document.getElementById('tabs').hidden = true;
+  document.querySelector('.hero-actions').hidden = true;
+  document.getElementById('title').replaceChildren('加到我的旅行', ico('suitcase'));
+  document.title = '加到我的旅行 - JoTrip';
+  document.getElementById('subtitle').replaceChildren(h('span', { class: 'sub-row' }, h('span', { class: 'badge' }, '從 createjotrip.com 複製一天的行程')));
+  window.applyScene?.(null);
+  const app = document.getElementById('app');
+  const back = I.id ? importSite() + '/t/' + encodeURIComponent(I.id) : importSite();
+  const fail = (title, text) => app.replaceChildren(h('section', { class: 'card landing-card' },
+    h('h2', null, '😢 ', title), h('p', null, text),
+    h('div', { class: 'land-row' },
+      h('a', { class: 'btn primary-btn', href: back }, '回 createjotrip.com'),
+      h('a', { class: 'btn', href: './?new' }, '回 JoTrip 首頁'))));
+  if (!I.id || !CFG.CF_API) return fail('找不到這個行程', '網址可能少複製了一段。請回到 createjotrip.com 再按一次「加到我的旅行」。');
+  app.replaceChildren(h('section', { class: 'card landing-card' }, h('p', { class: 'muted' }, '讀取行程中…')));
+  let share;
+  try {
+    const res = await fetch(importSite() + '/api/shares/' + encodeURIComponent(I.id), { cache: 'no-store' });
+    if (res.status === 404) return fail('找不到這個行程', '可能已經被作者下架了。');
+    share = await res.json();
+    if (!share?.ok) throw new Error(share?.error);
+  } catch { return fail('讀不到這個行程', '請檢查網路，再重新整理一次。'); }
+  const snap = share.snapshot || {}, sday = snap.days?.[I.day - 1];
+  if (!sday) return fail('找不到這一天', `這個行程現在只有 ${snap.days?.length || 0} 天，可能被作者改過了。請回到行程頁重新選。`);
+
+  const st = { trip: null, tripId: '', data: null, target: 'new', loading: false, err: '', picks: new Map() };
+  const pin = (x) => (x.map && isGmapLink(x.map) ? h('a', { href: x.map, target: '_blank', rel: 'noopener' }, x.t) : x.t);
+  const regions = String(sday.region || '').split(/->|→/).map((x) => x.trim()).filter(Boolean);
+  // 開頭一樣才算同地區（「京都」和「京都市」）；只看包含的話「東京都」也會算成京都
+  const sameArea = (p) => { const r = String(p.region || '').trim(); return !!r && regions.some((x) => x.startsWith(r) || r.startsWith(x)); };
+  const allPlaces = [...(snap.food || []).map((p) => ({ ...p, sheet: '吃' })), ...(snap.spots || []).map((p) => ({ ...p, sheet: '景點' }))];
+  allPlaces.forEach((p, i) => { p.i = i; p.near = sameArea(p); });
+
+  const dayCard = () => h('section', { class: 'card landing-card imp-day' },
+    h('h2', null, '📅 ', `Day ${I.day}`, sday.region ? h('span', { class: 'imp-region' }, sday.region) : null),
+    h('p', { class: 'muted' }, `「${snap.title || ''}」`, snap.author ? ` by ${snap.author}` : ' · 匿名'),
+    sday.theme ? h('p', { class: 'imp-theme' }, sday.theme) : null,
+    sday.transport?.length ? h('ul', { class: 'share-tr' }, sday.transport.map((x) => h('li', null, pin(x)))) : null,
+    sday.items?.length ? h('ul', null, sday.items.map((x) => h('li', null, pin(x)))) : null,
+    h('p', { class: 'imp-note muted' }, '住宿、備註、行李不會複製。'));
+
+  const tripCard = () => {
+    const list = knownTrips();
+    const input = h('input', { class: 'in', placeholder: '或貼上旅行網址', 'aria-label': '旅行網址' });
+    const pick = (p) => {
+      if (!/^[A-Za-z0-9]{12}$/.test(p)) { st.err = 'Google 試算表版的旅行還不能接收，請用 Cloudflare 版（在 JoTrip 首頁直接建立的旅行）。'; return draw(); }
+      selectTrip(p);
+    };
+    const paste = () => {
+      const v = input.value.trim(), t = /^[A-Za-z0-9]{12}$/.test(v) ? v : parseTripInput(v);
+      if (!t) { st.err = '這不像旅行網址，請貼完整的網址（…?trip=…）。'; return draw(); }
+      pick(t);
+    };
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && paste());
+    return h('section', { class: 'card landing-card imp-trips' },
+      h('h2', null, '🧳 放進哪一趟旅行？'),
+      list.length ? h('div', { class: 'imp-list' }, list.map((x) => {
+        const cf = /^[A-Za-z0-9]{12}$/.test(x.p);
+        return h('button', { type: 'button', class: 'imp-trip' + (st.tripId === x.p ? ' on' : ''), disabled: !cf || null, onclick: () => pick(x.p) },
+          h('b', null, x.t || '（沒有名稱的旅行）'),
+          h('small', { class: 'muted' }, cf ? (x.at ? '上次打開 ' + md(new Date(x.at)) : '這支手機打開過') : 'Google 試算表版，還不能接收'));
+      })) : h('p', { class: 'muted' }, '這支手機還沒打開過旅行（從 LINE 裡打開的話看不到平常的資料）。可以貼上旅行網址：'),
+      h('div', { class: 'land-row' }, input, h('button', { class: 'btn', onclick: paste }, '用這趟')),
+      h('p', { class: 'muted imp-or' }, '還沒有旅行？', h('a', { href: importSite() + '/t/' + encodeURIComponent(I.id) + '/copy' }, '把整個行程複製成新旅行 →')));
+  };
+
+  const targetCard = () => {
+    if (!st.data) return null;
+    const P = withSheets(st.data.sheets, parsePlan);
+    if (!P.days.length) return h('section', { class: 'card landing-card' }, h('p', null, '這趟旅行的行程表找不到日期，不能接收。'));
+    const full = P.days.length >= 60;
+    if (full && st.target === 'new') st.target = P.days[0].c;
+    const next = new Date(P.days.at(-1).date.getTime() + 864e5);
+    const opt = (value, label, sub, dis) => h('label', { class: 'check imp-opt' + (dis ? ' off' : '') },
+      h('input', { type: 'radio', name: 'imp-target', checked: st.target === value || null, disabled: dis || null, onchange: () => { st.target = value; } }),
+      h('span', null, label, sub ? h('small', { class: 'muted' }, ' ' + sub) : null));
+    return h('section', { class: 'card landing-card imp-target' },
+      h('h2', null, '📍 放在哪一天？', h('small', { class: 'muted' }, '  ' + (st.data.title || ''))),
+      opt('new', `在最後面加一天（${md(next)} ${WEEK[next.getDay()]}）`, full ? '已經 60 天，不能再加' : '', full),
+      h('details', { class: 'imp-days', open: st.target !== 'new' || null }, h('summary', null, '放進現有的某一天'),
+        P.days.map((d, i) => opt(d.c, `Day ${i + 1}　${md(d.date)} ${WEEK[d.date.getDay()]}`, [d.region?.v, stripDone(d.theme?.v)].filter(Boolean).join('・'), false))),
+      h('p', { class: 'muted imp-note' }, '放進現有的那天：行程接在後面，交通只寫進空格，主題、區域原本空白才寫，不會蓋掉原本的內容。'));
+  };
+
+  const placesCard = () => {
+    if (!st.data || !allPlaces.length) return null;
+    const have = { 吃: new Set(), 景點: new Set() };
+    withSheets(st.data.sheets, parsePlaces).list.forEach((p) => have[p.sheet]?.add(impNameKey(p.name.v)));
+    const row = (p) => {
+      const dup = have[p.sheet].has(impNameKey(p.name));
+      if (!st.picks.has(p.i)) st.picks.set(p.i, p.near && !dup);
+      return h('label', { class: 'check imp-place' + (dup ? ' off' : '') },
+        h('input', { type: 'checkbox', checked: (!dup && st.picks.get(p.i)) || null, disabled: dup || null, onchange: (e) => st.picks.set(p.i, e.target.checked) }),
+        h('span', null, p.name, h('small', { class: 'muted' }, ' ' + [p.cat, p.region].filter(Boolean).join('・')), dup ? h('small', { class: 'imp-dup' }, ' 已經有了') : null));
+    };
+    const group = (sheetName, label) => {
+      const ps = allPlaces.filter((p) => p.sheet === sheetName);
+      if (!ps.length) return null;
+      const near = ps.filter((p) => p.near), far = ps.filter((p) => !p.near);
+      return h('div', { class: 'imp-group' }, h('h3', null, label),
+        near.length ? near.map(row) : h('p', { class: 'muted' }, '沒有跟這天同地區的。'),
+        far.length ? h('details', null, h('summary', null, `其他地區（${far.length}）`), far.map(row)) : null);
+    };
+    return h('section', { class: 'card landing-card imp-places' },
+      h('h2', null, '🍜 一起加美食景點？'),
+      h('p', { class: 'muted' }, '跟這天同地區的先勾好了，會加進「美食景點」的清單。'),
+      group('吃', '美食'), group('景點', '景點'));
+  };
+
+  const go = () => (st.data ? h('section', { class: 'card landing-card' },
+    st.err ? h('p', { class: 'ui-err' }, '⚠️ ' + st.err) : null,
+    h('button', { class: 'land-go imp-go', disabled: st.loading || null, onclick: submit }, st.loading ? '寫入中…' : '✅ 加進這趟旅行')) : null);
+
+  function draw() {
+    app.replaceChildren(...[dayCard(), tripCard(), !st.data && st.err ? h('section', { class: 'card landing-card' }, h('p', { class: 'ui-err' }, '⚠️ ' + st.err)) : null,
+      st.loading && !st.data ? h('section', { class: 'card landing-card' }, h('p', { class: 'muted' }, '讀取旅行中…')) : null,
+      targetCard(), placesCard(), go(), sponsorFooter()].filter(Boolean));
+  }
+  async function selectTrip(p) {
+    st.tripId = p; st.data = null; st.err = ''; st.loading = true; st.target = 'new'; st.picks.clear();
+    draw();
+    try { st.data = await tripApi(p); } catch (e) { st.err = e.message; }
+    st.loading = false;
+    draw();
+    document.querySelector('.imp-target')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  async function submit() {
+    if (st.loading) return;
+    const id = st.tripId;
+    let token = localStorage.getItem(tripKey(id, 'edit-token')) || '';
+    if (!token) {
+      token = (await askText('請輸入這趟旅行的編輯密碼', { text: '跟揪團的人拿，輸入一次這支手機就會記住', type: 'password', placeholder: '編輯密碼' }) || '').trim();
+      if (!token) return;
+    }
+    st.loading = true; st.err = ''; draw();
+    const picks = { food: [], spots: [] };
+    allPlaces.forEach((p) => { if (st.picks.get(p.i)) (p.sheet === '吃' ? picks.food : picks.spots).push(p); });
+    try {
+      // 寫入前拿最新的資料再算位置
+      const fresh = await tripApi(id);
+      const have = { 吃: new Set(), 景點: new Set() };
+      withSheets(fresh.sheets, parsePlaces).list.forEach((p) => have[p.sheet]?.add(impNameKey(p.name.v)));
+      const seen = new Set();
+      const keep = (p) => { const k = p.sheet + '|' + impNameKey(p.name); if (have[p.sheet].has(impNameKey(p.name)) || seen.has(k)) return false; seen.add(k); return true; };
+      picks.food = picks.food.filter(keep); picks.spots = picks.spots.filter(keep);
+      const { dayOps, placeOps, c, skipped } = await importOps(fresh.sheets, sday, st.target, picks);
+      let j, bad = 0;
+      for (const [k, ops] of [dayOps, ...placeOps].entries()) {
+        if (!ops.length) continue;
+        for (;;) {
+          try { j = await tripApi(id, { token, ops, batch: newBatchId() }); break; } catch (e) {
+            if (!e.auth) throw e;
+            localStorage.removeItem(tripKey(id, 'edit-token'));
+            token = (await askText('編輯密碼不對', { text: '請重新輸入這趟旅行的編輯密碼（有人換過的話，跟揪團的人拿新的）。', type: 'password', placeholder: '編輯密碼' }) || '').trim();
+            if (!token) throw new Error(k ? '美食景點沒有加進去，行程已經加好了' : '沒有輸入編輯密碼，沒有加進去');
+          }
+        }
+        localStorage.setItem(tripKey(id, 'edit-token'), token);
+        // 加一天沒成功（日期剛被改過），後面的不送
+        if (k === 0 && st.target === 'new' && !j.results?.[0]?.ok) throw new Error(j.results?.[0]?.error || '沒有加成功，請再試一次');
+        bad += (j.results || []).filter((x) => !x.ok).length;
+      }
+      if (j) {
+        const data = { ...j };
+        delete data.ok; delete data.results; delete data.conflicts; delete data.dup; delete data.bookmark;
+        try { localStorage.setItem(tripKey(id, 'data'), JSON.stringify(data)); } catch {}
+      }
+      const n = withSheets(j ? j.sheets : fresh.sheets, () => parsePlan().days.findIndex((d) => d.c === c)) + 1;
+      const msg = `已經加到 Day ${n}` + (bad ? `，有 ${bad} 項沒寫進去（剛好有人改到同一格）` : '') + (skipped.transport ? `；這趟旅行沒有「路上交通」，交通沒有複製` : '');
+      try { sessionStorage.setItem('tk-open-day', JSON.stringify({ id, c, msg })); } catch {}
+      location.replace('./?trip=' + id + '#plan');
+    } catch (e) {
+      st.loading = false; st.err = e.message || '沒有加成功，請再試一次'; draw();
+    }
+  }
+  draw();
+}
+
 function showLanding() {
   document.body.classList.add('landing');
   document.getElementById('tabs').hidden = true;
@@ -5215,4 +5544,5 @@ if (CFG.APPS_SCRIPT_URL) {
   load._last = Date.now();
   Promise.resolve(load(false)).finally(restoreQueue);
   loadFx();
-} else showLanding();
+} else if (CFG.IMPORT) showImport();
+else showLanding();

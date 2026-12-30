@@ -763,6 +763,28 @@ button.foot-tool { border: 0; }
 .share-acts { display: flex; flex-direction: column; gap: 8px; }
 .share-acts .btn, .share-done .btn { width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; }
 .share-acts .btn.danger { color: var(--warm); }
+/* 複製某一天的接收畫面 */
+.imp-day h2 .imp-region { font-size: 0.85rem; font-weight: 400; color: var(--muted); margin-left: 8px; }
+.imp-day ul { margin: 4px 0; padding-left: 1.2em; line-height: 1.6; }
+.imp-day ul.share-tr { padding-left: 0; list-style: none; color: var(--muted); font-size: 0.88rem; }
+.imp-theme { font-weight: 600; margin: 4px 0; }
+.imp-note { font-size: 0.8rem; margin: 6px 0 0; }
+.imp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.imp-trip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; width: 100%; padding: 10px 12px;
+  border: 1.5px solid var(--line, #ddd); border-radius: 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.imp-trip.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.imp-trip:disabled { opacity: 0.55; cursor: not-allowed; }
+.imp-or { font-size: 0.85rem; margin: 8px 0 0; }
+.imp-opt { align-items: flex-start; }
+.imp-opt input { flex: none; margin-top: 2px; }
+.imp-opt.off, .imp-place.off { opacity: 0.55; }
+.imp-days summary, .imp-group details summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
+.imp-group h3 { margin: 10px 0 4px; font-size: 0.95rem; }
+.imp-place { align-items: flex-start; overflow-wrap: anywhere; }
+.imp-place input { flex: none; margin-top: 2px; }
+.imp-dup { color: var(--warm); }
+.imp-go { width: 100%; border: 0; cursor: pointer; font: inherit; font-weight: 700; }
+.imp-go:disabled { opacity: 0.6; }
 .ui-dialog-box p.share-terms { flex: none; margin: 0; font-size: 0.8rem; text-align: right; }
 .share-terms a { margin: 0 2px; }
 .share-done { display: flex; flex-direction: column; gap: 10px; }
