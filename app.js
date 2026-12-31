@@ -4477,7 +4477,7 @@ async function sharePaste(why = '') {
 }
 
 /** 管理密碼在平台換過了：請使用者貼新的（不刪掉這台裝置記的） */
-const shareBadManage = () => sharePaste('管理密碼已經在平台換過了，請貼上新的管理碼（在 createjotrip.com 的「我的行程」可以看到）。').then((ok) => ok && shareToPlatform());
+const shareBadManage = () => sharePaste('管理密碼已經在平台換過了，請貼上新的管理碼。').then((ok) => ok && shareToPlatform());
 
 /** 「🌏 分享到平台」：分享過就可以更新、下架 */
 async function shareToPlatform() {
