@@ -4424,6 +4424,61 @@ async function shareApi(method, path, body, manage) {
   return j;
 }
 
+/** 管理碼：「代號.管理密碼」，換手機時貼上就能更新、下架 */
+const shareCode = (cur) => cur.id + '.' + cur.manage;
+/** 存到平台帳號：代號和密碼放在 # 後面，不會送到伺服器；平台會請使用者登入、確認 */
+const shareClaimLink = (cur, cls = 'btn') => h('a', { class: cls, href: shareSite() + '/mine#claim=' + shareCode(cur), target: '_blank', rel: 'noopener noreferrer' }, '🔐 存到我的帳號');
+const SHARE_CLAIM_TIP = '存到帳號之後，換手機也能下架、更新，不用記管理密碼。';
+
+/** 貼上的管理碼（或只有管理密碼＋公開網址）→ { id, manage }；對不上回傳 null */
+function parseShareCode(code, url) {
+  const c = String(code || '').replace(/\s+/g, ''), u = String(url || '').trim();
+  const full = /(?:^|[^A-Za-z0-9])([A-Za-z0-9]{12})\.([A-Za-z0-9]{16})(?![A-Za-z0-9])/.exec(' ' + c + ' ' + u);
+  if (full) return { id: full[1], manage: full[2] };
+  const pass = /^[A-Za-z0-9]{16}$/.test(c) ? c : '';
+  const id = /\/t\/([A-Za-z0-9]{12})(?![A-Za-z0-9])/.exec(u)?.[1] || (/^[A-Za-z0-9]{12}$/.test(u) ? u : '');
+  return pass && id ? { id, manage: pass } : null;
+}
+
+/** 「已經分享過？貼上管理碼」：跟平台確認密碼對，看過公開行程的名稱，再記在這台裝置（不會自動更新）。管理碼只記在這台裝置，不寫進旅行資料 */
+async function sharePaste(why = '') {
+  let got = null;
+  const v = await uiDialog({
+    title: '貼上管理碼',
+    text: why || '發布時拿到的管理碼（代號.管理密碼）。以前只抄了管理密碼的話，下面再貼公開網址。',
+    fields: [
+      { name: 'code', label: '管理碼', placeholder: '代號.管理密碼' },
+      { name: 'url', label: '公開網址', hint: '只有管理密碼時才要填', placeholder: shareSite() + '/t/…' },
+    ],
+    ok: '下一步',
+    check: async (x) => {
+      const k = parseShareCode(x.code, x.url);
+      if (!k) return /^[A-Za-z0-9]{16}$/.test(String(x.code || '').replace(/\s+/g, '')) ? { msg: '只有管理密碼的話，請再貼公開網址', at: 'url' } : { msg: '管理碼的格式不對，請整段複製貼上', at: 'code' };
+      try { got = { ...(await shareApi('GET', '/shares/' + k.id, null, k.manage)), ...k }; } catch (e) {
+        if (e.code === 'bad_manage') return { msg: '管理密碼不對，或已經在平台換過新的', at: 'code' };
+        if (e.code === 'not_found') return { msg: '平台上找不到這個行程，可能已經下架了', at: 'code' };
+        return { msg: e.message };
+      }
+    },
+  });
+  if (!v || !got) return false;
+  const sn = got.snapshot || {};
+  const title = String(sn.title || '').trim() || '（沒有名稱）';
+  const meta = [sn.author ? `by ${sn.author}` : '匿名', Array.isArray(sn.days) ? `${sn.days.length} 天` : ''].filter(Boolean).join(' · ');
+  if (!(await askOk('是這個行程嗎？', {
+    body: h('div', { class: 'share-claim' }, h('p', null, h('b', null, `「${title}」`), meta ? h('span', { class: 'muted' }, ' ' + meta) : null),
+      h('p', { class: 'muted' }, '確定後記在這台裝置，之後可以更新、下架。按「更新」時，平台上的內容會整個換成這趟旅行，貼錯旅行的話請按取消。')),
+    ok: '是，記下來',
+  }))) return false;
+  const opt = { title, author: String(sn.author || ''), hotels: false, packing: !!sn.packing?.length, phrases: !!sn.phrases?.length, notes: [] };
+  localStorage.setItem(SHARE_KEY, JSON.stringify({ id: got.id, manage: got.manage, title, at: Date.now(), opt }));
+  toast('已經記下平台上的行程，要更新再按「更新成現在的行程」');
+  return true;
+}
+
+/** 管理密碼在平台換過了：請使用者貼新的（不刪掉這台裝置記的） */
+const shareBadManage = () => sharePaste('管理密碼已經在平台換過了，請貼上新的管理碼（在 createjotrip.com 的「我的行程」可以看到）。').then((ok) => ok && shareToPlatform());
+
 /** 「🌏 分享到平台」：分享過就可以更新、下架 */
 async function shareToPlatform() {
   if (!ensureToken(shareToPlatform)) return;
@@ -4435,11 +4490,13 @@ async function shareToPlatform() {
       body: (close) => h('div', { class: 'share-acts' },
         h('a', { class: 'btn', href: shareUrl(cur.id), target: '_blank', rel: 'noopener' }, '👀 打開公開頁'),
         h('button', { type: 'button', class: 'btn primary-btn', onclick: () => close('update') }, '🔄 更新成現在的行程'),
-        h('button', { type: 'button', class: 'btn', onclick: () => close('pass') }, '🔑 看管理密碼'),
-        h('button', { type: 'button', class: 'btn danger', onclick: () => close('delete') }, '🗑️ 從平台下架')),
+        shareClaimLink(cur),
+        h('button', { type: 'button', class: 'btn', onclick: () => close('pass') }, '🔑 看管理碼'),
+        h('button', { type: 'button', class: 'btn danger', onclick: () => close('delete') }, '🗑️ 從平台下架'),
+        h('p', { class: 'muted share-tip' }, SHARE_CLAIM_TIP)),
       ok: '關閉', cancel: '',
     });
-    if (act === 'pass') return showCopy('管理密碼（更新、下架要用，請另外存好）', cur.manage);
+    if (act === 'pass') return showCopy('管理碼（換手機時貼上，就能更新、下架）', shareCode(cur));
     if (act === 'delete') return shareDelete(cur);
     if (act !== 'update') return;
   }
@@ -4459,7 +4516,9 @@ async function shareToPlatform() {
     const go = await uiDialog({
       title: cur ? '更新平台上的行程' : '分享到 createjotrip.com',
       text: '其他人可以看、收藏，也能複製到自己的旅行。',
-      body: form.el, ok: '下一步：預覽',
+      // 這台裝置沒記過：可能是換了手機、清了資料，給貼管理碼的入口
+      body: cur ? form.el : (close) => [h('button', { type: 'button', class: 'share-paste', onclick: () => close('paste') }, '已經分享過？貼上管理碼'), form.el],
+      ok: '下一步：預覽',
       check: async () => {
         opt = form.read();
         if (!opt.title) return { msg: '請填行程名稱' };
@@ -4467,9 +4526,10 @@ async function shareToPlatform() {
         try { preview = (await shareApi('POST', '/shares/preview', { snapshot: built.snap })).snapshot; } catch (e) { return { msg: e.message }; }
       },
     });
+    if (go === 'paste') { if (await sharePaste()) return shareToPlatform(); continue; }
     if (!go) return;
     localStorage.setItem(SHARE_AUTHOR_KEY, opt.author);
-    let res = null;
+    let res = null, badManage = false;
     const ok = await uiDialog({
       title: '預覽：發布後任何人都看得到',
       // 發布按鈕上面：同意平台的條款（新分頁開，預覽不會不見）
@@ -4483,10 +4543,12 @@ async function shareToPlatform() {
             : await shareApi('POST', '/shares', { snapshot: built.snap });
         } catch (e) {
           if (cur && e.code === 'not_found') { localStorage.removeItem(SHARE_KEY); return { msg: '平台上已經沒有這份行程了（可能已經下架），請關掉再按一次「分享到平台」重新發布' }; }
+          if (cur && e.code === 'bad_manage') { badManage = true; return; } // 關掉預覽，請使用者貼新的管理碼
           return { msg: e.message };
         }
       },
     });
+    if (badManage) return shareBadManage();
     if (!ok) continue; // 回去修改：剛才填的都留著
     const saved = { id: cur?.id || res.id, manage: cur?.manage || res.manage, title: preview.title, at: Date.now(), opt };
     localStorage.setItem(SHARE_KEY, JSON.stringify(saved));
@@ -4495,8 +4557,10 @@ async function shareToPlatform() {
       title: '🎉 已經分享到平台',
       body: h('div', { class: 'share-done' },
         h('a', { class: 'btn primary-btn', href: shareUrl(saved.id), target: '_blank', rel: 'noopener' }, '👀 打開公開頁'),
-        h('p', null, '下面是管理密碼，之後更新、下架要用。已經記在這支手機，但換手機、清掉瀏覽器資料就不見了，也沒辦法找回，請另外存起來。')),
-      input: true, value: saved.manage, readonly: true, ok: '我存好了', cancel: '',
+        shareClaimLink(saved),
+        h('p', { class: 'muted share-tip' }, SHARE_CLAIM_TIP),
+        h('p', null, '不想登入的話，請把下面的管理碼另外存起來。已經記在這支手機，但換手機、清掉瀏覽器資料就不見了，也沒辦法找回；換手機時在「分享到 createjotrip.com」貼上，就能更新、下架。')),
+      input: true, value: shareCode(saved), readonly: true, ok: '我存好了', cancel: '',
     });
     return;
   }
@@ -4566,6 +4630,7 @@ function sharePreview(s, built) {
 async function shareDelete(cur) {
   if (!(await askOk('從平台下架？', { text: `「${cur.title}」會從平台上刪掉，收藏的人也看不到了，救不回來。你自己的旅行不會受影響。`, ok: '下架', danger: true }))) return;
   try { await shareApi('DELETE', '/shares/' + cur.id, null, cur.manage); } catch (e) {
+    if (e.code === 'bad_manage') return shareBadManage();
     if (e.code !== 'not_found') return toast(e.message, 5000);
   }
   localStorage.removeItem(SHARE_KEY);
