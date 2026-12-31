@@ -5127,11 +5127,23 @@ function knownTrips() {
 }
 
 /* ---------- 複製某一天：createjotrip.com 公開行程的某一天放進自己的旅行（?import=代號&day=第幾天） ----------
- * 只支援 Cloudflare 版。寫入前在瀏覽器用 Worker 同一份 ops.js 模擬一次，算出每一格的位置：
- * 行程表的格子一律用 set 帶 old:''（別人剛寫了就不蓋掉）；加一天失敗的話，沒有日期的欄 Worker 會擋下（dayGone），不會寫到看不到的地方。
- * 交通不夠格子時插入的是空白列，加一天失敗也不會留下內容。快照是別人寫的，只當文字顯示 */
+ * Cloudflare 版和 Google 試算表版都可以。寫入前在瀏覽器用 Worker 同一份 ops.js 模擬一次，算出每一格的位置（WebApi.gs 的規則一樣）：
+ * 行程表的格子一律用 set 帶 old:''（別人剛寫了就不蓋掉）；加一天失敗的話，沒有日期的欄 Worker／WebApi.gs 會擋下（dayGone），不會寫到看不到的地方。
+ * 交通不夠格子時插入的是空白列，加一天失敗也不會留下內容。快照是別人寫的，只當文字顯示。
+ * Google 版的舊試算表（kit 6 以前）不認得 days、沒有 dayGone_：不能加一天，只能放進現有的某一天（送出前就擋下） */
 const importSite = () => (CFG.SHARE_API || 'https://createjotrip.com/api').replace(/\/$/, '').replace(/\/api$/, '');
 const tripKey = (id, k) => 'tk:' + String(id).slice(-16) + ':' + k;
+/** 旅行代號（網址的 trip=）→ { p, id, gas, url }；跟 config.js 一樣只認這三種，編輯密碼只會送到這些網址 */
+function impTrip(p) {
+  p = String(p || '').trim();
+  const m = /^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]{20,})\/exec\/?$/.exec(p);
+  if (m) return { p: p.replace(/\/$/, ''), id: m[1], gas: true, url: p.replace(/\/$/, '') };
+  if (/^[\w-]{20,}$/.test(p)) return { p, id: p, gas: true, url: 'https://script.google.com/macros/s/' + p + '/exec' };
+  if (/^[A-Za-z0-9]{12}$/.test(p) && CFG.CF_API) return { p, id: p, gas: false, url: CFG.CF_API.replace(/\/$/, '') + '/api/t/' + p };
+  return null;
+}
+/** Google 版的試算表能不能加一天（kit 6 起才有 days） */
+const impOldSheet = (T, data) => T?.gas && !(Number(data?.kit) >= 6);
 const impNameKey = (s) => stripDone(String(s || '')).trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** 用另一份資料跑 parsePlan / parsePlaces（接收畫面沒有打開的旅行） */
@@ -5140,20 +5152,29 @@ function withSheets(sheets, fn) {
   state.data = { sheets };
   try { return fn(); } finally { state.data = keep; }
 }
-async function tripApi(id, body) {
-  const url = CFG.CF_API.replace(/\/$/, '') + '/api/t/' + id;
-  let res, j = null;
+/** 讀（沒有 body）或寫一趟旅行。錯誤：net（沒收到回應，不知道有沒有存到）、auth（密碼不對）、locked（密碼錯太多次） */
+async function tripApi(T, body) {
+  const GAS_HINT = '打不開這份試算表：可能部署已經封存，或是公司帳號（Google Workspace）設定只有公司的人能開。請跟揪團的人確認旅行網址。';
+  let res, text = '', j = null;
   try {
-    if (body) res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    if (body) res = await fetch(T.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
     else {
-      const b = localStorage.getItem(tripKey(id, 'd1-bookmark')) || '';
-      res = await fetch(url + (b ? '?b=' + encodeURIComponent(b) : ''), { cache: 'no-store' });
+      const b = T.gas ? '' : localStorage.getItem(tripKey(T.id, 'd1-bookmark')) || '';
+      res = await fetch(T.url + (b ? '?b=' + encodeURIComponent(b) : ''), { cache: 'no-store' });
     }
-  } catch { throw Object.assign(new Error('連不上網路，請檢查網路再試'), { net: true }); }
-  try { j = await res.json(); } catch {}
-  if (res.status === 404) throw new Error('找不到這趟旅行，可能已經被刪除');
-  if (!j || j.ok === false) throw Object.assign(new Error(j?.error || '讀取失敗，請再試一次'), { auth: j?.auth === false });
-  if (j.bookmark) try { localStorage.setItem(tripKey(id, 'd1-bookmark'), j.bookmark); } catch {}
+    text = await res.text();
+  } catch { throw Object.assign(new Error(T.gas && !body ? GAS_HINT : '連不上網路，請檢查網路再試'), { net: true }); }
+  try { j = JSON.parse(text); } catch {}
+  if (res.status === 404 && !T.gas) throw new Error('找不到這趟旅行，可能已經被刪除');
+  if (!j) {
+    if (T.gas && /<html/i.test(text)) throw new Error(GAS_HINT);
+    throw Object.assign(new Error(body ? '伺服器沒有好好回應，不確定有沒有寫進去' : '讀取失敗，請再試一次'), { net: !!body });
+  }
+  if (j.ok === false || (!body && !j.sheets)) {
+    const auth = j.auth === false, locked = auth && (res.status === 429 || /太多次/.test(j.error || ''));
+    throw Object.assign(new Error(j.error || '讀取失敗，請再試一次'), { auth: auth && !locked, locked });
+  }
+  if (j.bookmark) try { localStorage.setItem(tripKey(T.id, 'd1-bookmark'), j.bookmark); } catch {}
   return j;
 }
 
@@ -5168,7 +5189,7 @@ async function importOps(sheets, sday, target, picks) {
   const cellV = (sh, r, c) => S[sh]?.rows[r]?.[c]?.v ?? '';
   // 被跨天合併蓋住、或合併好幾天的格子（租車）不能寫
   const merged = (r, c) => (S[T].merges || []).some(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2 && (c2 > c1 || r2 > r1));
-  const free = (r, c) => cellV(T, r, c) === '' && !merged(r, c);
+  const free = (r, c) => cellV(T, r, c) === '' && !S[T].rows[r]?.[c]?.f && !merged(r, c); // f：Google 版的公式格，不能寫
   const skipped = { transport: 0 };
   let P = plan(), c;
   if (target === 'new') {
@@ -5221,7 +5242,7 @@ async function importOps(sheets, sday, target, picks) {
       if (C.region >= 0 && p.region) cols[C.region + 1] = { v: p.region };
       if (C.local >= 0 && p.local) cols[C.local + 1] = { v: p.local };
       if (C.addr >= 0 && p.addr) cols[C.addr + 1] = { v: p.addr };
-      if (C.region !== 0) { run({ op: 'insert', sheet: name, startRow: 2, cols, checkCols: [C.name + 1] }); continue; }
+      if (C.region !== 0) { run({ op: 'insert', sheet: name, startRow: 2, cols, checkCols: [C.name + 1, 1] }); continue; }
       const cat = (p.cat || '其他').trim();
       let gi = g.find((x) => String(x.name || '').trim() === cat);
       if (!gi) {
@@ -5229,7 +5250,8 @@ async function importOps(sheets, sday, target, picks) {
         run({ op: 'set', sheet: name, row: last > 1 ? last + 2 : last + 1, col: 1, v: cat, old: '' });
         gi = withSheets(S, parsePlaces).groups[name].find((x) => String(x.name || '').trim() === cat);
       }
-      run({ op: 'insert', sheet: name, startRow: gi.r + 2, ...(gi.end != null ? { endRow: gi.end + 1 } : {}), cols, checkCols: [C.name + 1] });
+      // checkCols 帶 A 欄：分類標題（A 欄有字、名稱空白）不會被當成空位，還沒更新程式的試算表也一樣
+      run({ op: 'insert', sheet: name, startRow: gi.r + 2, ...(gi.end != null ? { endRow: gi.end + 1 } : {}), cols, checkCols: [C.name + 1, 1] });
     }
   }
   const placeOps = [];
@@ -5254,7 +5276,7 @@ async function showImport() {
     h('div', { class: 'land-row' },
       h('a', { class: 'btn primary-btn', href: back }, '回 createjotrip.com'),
       h('a', { class: 'btn', href: './?new' }, '回 JoTrip 首頁'))));
-  if (!I.id || !CFG.CF_API) return fail('找不到這個行程', '網址可能少複製了一段。請回到 createjotrip.com 再按一次「加到我的旅行」。');
+  if (!I.id) return fail('找不到這個行程', '網址可能少複製了一段。請回到 createjotrip.com 再按一次「加到我的旅行」。');
   app.replaceChildren(h('section', { class: 'card landing-card' }, h('p', { class: 'muted' }, '讀取行程中…')));
   let share;
   try {
@@ -5266,7 +5288,8 @@ async function showImport() {
   const snap = share.snapshot || {}, sday = snap.days?.[I.day - 1];
   if (!sday) return fail('找不到這一天', `這個行程現在只有 ${snap.days?.length || 0} 天，可能被作者改過了。請回到行程頁重新選。`);
 
-  const st = { trip: null, tripId: '', data: null, target: 'new', loading: false, err: '', picks: new Map() };
+  // pending：送出後沒收到回應的那幾批（同一批、同一個代號再送一次，不會多加一天）
+  const st = { T: null, tripId: '', data: null, target: 'new', loading: false, err: '', picks: new Map(), pending: null };
   const pin = (x) => (x.map && isGmapLink(x.map) ? h('a', { href: x.map, target: '_blank', rel: 'noopener' }, x.t) : x.t);
   const regions = String(sday.region || '').split(/->|→/).map((x) => x.trim()).filter(Boolean);
   // 開頭一樣才算同地區（「京都」和「京都市」）；只看包含的話「東京都」也會算成京都
@@ -5286,8 +5309,9 @@ async function showImport() {
     const list = knownTrips();
     const input = h('input', { class: 'in', placeholder: '或貼上旅行網址', 'aria-label': '旅行網址' });
     const pick = (p) => {
-      if (!/^[A-Za-z0-9]{12}$/.test(p)) { st.err = 'Google 試算表版的旅行還不能接收，請用 Cloudflare 版（在 JoTrip 首頁直接建立的旅行）。'; return draw(); }
-      selectTrip(p);
+      const T = impTrip(p);
+      if (!T) { st.err = '這不像旅行網址，請貼完整的網址（…?trip=…）。'; return draw(); }
+      selectTrip(T);
     };
     const paste = () => {
       const v = input.value.trim(), t = /^[A-Za-z0-9]{12}$/.test(v) ? v : parseTripInput(v);
@@ -5298,10 +5322,10 @@ async function showImport() {
     return h('section', { class: 'card landing-card imp-trips' },
       h('h2', null, '🧳 放進哪一趟旅行？'),
       list.length ? h('div', { class: 'imp-list' }, list.map((x) => {
-        const cf = /^[A-Za-z0-9]{12}$/.test(x.p);
-        return h('button', { type: 'button', class: 'imp-trip' + (st.tripId === x.p ? ' on' : ''), disabled: !cf || null, onclick: () => pick(x.p) },
+        const T = impTrip(x.p);
+        return h('button', { type: 'button', class: 'imp-trip' + (st.tripId === x.p ? ' on' : ''), disabled: !T || null, onclick: () => pick(x.p) },
           h('b', null, x.t || '（沒有名稱的旅行）'),
-          h('small', { class: 'muted' }, cf ? (x.at ? '上次打開 ' + md(new Date(x.at)) : '這支手機打開過') : 'Google 試算表版，還不能接收'));
+          h('small', { class: 'muted' }, [T?.gas ? 'Google 試算表' : '', x.at ? '上次打開 ' + md(new Date(x.at)) : '這支手機打開過'].filter(Boolean).join('・')));
       })) : h('p', { class: 'muted' }, '這支手機還沒打開過旅行（從 LINE 裡打開的話看不到平常的資料）。可以貼上旅行網址：'),
       h('div', { class: 'land-row' }, input, h('button', { class: 'btn', onclick: paste }, '用這趟')),
       h('p', { class: 'muted imp-or' }, '還沒有旅行？', h('a', { href: importSite() + '/t/' + encodeURIComponent(I.id) + '/copy' }, '把整個行程複製成新旅行 →')));
@@ -5311,15 +5335,16 @@ async function showImport() {
     if (!st.data) return null;
     const P = withSheets(st.data.sheets, parsePlan);
     if (!P.days.length) return h('section', { class: 'card landing-card' }, h('p', null, '這趟旅行的行程表找不到日期，不能接收。'));
-    const full = P.days.length >= 60;
-    if (full && st.target === 'new') st.target = P.days[0].c;
+    const full = P.days.length >= 60, old = impOldSheet(st.T, st.data);
+    if ((full || old) && st.target === 'new') st.target = P.days.at(-1).c;
     const next = new Date(P.days.at(-1).date.getTime() + 864e5);
     const opt = (value, label, sub, dis) => h('label', { class: 'check imp-opt' + (dis ? ' off' : '') },
       h('input', { type: 'radio', name: 'imp-target', checked: st.target === value || null, disabled: dis || null, onchange: () => { st.target = value; } }),
       h('span', null, label, sub ? h('small', { class: 'muted' }, ' ' + sub) : null));
     return h('section', { class: 'card landing-card imp-target' },
       h('h2', null, '📍 放在哪一天？', h('small', { class: 'muted' }, '  ' + (st.data.title || ''))),
-      opt('new', `在最後面加一天（${md(next)} ${WEEK[next.getDay()]}）`, full ? '已經 60 天，不能再加' : '', full),
+      opt('new', `在最後面加一天（${md(next)} ${WEEK[next.getDay()]}）`, full ? '已經 60 天，不能再加' : old ? '這份試算表的程式比較舊，不能加天數' : '', full || old),
+      old ? h('p', { class: 'muted imp-note' }, '想加一天的話，先', h('a', { href: 'help.html#update-sheet', target: '_blank', rel: 'noopener' }, '更新試算表裡的程式'), '，或在試算表「行程表」第 1 列多填一天的日期，再回來重新整理。') : null,
       h('details', { class: 'imp-days', open: st.target !== 'new' || null }, h('summary', null, '放進現有的某一天'),
         P.days.map((d, i) => opt(d.c, `Day ${i + 1}　${md(d.date)} ${WEEK[d.date.getDay()]}`, [d.region?.v, stripDone(d.theme?.v)].filter(Boolean).join('・'), false))),
       h('p', { class: 'muted imp-note' }, '放進現有的那天：行程接在後面，交通只寫進空格，主題、區域原本空白才寫，不會蓋掉原本的內容。'));
@@ -5352,66 +5377,94 @@ async function showImport() {
 
   const go = () => (st.data ? h('section', { class: 'card landing-card' },
     st.err ? h('p', { class: 'ui-err' }, '⚠️ ' + st.err) : null,
-    h('button', { class: 'land-go imp-go', disabled: st.loading || null, onclick: submit }, st.loading ? '寫入中…' : '✅ 加進這趟旅行')) : null);
+    h('button', { class: 'land-go imp-go', disabled: st.loading || null, onclick: submit }, st.loading ? '寫入中…' : st.pending ? '🔁 再送一次' : '✅ 加進這趟旅行'),
+    st.loading && st.T?.gas ? h('p', { class: 'muted imp-note' }, '寫入試算表中，可能要等一下，請不要關掉。') : null) : null);
 
   function draw() {
     app.replaceChildren(...[dayCard(), tripCard(), !st.data && st.err ? h('section', { class: 'card landing-card' }, h('p', { class: 'ui-err' }, '⚠️ ' + st.err)) : null,
       st.loading && !st.data ? h('section', { class: 'card landing-card' }, h('p', { class: 'muted' }, '讀取旅行中…')) : null,
       targetCard(), placesCard(), go(), sponsorFooter()].filter(Boolean));
   }
-  async function selectTrip(p) {
-    st.tripId = p; st.data = null; st.err = ''; st.loading = true; st.target = 'new'; st.picks.clear();
+  async function selectTrip(T) {
+    st.T = T; st.tripId = T.p; st.data = null; st.err = ''; st.loading = true; st.target = 'new'; st.picks.clear(); st.pending = null; st.token = '';
     draw();
-    try { st.data = await tripApi(p); } catch (e) { st.err = e.message; }
+    try { st.data = await tripApi(T); } catch (e) { st.err = e.message; }
     st.loading = false;
     draw();
     document.querySelector('.imp-target')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   async function submit() {
     if (st.loading) return;
-    const id = st.tripId;
-    let token = localStorage.getItem(tripKey(id, 'edit-token')) || '';
+    const T = st.T, id = T.id;
+    if (!st.pending && impOldSheet(T, st.data) && st.target === 'new') { st.err = '這份試算表的程式比較舊，不能加天數，請選現有的某一天。'; return draw(); }
+    // st.token：剛輸入、還沒確定對不對的密碼（沒收到回應時「再送一次」不用再問）
+    let token = (st.pending && st.token) || localStorage.getItem(tripKey(id, 'edit-token')) || '';
     if (!token) {
       token = (await askText('請輸入這趟旅行的編輯密碼', { text: '跟揪團的人拿，輸入一次這支手機就會記住', type: 'password', placeholder: '編輯密碼' }) || '').trim();
       if (!token) return;
     }
+    st.token = token;
     st.loading = true; st.err = ''; draw();
-    const picks = { food: [], spots: [] };
-    allPlaces.forEach((p) => { if (st.picks.get(p.i)) (p.sheet === '吃' ? picks.food : picks.spots).push(p); });
     try {
-      // 寫入前拿最新的資料再算位置
-      const fresh = await tripApi(id);
-      const have = { 吃: new Set(), 景點: new Set() };
-      withSheets(fresh.sheets, parsePlaces).list.forEach((p) => have[p.sheet]?.add(impNameKey(p.name.v)));
-      const seen = new Set();
-      const keep = (p) => { const k = p.sheet + '|' + impNameKey(p.name); if (have[p.sheet].has(impNameKey(p.name)) || seen.has(k)) return false; seen.add(k); return true; };
-      picks.food = picks.food.filter(keep); picks.spots = picks.spots.filter(keep);
-      const { dayOps, placeOps, c, skipped } = await importOps(fresh.sheets, sday, st.target, picks);
-      let j, bad = 0;
-      for (const [k, ops] of [dayOps, ...placeOps].entries()) {
-        if (!ops.length) continue;
+      let P = st.pending;
+      if (!P) {
+        const picks = { food: [], spots: [] };
+        allPlaces.forEach((p) => { if (st.picks.get(p.i)) (p.sheet === '吃' ? picks.food : picks.spots).push(p); });
+        // 寫入前拿最新的資料再算位置
+        const fresh = await tripApi(T);
+        if (impOldSheet(T, fresh) && st.target === 'new') throw new Error('這份試算表的程式比較舊，不能加天數，請選現有的某一天。');
+        const have = { 吃: new Set(), 景點: new Set() };
+        withSheets(fresh.sheets, parsePlaces).list.forEach((p) => have[p.sheet]?.add(impNameKey(p.name.v)));
+        const seen = new Set();
+        const keep = (p) => { const k = p.sheet + '|' + impNameKey(p.name); if (have[p.sheet].has(impNameKey(p.name)) || seen.has(k)) return false; seen.add(k); return true; };
+        picks.food = picks.food.filter(keep); picks.spots = picks.spots.filter(keep);
+        const { dayOps, placeOps, c, skipped } = await importOps(fresh.sheets, sday, st.target, picks);
+        // 每一批先決定好代號：沒收到回應時，用同一批、同一個代號再送，存過的不會再寫一次
+        P = { c, skipped, isNew: st.target === 'new', fresh, kit: fresh.kit ?? st.data.kit, last: null, bad: [], batches: [dayOps, ...placeOps].filter((x) => x.length).map((ops, k) => ({ ops, id: newBatchId(), day: k === 0 && dayOps.length > 0 })) };
+        // 第一批不是行程（這天沒有要寫的）：不算加一天那批
+        if (!dayOps.length) P.batches.forEach((x) => (x.day = false));
+      }
+      for (const B of P.batches) {
+        if (B.done) continue;
+        let j;
         for (;;) {
-          try { j = await tripApi(id, { token, ops, batch: newBatchId() }); break; } catch (e) {
-            if (!e.auth) throw e;
+          try { j = await tripApi(T, { token, ops: B.ops, batch: B.id }); break; } catch (e) {
+            if (e.net) {
+              // 不知道有沒有存到。Google 版的舊試算表可能不認得 batch，重送會重複：重新讀取，請使用者先看一下
+              if (T.gas && !(Number(P.kit) >= 6)) {
+                st.pending = null;
+                try { st.data = await tripApi(T); } catch {}
+                throw new Error('沒收到試算表的回應，不確定有沒有寫進去。請先打開那趟旅行看看，沒有的話再加一次。');
+              }
+              st.pending = P;
+              throw new Error('沒收到回應，不確定有沒有寫進去。按「再送一次」會用同一批再送，已經寫進去的不會重複。');
+            }
+            if (!e.auth) throw e; // 密碼錯太多次（locked）或伺服器拒絕：照它說的顯示
             localStorage.removeItem(tripKey(id, 'edit-token'));
-            token = (await askText('編輯密碼不對', { text: '請重新輸入這趟旅行的編輯密碼（有人換過的話，跟揪團的人拿新的）。', type: 'password', placeholder: '編輯密碼' }) || '').trim();
-            if (!token) throw new Error(k ? '美食景點沒有加進去，行程已經加好了' : '沒有輸入編輯密碼，沒有加進去');
+            token = st.token = (await askText('編輯密碼不對', { text: '請重新輸入這趟旅行的編輯密碼（有人換過的話，跟揪團的人拿新的）。', type: 'password', placeholder: '編輯密碼' }) || '').trim();
+            if (!token) { st.pending = P.batches.some((x) => x.done) ? P : null; throw new Error(P.batches.some((x) => x.done) ? '美食景點還沒加完，行程已經加好了；按「再送一次」繼續' : '沒有輸入編輯密碼，沒有加進去'); }
           }
         }
         localStorage.setItem(tripKey(id, 'edit-token'), token);
-        // 加一天沒成功（日期剛被改過），後面的不送
-        if (k === 0 && st.target === 'new' && !j.results?.[0]?.ok) throw new Error(j.results?.[0]?.error || '沒有加成功，請再試一次');
-        bad += (j.results || []).filter((x) => !x.ok).length;
+        // 加一天沒成功（日期剛被改過）：後面的不送。重送時伺服器說「這批存過了」（dup）算成功
+        if (B.day && P.isNew && !j.dup && !j.results?.[0]?.ok) { st.pending = null; throw new Error(j.results?.[0]?.error || '沒有加成功，請再試一次'); }
+        for (const x of j.results || []) if (!x.ok) P.bad.push(x.conflict ? '剛好有人改到同一格' : String(x.error || '寫不進去').replace(/^有一項沒存到：/, ''));
+        B.done = true;
+        if (j.sheets) P.last = j;
       }
+      st.pending = null;
+      const j = P.last;
       if (j) {
         const data = { ...j };
-        delete data.ok; delete data.results; delete data.conflicts; delete data.dup; delete data.bookmark;
+        delete data.ok; delete data.results; delete data.conflicts; delete data.dup; delete data.bookmark; delete data.sheetUrl;
+        if (data.kit == null && P.kit != null) data.kit = P.kit; // 舊的試算表存檔回應沒有 kit：沿用讀取時的
         try { localStorage.setItem(tripKey(id, 'data'), JSON.stringify(data)); } catch {}
       }
-      const n = withSheets(j ? j.sheets : fresh.sheets, () => parsePlan().days.findIndex((d) => d.c === c)) + 1;
-      const msg = `已經加到 Day ${n}` + (bad ? `，有 ${bad} 項沒寫進去（剛好有人改到同一格）` : '') + (skipped.transport ? `；這趟旅行沒有「路上交通」，交通沒有複製` : '');
-      try { sessionStorage.setItem('tk-open-day', JSON.stringify({ id, c, msg })); } catch {}
-      location.replace('./?trip=' + id + '#plan');
+      const n = withSheets(j ? j.sheets : P.fresh.sheets, () => parsePlan().days.findIndex((d) => d.c === P.c)) + 1;
+      const why = [...new Set(P.bad)].slice(0, 2).join('；');
+      const msg = `已經加到 Day ${n}` + (P.bad.length ? `，有 ${P.bad.length} 項沒寫進去（${why}）` : '') + (P.skipped.transport ? `；這趟旅行沒有「路上交通」，交通沒有複製` : '');
+      try { sessionStorage.setItem('tk-open-day', JSON.stringify({ id, c: P.c, msg })); } catch {}
+      location.replace('./?trip=' + encodeURIComponent(T.p) + '#plan');
     } catch (e) {
       st.loading = false; st.err = e.message || '沒有加成功，請再試一次'; draw();
     }
