@@ -319,6 +319,13 @@
       </ul>
       <h3>跟別人同時改到同一格會怎樣？</h3>
       <p>先存的人算數。晚存的人會看到「有 1 格已被別人改過」的提示，那一格換成對方的內容，自己剛改的不會存進去；看一下，需要的話再改一次就好。各自記帳、新增行程不會互相蓋掉。</p>
+      <h3 id="expense-race">大家同時記帳，會不會記錯地方？</h3>
+      <p>不會。新的一筆照<b>分類名稱</b>找位置：就算別人剛在上面記了一筆或刪了一筆、你的手機還沒更新，也會記進你選的分類，不會蓋掉別人的帳或分類標題。改分類、新增美食景點也一樣。以前建的 Google 試算表要<a href="#update-sheet">先更新 WebApi.gs</a>。</p>
+      <p>萬一發現分類標題不見了（例如交通的帳都算到住宿裡）：</p>
+      <ul>
+        <li><b>Google 試算表版</b>：在「記帳」分頁那一類第一筆的上面插入一列，A 欄打回分類名稱（B 欄留空白）。再到 <span class="key">擴充功能</span> → <span class="key">Apps Script</span>，上方的函式選單選 <code>setupExpenseSplit</code>，按 <span class="key">執行</span>，重新放好各分類的小計</li>
+        <li><b>Cloudflare 版</b>：在記帳頁新增那個分類，再按 ✏️，把那幾筆的分類改回來</li>
+      </ul>
       <h3>記錯帳了怎麼辦？</h3>
       <p>按右上角 ✏️ 進入編輯模式，直接改金額，或按那筆右上角的紅色 ✕ 刪掉。</p>
       <h3 id="rename">想改旅行名稱？</h3>
@@ -467,6 +474,7 @@
       <ul>
         <li><b>在網頁上新增住宿、設定住幾晚、加一段交通、租車用幾天、同一天加好幾班飛機</b>（2026/12/15 以前建的，包含當天），還有<b>整趟旅行的外觀預設、記帳貨幣、用 Google 地圖連結定位、「打開 Google 試算表」「改旅行名稱」「改日期、加減天數」「改成員」「更改編輯密碼」按鈕</b>（不能用的話才需要）：試算表上方 <span class="key">擴充功能</span> → <span class="key">Apps Script</span>，把 WebApi.gs 的內容全部換成<a href="https://github.com/george16886/jotrip/blob/main/apps-script/WebApi.gs" target="_blank" rel="noopener">最新的 WebApi.gs</a>，存檔後按 <span class="key">部署</span> → <span class="key">管理部署作業</span> → 鉛筆 → 版本選 <span class="key">新版本</span> → <span class="key">部署</span>。網址不會變</li>
         <li><b>「7-11」「1/2」「50%」照原文存，不會變成日期或數字</b>、<b>只打店名查地點時，先找旅行那個國家的</b>，還有<b>試算表擋下某個修改時，其他修改不會重複記</b>（只有自己設了「資料驗證」才可能遇到）。2026/12/17 以前建的（包含當天）要更新 WebApi.gs，方法跟上面一樣。已經變成日期的字不會自動改回來，要自己重打</li>
+        <li><b>大家同時記帳時，新的一筆不會蓋掉分類標題</b>（2027/1/1 以前建的，包含當天）：更新 WebApi.gs，方法跟第一項一樣。說明在<a href="#expense-race">大家同時記帳，會不會記錯地方？</a></li>
         <li><b>自動算「從上一站約多久」</b>（2026/12/15 以前建的，包含當天）：在 Apps Script 新增一個叫 Travel 的指令碼檔案（已經有就整個換掉），貼上<a href="https://github.com/george16886/jotrip/blob/main/apps-script/Travel.gs" target="_blank" rel="noopener">最新的 Travel.gs</a> 後存檔，不用重新部署。那一列還沒有公式的話，填 <code>=GOOGLEMAPS_DURATION(起點地址, 這間的地址, "transit")</code>，開車改成 <code>"driving"</code>（地址可以直接點儲存格）</li>
       </ul>
 

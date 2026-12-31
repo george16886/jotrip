@@ -146,7 +146,8 @@ function insertNow(ops) {
   for (const o of ops) {
     if (o.op !== 'insert') { setLocal(o.sheet, o.row - 1, o.col - 1, o.v); continue; } // 記帳第一次用時補的欄位標題
     setLocal(o.sheet, 0, 0, val(o.sheet, 0, 0)); // 分頁還沒有資料時先建起來
-    const rows = sheet(o.sheet).rows, check = o.checkCols?.length ? o.checkCols : Object.keys(o.cols).map(Number);
+    // 跟後端一樣：要寫的格子有東西就跳過；A 欄有字的（記帳、美食景點的分類標題）也跳過，物品分頁除外
+    const rows = sheet(o.sheet).rows, check = [...new Set([...(o.checkCols || []), ...Object.keys(o.cols).map(Number), ...(o.sheet !== '物品' ? [1] : [])])];
     const end = o.endRow ? o.endRow - 1 : rows.length;
     let r = o.startRow - 1;
     while (r < end && check.some((c) => rows[r]?.[c - 1]?.v)) r++;
@@ -3179,7 +3180,8 @@ function addPlaceForm(groups) {
       ]);
       newCat = '';
     } else {
-      insertNow([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1] }]);
+      // A 欄有字、名稱空白的是分類標題，不能當成空位
+      insertNow([{ op: 'insert', sheet: S, startRow: grp ? grp.r + 2 : 2, endRow: grp?.end != null ? grp.end + 1 : undefined, cols, checkCols: [C.name + 1, 1] }]);
     }
     const added = name.value.trim();
     [name, link, local, region, addr].forEach((x) => (x.value = ''));
@@ -3433,7 +3435,7 @@ function addExpenseForm(M, secs) {
     const st = splitText(parts, names);
     if (st) cols[M.splitCol + 1] = { v: st };
     const total = money(twd());
-    insertNow([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2], ...(M.mv !== undefined ? { mv: M.mv } : {}) }]);
+    insertNow([...headerOpsOnce(M), { op: 'insert', sheet: '記帳', startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, cols, checkCols: [2], section: s.name, ...(M.mv !== undefined ? { mv: M.mv } : {}) }]);
     toast(`已記一筆 ${total}`);
     state.expenseOpen = false; document.body.classList.remove('sheet-open');
     state.expenseDraft = { sec: D.sec, payer: D.payer, date: D.date, mv: D.mv }; // 下一筆沿用分類、付款人、日期
@@ -3458,7 +3460,7 @@ function sectionSelect(it, M) {
     const s = M.sections[+sel.value];
     if (!s || s.r === it.secR) return;
     queueOps([{ op: 'moveRow', sheet: '記帳', row: it.r + 1, col: 2, old: it.item.v,
-      startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, checkCols: [2] }], { now: true, reload: true });
+      startRow: s.r + 2, endRow: s.end != null ? s.end + 1 : undefined, checkCols: [2], section: s.name }], { now: true, reload: true });
     toast(`「${it.item.v}」移到「${s.name}」中…`);
   });
   return sel;

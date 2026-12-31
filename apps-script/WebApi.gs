@@ -205,12 +205,16 @@ function title_(ss, op) {
  * 支援的操作（row / col 都從 1 開始）：
  *  {op:'set', sheet, row, col, v, l?, old?, clearLink?} 修改一格；old 與目前內容不同時視為衝突、不寫入
  *  {op:'append', sheet, col, startRow, v, l?}         在某一欄從 startRow 往下找第一個空格寫入
- *  {op:'insert', sheet, startRow, endRow?, cols:{col:{v,l}}, checkCols:[...]}
+ *  {op:'insert', sheet, startRow, endRow?, cols:{col:{v,l}}, checkCols:[...], section?}
  *        在 startRow ~ endRow-1 之間找第一個 checkCols 都是空的列寫入；
  *        找不到就在 endRow 前插入一列（沒有 endRow 就加在最後）
+ *        要寫的格子有東西的列一律跳過（不蓋掉任何資料）；A 欄有字的列（記帳、美食景點的分類標題）也跳過，物品分頁除外。
+ *        記帳有給 section（分類名稱）時，用現在試算表裡那個分類的位置，不用網頁算的列號：
+ *        別人剛在上面加了一列、這支手機還沒更新時，列號會差一列，以前會寫到下一個分類的標題上把它蓋掉
  *  {op:'deleteRow', sheet, row, col, old}             刪除整列（col/old 用來確認刪的是同一筆）
  *  {op:'addSection', sheet:'記帳', name}              記帳新增分類，並更新各分類小計公式
- *  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?} 整列搬到另一個範圍（記帳改分類）
+ *  {op:'sectionTotals', sheet:'記帳'}                  重新放各分類小計公式（補回被蓋掉的分類標題之後用）
+ *  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?, section?} 整列搬到另一個範圍（記帳改分類；section 同上）
  *  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, old?, del?}  r1～r2 列，從 col 起橫向合併 nights 欄（住幾晚、租車幾天；1 是取消合併）
  *        label：r1 那列 A 欄應該是什麼，對不上就不動；del：這段住宿要刪掉，公式一起清掉
  *  {op:'days', sheet:'行程表', dates, start, days}      改出發日、加減天數（見 daysOp_）
@@ -247,7 +251,8 @@ function applyOp_(sh, op) {
   }
   if (op.op === 'insert') {
     var cols = Object.keys(op.cols).map(Number);
-    var found = findTargetRow_(sh, op.startRow, op.endRow, op.checkCols && op.checkCols.length ? op.checkCols : cols);
+    sectionRange_(sh, op);
+    var found = findTargetRow_(sh, op.startRow, op.endRow, guardCols_(sh, (op.checkCols && op.checkCols.length ? op.checkCols : []).concat(cols)));
     var target = found.row;
     if (found.inserted && sh.getName() === '行程表') planRowStyle_(sh, target, op.cols[1] && op.cols[1].v);
     cols.forEach(function (c) {
@@ -277,12 +282,18 @@ function applyOp_(sh, op) {
     sectionTotals_(sh, lay.first, lay.people, lay.totalCol);
     return { ok: true, row: at };
   }
+  if (op.op === 'sectionTotals') {
+    if (sh.getName() !== '記帳') return { ok: false, error: '只有記帳有分類小計' };
+    var lay2 = expenseLayout_(sh);
+    return { ok: true, rows: sectionTotals_(sh, lay2.first, lay2.people, lay2.totalCol) };
+  }
   if (op.op === 'moveRow') {
     // 記帳改分類：把整列（值、連結、格式）搬到目標分類，再刪掉原本那列
     var src = op.row;
     var cur3 = cellJson_(sh.getRange(src, op.col));
     if ((cur3 ? cur3.v : '') !== op.old) return { ok: false, conflict: true, current: cur3 ? cur3.v : '' };
-    var t = findTargetRow_(sh, op.startRow, op.endRow, op.checkCols || [op.col]);
+    sectionRange_(sh, op);
+    var t = findTargetRow_(sh, op.startRow, op.endRow, guardCols_(sh, op.checkCols || [op.col]));
     if (t.inserted && t.row <= src) src++; // 在上面插了一列，原本那列往下移
     var width = sh.getLastColumn();
     sh.getRange(src, 1, 1, width).copyTo(sh.getRange(t.row, 1, 1, width));
@@ -686,6 +697,36 @@ function travelFormulas_(sh, ops, results) {
     }
     if (addr[c - 1].trim()) prev = columnLetter_(c) + rAddr; // 沒填地址的算不出來，不拿來當下一間的起點
     if (spans[c]) c = spans[c];
+  }
+}
+
+/** 找空位時要是空的欄：再加 A 欄——記帳、美食景點的分類標題只有 A 欄有字，不能當成空位。
+ * 物品分頁例外：每一欄是一個分類，A 欄有東西的列，別欄照樣可以寫。跟 worker/src/ops.js 的 guardCols 一樣 */
+function guardCols_(sh, cols) {
+  var out = cols.map(Number).filter(function (c, i, a) { return c >= 1 && a.indexOf(c) === i; });
+  if (sh.getName() !== '物品' && out.indexOf(1) < 0) out.push(1);
+  return out;
+}
+
+/** 記帳：op.section（分類名稱）→ 用現在試算表裡的位置改掉 op.startRow／op.endRow（跟網頁 parseMoney 的分法一樣）；
+ * 找不到那個分類就照網頁給的列號。跟 worker/src/ops.js 的 sectionRange 一樣 */
+function sectionRange_(sh, op) {
+  if (sh.getName() !== '記帳' || !op.section) return;
+  var lay = expenseLayout_(sh), last = sh.getLastRow();
+  if (last < lay.first) return;
+  var n = last - lay.first + 1;
+  var v = sh.getRange(lay.first, 1, n, 2).getValues(), d = sh.getRange(lay.first, 1, n, 2).getDisplayValues();
+  var heads = [], clear = 0;
+  for (var i = 0; i < n; i++) {
+    if (d[i][1].trim() === 'Clear') { clear = lay.first + i; continue; }
+    if (d[i][0].trim() !== '' && d[i][1] === '' && !(v[i][0] instanceof Date) && !/^\d{1,4}[-\/.]\d{1,2}([-\/.]\d{1,4})?$/.test(d[i][0].trim())) heads.push({ name: d[i][0].trim(), r: lay.first + i });
+  }
+  var name = String(op.section).trim();
+  for (var k = 0; k < heads.length; k++) {
+    if (heads[k].name !== name) continue;
+    op.startRow = heads[k].r + 1;
+    op.endRow = heads[k + 1] ? heads[k + 1].r : clear > heads[k].r ? clear : undefined;
+    return;
   }
 }
 

@@ -2,11 +2,13 @@
 //
 //  {op:'set', sheet, row, col, v, l?, old?, clearLink?}       修改一格；old 跟目前內容不同 → 衝突、不寫入
 //  {op:'append', sheet, col, startRow, v, l?}                從 startRow 往下找第一個空格寫入
-//  {op:'insert', sheet, startRow, endRow?, cols:{col:{v,l}}, checkCols?}
+//  {op:'insert', sheet, startRow, endRow?, cols:{col:{v,l}}, checkCols?, section?}
 //        在 startRow ~ endRow-1 找第一個 checkCols 都空的列；找不到就在 endRow 前插一列（沒有 endRow 就加在最後）
+//        要寫的格子有東西、或 A 欄有字（記帳、美食景點的分類標題）的列一律跳過，物品分頁不看 A 欄。
+//        記帳有給 section（分類名稱）時，用現在那個分類的位置，不用網頁算的列號（手機還沒更新時列號會差，以前會蓋掉分類標題）
 //  {op:'deleteRow', sheet, row, col, old}                     刪整列（col/old 確認刪的是同一筆）
 //  {op:'addSection', sheet:'記帳', name}                      記帳新增分類
-//  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?}  整列搬到另一個範圍（記帳改分類）
+//  {op:'moveRow', sheet, row, col, old, startRow, endRow?, checkCols?, section?}  整列搬到另一個範圍（記帳改分類；section 同上）
 //  {op:'setStay', sheet:'行程表', col, nights, r1, r2, label?, old?}  住宿從 col 那天開始住 nights 晚：r1～r2 列（住宿那幾列）合併 col～col+nights-1
 //        label：r1 那列 A 欄應該是什麼，對不上（剛有人插入列）就不動
 //  {op:'setting', sheet:'設定', key, v}                      整趟旅行的設定（例如 主題=繪本風）：A 欄找 key，寫在 B 欄；沒有「設定」分頁就建一個
@@ -81,6 +83,29 @@ function findTargetRow(sh, startRow, endRow, checkCols) {
   }
   if (endRow) { insertRowBefore(sh, endRow); return { row: endRow, inserted: true }; }
   return { row: lastRow(sh) + 1, inserted: false };
+}
+
+/** 找空位時要是空的欄：再加 A 欄（分類標題只有 A 欄有字，不能當成空位）；物品分頁每一欄是一個分類，不加。跟 WebApi.gs 的 guardCols_ 一樣 */
+function guardCols(sh, name, cols) {
+  const out = [...new Set(cols.map(Number).filter((c) => c >= 1))];
+  if (name !== '物品' && !out.includes(1)) out.push(1);
+  return out;
+}
+
+/** 記帳：op.section（分類名稱）→ 用現在的位置改掉 startRow／endRow（跟 app.js parseMoney 的分法一樣）；找不到那個分類就照網頁給的。跟 WebApi.gs 的 sectionRange_ 一樣 */
+function sectionRange(sh, name, op) {
+  if (name !== '記帳' || !op.section) return op;
+  const want = String(op.section).trim(), heads = [];
+  let clear = 0;
+  for (let r = expenseFirstRow(sh); r <= lastRow(sh); r++) {
+    const a = cellV(sh, r, 1).trim(), b = cellV(sh, r, 2);
+    if (b.trim() === 'Clear') { clear = r; continue; }
+    if (a && b === '' && !/^\d{1,4}[-\/.]\d{1,2}([-\/.]\d{1,4})?$/.test(a)) heads.push({ a, r });
+  }
+  const k = heads.findIndex((x) => x.a === want);
+  if (k < 0) return op;
+  const end = heads[k + 1] ? heads[k + 1].r : clear > heads[k].r ? clear : undefined;
+  return { ...op, startRow: heads[k].r + 1, endRow: end };
 }
 
 /** 記帳：「item」那一列的下一列開始是分類和明細 */
@@ -351,7 +376,8 @@ export function applyOp(sheets, op) {
   if (op.op === 'insert') {
     const cols = Object.keys(op.cols || {}).map(Number);
     if (!cols.length) return { ok: false, error: '沒有要寫入的內容' };
-    const check = op.checkCols?.length ? op.checkCols.map(Number) : cols;
+    op = sectionRange(sh, op.sheet, op);
+    const check = guardCols(sh, op.sheet, [...(op.checkCols?.length ? op.checkCols : []), ...cols]);
     const t = findTargetRow(sh, Number(op.startRow) || 1, op.endRow ? Number(op.endRow) : 0, check);
     cols.forEach((c) => write(sh, t.row, c, op.cols[c]?.v, op.cols[c]?.l));
     return { ok: true, row: t.row };
@@ -376,7 +402,8 @@ export function applyOp(sheets, op) {
     let src = row;
     const cur = cellV(sh, src, col);
     if (cur !== op.old) return { ok: false, conflict: true, current: cur };
-    const t = findTargetRow(sh, Number(op.startRow) || 1, op.endRow ? Number(op.endRow) : 0, (op.checkCols || [col]).map(Number));
+    op = sectionRange(sh, op.sheet, op);
+    const t = findTargetRow(sh, Number(op.startRow) || 1, op.endRow ? Number(op.endRow) : 0, guardCols(sh, op.sheet, op.checkCols || [col]));
     if (t.inserted && t.row <= src) src++;
     const copy = JSON.parse(JSON.stringify(sh.rows[src - 1] || []));
     if (t.row > MAX_ROWS) return { ok: false, error: '超出範圍' };
