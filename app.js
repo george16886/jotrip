@@ -5502,6 +5502,11 @@ function showLanding() {
       h('h2', null, ico('plane'), '有朋友給的旅行網址？'),
       h('p', { class: 'muted' }, '直接點朋友傳給你的連結就好。手機會記住，下次打開網站會直接進去。'),
       h('div', { class: 'land-row' }, input, h('button', { class: 'btn primary-btn', onclick: go }, '打開'))),
+    // 行程共享平台：同一個分頁打開（平台的「複製整套」「加到我的旅行」會再連回來，LINE 裡也不會跳出去）
+    CFG.SHARE_API ? h('section', { class: 'card landing-card' },
+      h('h2', null, ico('mountain'), '還沒想好去哪裡？'),
+      h('p', { class: 'muted' }, '看看別人排好的行程，喜歡的可以整份帶走，日期改成你的就好。'),
+      h('a', { class: 'land-go ghost', href: shareSite() + '/' }, '🌏 去逛逛大家的行程')) : null,
     CFG.CF_API
       ? h('details', { class: 'card landing-card land-google' }, h('summary', null, ico('memo'), '想用自己的 Google 試算表？'), ...googleSteps)
       : h('section', { class: 'card landing-card' }, h('h2', null, ico('map'), '幫自己的旅行做一個'), ...googleSteps),
