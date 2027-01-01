@@ -4911,17 +4911,47 @@ async function sendPassword(r) {
 }
 
 async function deleteTrip() {
-  if (!(await askOk('確定要刪除整趟旅行嗎？', { text: '行程、記帳全部會不見，所有人都打不開，而且救不回來。建議先按「下載備份」。', ok: '刪除', danger: true }))) return;
+  // 分享到平台過（這台裝置有記）：問要不要一起下架。刪除成功後 NS 開頭的都會清掉，管理碼也會不見
+  const share = shareSaved();
+  const off = share ? h('input', { type: 'checkbox', checked: true }) : null;
+  if (!(await askOk('確定要刪除整趟旅行嗎？', {
+    text: '行程、記帳全部會不見，所有人都打不開，而且救不回來。建議先按「下載備份」。',
+    body: share
+      ? h('div', { class: 'share-claim' }, h('p', null, `這趟旅行也公開在 createjotrip.com（「${share.title}」）。`),
+        h('label', { class: 'check' }, off, h('span', null, '一起從 createjotrip.com 下架')))
+      : CFG.SHARE_API ? h('p', { class: 'muted' }, '分享到 createjotrip.com 過的話，平台上的行程不會跟著刪，要另外下架。') : null,
+    ok: '刪除', danger: true,
+  }))) return;
+  const takeDown = !!off?.checked;
   const pw = await askText('請輸入編輯密碼確認刪除', { type: 'password', placeholder: '編輯密碼', ok: '刪除', danger: true });
   if (!pw) return;
+  let j;
   try {
-    const j = await (await fetch(CFG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: pw, action: 'delete' }) })).json();
-    if (!j.deleted) return toast(j.error || '刪除失敗');
-    Object.keys(localStorage).filter((k) => k.startsWith(NS)).forEach((k) => localStorage.removeItem(k));
-    CFG.forgetTrip?.();
-    toast('已刪除這趟旅行');
-    setTimeout(() => { location.href = './'; }, 1200);
-  } catch (e) { toast('刪除失敗：' + e.message); }
+    j = await (await fetch(CFG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: pw, action: 'delete' }) })).json();
+  } catch (e) { return toast('刪除失敗：' + e.message); }
+  if (!j.deleted) return toast(j.error || '刪除失敗'); // 旅行沒刪成：平台上的也不動
+  // 旅行真的刪了，才從平台下架
+  let left = share && !takeDown ? 'keep' : '';
+  if (share && takeDown) {
+    try { await shareApi('DELETE', '/shares/' + share.id, null, share.manage); } catch (e) { if (e.code !== 'not_found') left = e.message; }
+  }
+  Object.keys(localStorage).filter((k) => k.startsWith(NS)).forEach((k) => localStorage.removeItem(k));
+  CFG.forgetTrip?.();
+  if (left) {
+    // 平台上還有：管理碼給使用者存起來，關掉才回首頁
+    await uiDialog({
+      title: left === 'keep' ? '已刪除這趟旅行，平台上的還在' : '已刪除這趟旅行，但平台上的還沒下架',
+      body: h('div', { class: 'share-done' },
+        h('p', null, left === 'keep' ? '平台上的行程留著。之後要更新或下架，需要下面的管理碼（這台裝置不會再記得），或先存到帳號。'
+          : `從 createjotrip.com 下架沒成功（${left}）。請複製下面的管理碼，到 createjotrip.com 的「我的行程」登入後貼上再下架。`),
+        shareClaimLink(share)),
+      input: true, value: shareCode(share), readonly: true, ok: '我存好了', cancel: '',
+    });
+    location.href = './';
+    return;
+  }
+  toast(share ? '已刪除這趟旅行，也從 createjotrip.com 下架了' : '已刪除這趟旅行');
+  setTimeout(() => { location.href = './'; }, 1200);
 }
 
 /** 自動產生旅行名稱：「京都市」+ 2027/4/3 →「🌸2027 京都之旅」（季節符號看出發月份） */
