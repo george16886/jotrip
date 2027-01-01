@@ -280,7 +280,7 @@
         <li><b>分享和備份</b>：<span class="key">🔗 複製這趟旅行的網址</span>、<span class="key">⬇️ 下載備份</span>、<span class="key">🖨️ 列印 / 存 PDF</span>，Google 試算表版還有 <span class="key">📊 打開 Google 試算表</span></li>
         <li><b>公開行程</b>：<span class="key">🌏 分享到 createjotrip.com</span>，把行程分享給大家參考，做法看下面的<a href="#share-platform">想把行程分享給大家參考？</a></li>
         <li><b>旅行設定</b>：<span class="key">🏷️ 改旅行名稱</span>、<span class="key">📅 改日期、加減天數</span>、<span class="key">👥 改名字、加減成員</span>、<span class="key">🔑 更改編輯密碼</span>，做法看下面的<a href="#rename">改旅行名稱、日期、成員和密碼</a></li>
-        <li><b>其他</b>：<span class="key">🔁 開別的旅行</span>，Cloudflare 版還有紅字的 <span class="key">🗑️ 刪除這趟旅行</span>（刪了救不回來，請先下載備份）</li>
+        <li><b>其他</b>：<span class="key">🔁 開別的旅行</span>，Cloudflare 版還有紅字的 <span class="key">🗑️ 刪除這趟旅行</span>（刪了救不回來，請先下載備份；分享到 createjotrip.com 過的話，可以勾選一起下架，看<a href="#share-platform">想把行程分享給大家參考？</a>）</li>
       </ul>
       <p>把網址貼到 LINE、Threads 時，下面會出現一張 JoTrip 的預覽卡。每趟旅行的卡片都一樣，不會顯示旅行名稱、行程或帳目。</p>
       <p>📊 <b>打開 Google 試算表</b>（只有 Google 試算表版）：「更多」頁最下面有 <span class="key">📊 打開 Google 試算表</span>，要輸入過編輯密碼才會拿到試算表網址（沒有密碼的人看不到，避免繞過密碼直接改試算表）。以前建的試算表要<a href="#update-sheet">先更新 WebApi.gs</a> 才會出現。</p>
@@ -368,6 +368,9 @@
         <li><b>自己存管理碼</b>：換手機時到「更多」頁按 <span class="key">🌏 分享到 createjotrip.com</span>，選 <span class="key">已經分享過？貼上管理碼</span>。以前只抄了管理密碼的話，再貼公開網址。確認過名稱就記在這支手機，按「更新」時平台上的內容會整個換成這趟旅行，別貼到別趟旅行</li>
       </ul>
       <p>在平台換了新的管理碼之後，舊手機更新或下架時會請你貼上新的。</p>
+      <p><b>刪除旅行時</b>：用發布的那支手機刪除的話，會問要不要「一起從 createjotrip.com 下架」（預設打勾），旅行刪掉之後才下架。不勾、或下架沒成功（例如沒網路），會先給你管理碼和「存到我的帳號」，存好再離開，之後還能到平台的「我的行程」下架。用別支手機刪除的話，平台上的行程不會跟著刪，要另外下架。旅程結束後自動刪除的旅行也一樣，平台上的會留著。</p>
+      <h3 id="browse">還沒想好去哪裡？</h3>
+      <p>JoTrip 首頁有一張「還沒想好去哪裡？」，按 <span class="key">🌏 去逛逛大家的行程</span> 會到 <a href="https://createjotrip.com" target="_blank" rel="noopener">createjotrip.com</a>，看看別人排好的行程。可以在世界地圖上點地區、國家找，喜歡的整份帶走（日期改成你的就好），或只把某一天加進自己的旅行。</p>
       <h3 id="import-day">想把別人的某一天加進自己的旅行？</h3>
       <p>在 <a href="https://createjotrip.com" target="_blank" rel="noopener">createjotrip.com</a> 的行程頁，每一天有「加到我的旅行」，按了會回到 JoTrip：</p>
       <ol>
@@ -424,7 +427,7 @@
       <h3>最快：在 JoTrip 首頁直接建立（30 秒）</h3>
       <p>不用註冊、不用 Google 帳號，手機也能做。填要去哪裡、點選出發和回程日期（旅行名稱會自動產生，可以改），再填成員（最多 8 人）和編輯密碼，按建立就拿到分享網址。外觀、記帳貨幣、要不要帶建議行李清單也可以一起選，不選就用預設的。</p>
       <a class="go" href="./?new" id="cfBtn">🚀 建立新旅行</a>
-      <p class="tip">💡 資料存在 JoTrip 的伺服器（Cloudflare），<b>旅程最後一天過後 30 天會自動刪除</b>（旅程結束後網頁會提醒）。「更多」頁最下面可以隨時<b>下載備份</b>或<b>刪除這趟旅行</b>。</p>
+      <p class="tip">💡 資料存在 JoTrip 的伺服器（Cloudflare），<b>旅程最後一天過後 30 天會自動刪除</b>（旅程結束後網頁會提醒）。「更多」頁最下面可以隨時<b>下載備份</b>或<b>刪除這趟旅行</b>。分享到 createjotrip.com 的行程是另一份，自動刪除時會留著，不想公開的話要自己下架（<a href="#share-platform">怎麼下架</a>）。</p>
 
       <h3 id="own-google">或是：用自己的 Google 試算表</h3>
       <p>資料存在<b>你自己的</b> Google 雲端硬碟，也能直接用試算表編輯。大約 <b>3 分鐘</b>，只要有 <b>Google 帳號</b>，建議用電腦操作（手機版試算表沒有選單）。</p>
